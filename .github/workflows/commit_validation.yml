@@ -1,4 +1,3 @@
-# V1 - For all projects
 name: Commit validation
 on:
   push:
@@ -11,8 +10,7 @@ jobs:
        contents: read
     strategy:
       matrix:
-        os: [ubuntu-latest] # , windows-latest There is a path issue
-                # macOS-latest is removed to save github costs
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
