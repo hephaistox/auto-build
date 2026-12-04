@@ -1,0 +1,747 @@
+// auto-build — Exigences système rétro-spécifiées depuis le code (issue #34)
+// Base analysée : branche main, commit 1116cf9 « init task » ; plus la tâche examples, présente seulement sur
+// la branche init-task (commit 352489c) et signalée comme telle dans sa source.
+// Chaque exigence cite le critère d'acceptation (AC) ou la contrainte du PRD qu'elle satisfait, puis le code qui la démontre
+// (« code : fichier:fonction »). Les raisons marquées « déduite » ne sont
+// pas écrites dans le code ni dans la documentation : elles sont à confirmer à la relecture (issue #36).
+// Le système nommé dans les énoncés est « auto-build » : la bibliothèque de tâches babashka utilisée par
+// les projets Hephaistox dans leur bb.edn.
+// Contextes : Exécution des tâches (CLI, CMD, AFF), Qualité du code (QUA, EXM), Configuration de projet (PRJ),
+// Publication (PUB, DOC, LIV), Développement (DEV), exigences non fonctionnelles (NFR).
+
+// -----------------------------------------------------------------------------
+// Exécution des tâches — lancement, options et codes de sortie
+// -----------------------------------------------------------------------------
+
+requirements "Lancement d'une tâche" scoped-to Execution {
+  prd-source "auto_build.prd"
+
+  REQ-CLI-001 "Aide d'une tâche" : event-driven
+    source "AC-001-01 ; code : src/auto_build/os/cli_opts.clj:enter"
+    :: "Chaque tâche documente elle-même ses options, sans documentation séparée"
+    "Quand un développeur lance une tâche avec l'option -h ou --help, auto-build doit afficher l'usage
+     « Usage: bb <tâche> [options] » suivi de la liste des options, ne pas exécuter la tâche et terminer avec le code 0."
+    priority must
+
+  REQ-CLI-002 "Option inconnue" : unwanted
+    source "AC-001-02 ; code : src/auto_build/os/cli_opts.clj:print-error-message"
+    :: "Une faute de frappe sur une option ne doit pas lancer la tâche avec des réglages inattendus.
+        Le code 127 (« command not found ») est celui du code ; son choix est à confirmer"
+    "Si un développeur passe à une tâche une option qu'elle ne déclare pas, alors auto-build doit afficher l'erreur
+     d'analyse puis l'usage de la tâche, ne pas exécuter la tâche et terminer avec le code 127."
+    priority must
+
+  REQ-CLI-003 "Argument non attendu" : unwanted
+    source "AC-001-03 ; code : src/auto_build/os/cli_opts.clj:print-no-args-required"
+    :: "Déduite : un argument superflu révèle une erreur d'usage"
+    "Si un développeur passe un argument à une tâche qui n'en accepte aucun, alors auto-build doit afficher
+     « No arguments are required » avec les arguments reçus, ne pas exécuter la tâche et terminer avec le code 2."
+    priority must
+
+  REQ-CLI-004 "Niveau de verbosité" : ubiquitous
+    source "AC-001-04 ; code : src/auto_build/os/cli_opts.clj:verbose-options"
+    :: "Un même drapeau répété permet de doser le détail affiché"
+    "auto-build doit augmenter d'un niveau la verbosité d'une tâche à chaque occurrence de l'option -v ou --verbose."
+    priority must
+
+  REQ-CLI-005 "Options affichées en verbosité 2" : state-driven
+    source "AC-001-04 ; code : src/auto_build/os/cli_opts.clj:print-verbose"
+    :: "Déduite : diagnostiquer l'analyse de la ligne de commande"
+    "Tant que la verbosité d'une tâche est au moins de 2, auto-build doit afficher les options analysées
+     avant d'exécuter la tâche."
+    priority could
+
+  REQ-CLI-006 "Arguments retenus d'une tâche à liste" : event-driven
+    source "AC-002-01 ; code : src/auto_build/os/cli_opts.clj:parse-argument-list"
+    :: "Une tâche de test ne doit lancer que des alias qu'elle connaît et que le projet définit"
+    "Quand un développeur lance une tâche qui accepte une liste d'arguments, auto-build doit retenir uniquement
+     les arguments à la fois demandés, prévus par la tâche et définis dans la configuration du projet."
+    priority must
+
+  REQ-CLI-007 "Tous les arguments par défaut" : event-driven
+    depends-on REQ-CLI-006
+    source "AC-002-02 ; code : src/auto_build/os/cli_opts.clj:replace-all"
+    :: "bb clj-test sans argument ou avec « all » lance toute la liste : c'est ce qu'utilise la tâche bp"
+    "Quand un développeur lance une tâche à liste sans argument ou avec l'argument « all », auto-build doit
+     considérer comme demandés tous les arguments prévus par la tâche."
+    priority must
+
+  REQ-CLI-008 "Arguments ignorés signalés" : unwanted
+    depends-on REQ-CLI-006
+    source "AC-002-03 ; code : src/auto_build/os/cli_opts.clj:print-arg-in-list"
+    :: "Ne pas ignorer un alias en silence"
+    "Si un argument demandé n'est pas prévu par la tâche, ou si un argument prévu n'est pas défini dans le projet,
+     alors auto-build doit afficher un avertissement nommant les arguments ignorés et poursuivre avec les autres."
+    priority should
+
+  REQ-CLI-009 "Aucun argument valide" : unwanted
+    depends-on REQ-CLI-006
+    source "AC-002-04 ; code : src/auto_build/os/cli_opts.clj:print-arg-in-list"
+    :: "Une tâche de test sans rien à tester est une erreur d'usage, pas un succès"
+    "Si aucun argument retenu ne reste pour une tâche à liste, alors auto-build doit afficher
+     « A valid argument is mandatory » et l'usage avec la liste des arguments possibles, puis terminer avec le code 128."
+    priority must
+
+  REQ-CLI-010 "Code de sortie d'une tâche" : ubiquitous
+    source "AC-001-05 ; code : src/auto_build/os/cmd.clj:status-to-exit-code"
+    :: "Les tâches s'enchaînent dans des scripts et en CI : seul le code de sortie fait foi"
+    "auto-build doit terminer une tâche avec le code 0 et le titre « <tâche> is successful » quand toutes ses étapes
+     ont réussi, et avec le code 1 et le titre « <tâche> has failed » sinon."
+    priority must
+
+  REQ-CLI-011 "Codes de sortie normalisés" : ubiquitous
+    source "AC-001-05 ; code : src/auto_build/os/exit_codes.clj"
+    :: "Codes cohérents d'un projet à l'autre, alignés sur les conventions de bash"
+    "auto-build doit utiliser pour ses codes de sortie la table 0 (succès), 1 (erreur générale), 2 (mauvais usage),
+     3 (état incohérent), 126 (commande non exécutable), 127 (commande introuvable), 128 (argument invalide),
+     129 (exception inattendue), 130 (interruption), 131 (erreur volontaire), 132 (règle enfreinte), 255 (hors plage)."
+    priority should
+
+  REQ-CLI-012 "Configuration de projet illisible" : unwanted
+    source "AC-002-05 ; code : src/auto_build/tasks/clj_test.clj:aliases-in-deps-edn"
+    :: "Sans configuration lisible, la liste des alias de test est inconnue"
+    "Si le fichier deps.edn ou shadow-cljs.edn d'un projet est absent ou n'est pas un edn valide au lancement
+     d'une tâche de test, alors auto-build doit afficher que le fichier est invalide avec le chemin absolu de son
+     répertoire et terminer avec le code 3."
+    priority must
+
+  REQ-CLI-013 "Tâches enchaînables" : ubiquitous
+    source "AC-001-06 ; code : src/auto_build/os/exiting.clj:exit"
+    :: "La tâche bp enchaîne plusieurs tâches dans un même processus sans en sortir à la première"
+    "auto-build doit permettre à un projet de remplacer la sortie du processus par sa propre fonction, pour enchaîner
+     plusieurs tâches et ne s'arrêter qu'au premier code de sortie non nul."
+    priority should
+}
+
+// -----------------------------------------------------------------------------
+// Exécution des tâches — commandes externes et étapes
+// -----------------------------------------------------------------------------
+
+requirements "Exécution des commandes" scoped-to Execution {
+  prd-source "auto_build.prd"
+
+  REQ-CMD-001 "Arrêt au premier échec" : unwanted
+    source "AC-003-07 ; code : src/auto_build/os/cmd.clj:execute-if-success"
+    :: "Une étape ne doit pas s'exécuter sur le résultat d'une étape ratée (par exemple pousser un tag non créé)"
+    "Si une étape d'une tâche échoue, alors auto-build doit sauter chacune des étapes suivantes en affichant
+     « Skip: <étape> »."
+    priority must
+
+  REQ-CMD-002 "Étape de retour toujours exécutée" : ubiquitous
+    source "AC-003-08 ; code : src/auto_build/os/cmd.clj:execute-whateverstatus"
+    :: "Remettre le dépôt dans son état initial même après un échec (retour à la branche de travail)"
+    "auto-build doit exécuter une étape déclarée inconditionnelle même lorsqu'une étape précédente a échoué."
+    priority must
+
+  REQ-CMD-003 "Message d'erreur d'une étape" : unwanted
+    source "AC-003-06 ; code : src/auto_build/os/cmd.clj:execute-whateverstatus"
+    :: "Dire quelle étape a échoué, et sur quelle commande"
+    "Si une commande externe se termine avec un code non nul, alors auto-build doit afficher le message d'erreur
+     propre à l'étape et la commande exécutée."
+    priority must
+
+  REQ-CMD-004 "Sortie affichée seulement en cas d'échec" : state-driven
+    source "AC-003-04 ; code : src/auto_build/os/cmd.clj:print-on-error"
+    :: "Garder un terminal lisible quand tout va bien, sans perdre le diagnostic d'un échec"
+    "Tant qu'une tâche n'est pas en mode verbeux, auto-build doit n'afficher la sortie d'une commande externe que si
+     elle échoue, en se limitant à ses 100 dernières lignes de sortie standard et à ses 100 dernières lignes d'erreur."
+    priority must
+
+  REQ-CMD-005 "Sortie en direct en mode verbeux" : state-driven
+    source "AC-003-05 ; code : src/auto_build/os/cmd.clj:execute-whateverstatus"
+    :: "Suivre une commande longue pendant qu'elle s'exécute"
+    "Tant qu'une tâche est en mode verbeux, auto-build doit afficher chaque commande externe avant de la lancer,
+     puis chaque ligne de sa sortie au fur et à mesure."
+    priority must
+
+  REQ-CMD-006 "Commande impossible à lancer" : unwanted
+    source "AC-003-06 ; code : src/auto_build/os/cmd.clj:create-process"
+    :: "Un outil absent ou un répertoire inexistant doit être signalé et non lever une exception"
+    "Si une commande externe ne peut pas démarrer, alors auto-build doit afficher la commande et le répertoire
+     concernés et considérer l'étape comme échouée."
+    priority must
+
+  REQ-CMD-007 "Commande vide" : unwanted
+    source "AC-003-06 ; code : src/auto_build/os/cmd.clj:create-process"
+    :: "Déduite : une étape dont la commande n'a pas pu être construite ne lance rien"
+    "Si la commande d'une étape est vide, alors auto-build doit ne lancer aucun processus et ne pas considérer l'étape
+     comme réussie."
+    priority should
+
+  REQ-CMD-008 "Répertoire par défaut" : ubiquitous
+    source "AC-003-10 ; code : src/auto_build/os/cmd.clj:create-process"
+    :: "Déduite : une tâche appelée sans répertoire s'applique au projet courant"
+    "auto-build doit exécuter dans le répertoire courant une commande externe dont le répertoire n'est pas précisé."
+    priority should
+
+  REQ-CMD-009 "Arrêt des commandes lancées" : ubiquitous
+    source "AC-003-09 ; code : src/auto_build/os/cmd.clj:create-process"
+    :: "Ne pas laisser de REPL ou de compilation orpheline après un Ctrl-C"
+    "auto-build doit arrêter toute l'arborescence des processus qu'il a lancés quand la tâche se termine."
+    priority should
+}
+
+// -----------------------------------------------------------------------------
+// Exécution des tâches — affichage dans le terminal
+// -----------------------------------------------------------------------------
+
+requirements "Affichage" scoped-to Execution {
+  prd-source "auto_build.prd"
+
+  REQ-AFF-001 "Titres de niveau 1 et 2" : ubiquitous
+    source "AC-003-01 ; code : src/auto_build/echo/headers.clj:h1"
+    :: "Le mode heading présente une tâche comme un arbre : la tâche, puis ses étapes"
+    "auto-build doit afficher le titre d'une tâche au niveau 1 et chacune de ses étapes au niveau 2,
+     chaque niveau étant décalé d'un espace vers la droite et préfixé par « * »."
+    priority must
+
+  REQ-AFF-002 "Issue d'une tâche mise en évidence" : ubiquitous
+    source "AC-003-02 ; code : src/auto_build/echo/headers.clj:h1-valid"
+    :: "Lire d'un coup d'œil si la tâche a réussi"
+    "auto-build doit afficher le titre de fin d'une tâche réussie en vert préfixé par « > », et celui d'une tâche
+     échouée en rouge préfixé par « ! »."
+    priority must
+
+  REQ-AFF-003 "Texte indenté sous son titre" : ubiquitous
+    source "AC-003-01 ; code : src/auto_build/echo/headers.clj:normalln"
+    :: "Rattacher visuellement les messages à l'étape en cours"
+    "auto-build doit indenter chaque message de deux espaces de plus que le dernier titre affiché."
+    priority should
+
+  REQ-AFF-004 "Erreurs en rouge" : ubiquitous
+    source "AC-003-02 ; code : src/auto_build/echo/headers.clj:errorln"
+    :: "Une erreur doit ressortir et rester rare (une ligne par erreur, pas son détail)"
+    "auto-build doit afficher les messages d'erreur en rouge."
+    priority must
+
+  REQ-AFF-005 "Noms et chemins délimités" : ubiquitous
+    source "AC-003-03 ; code : src/auto_build/echo/base.clj:uri-str"
+    :: "Distinguer dans un message ce qui est un nom de fichier, d'alias ou de commande"
+    "auto-build doit afficher les chemins, alias, branches, tags et commandes cités dans un message entre accents graves."
+    priority should
+
+  REQ-AFF-006 "Mode actions préfixé" : optional
+    source "AC-004-01 ; code : src/auto_build/echo/actions.clj:printers"
+    :: "Pour des actions longues et parallèles (REPL…), dont les sorties s'entremêlent"
+    "Où le mode actions est choisi, auto-build doit préfixer chaque ligne affichée par les préfixes de son action
+     joints par « - » et terminés par « > », et afficher les actions en vert."
+    priority could
+}
+
+// -----------------------------------------------------------------------------
+// Qualité du code — format, lint, tests
+// -----------------------------------------------------------------------------
+
+requirements "Qualité du code" scoped-to Qualite {
+  prd-source "auto_build.prd"
+
+  REQ-QUA-001 "Formatage du projet" : event-driven
+    source "AC-005-01 ; code : src/auto_build/tasks/formatting.clj:format*"
+    :: "Un format unique pour tous les projets, appliqué automatiquement"
+    "Quand un développeur lance le formatage, auto-build doit reformater avec zprint chaque fichier .clj, .cljc,
+     .cljs et .edn du projet."
+    priority must
+
+  REQ-QUA-002 "Configuration zprint absente" : unwanted
+    source "AC-005-02 ; code : src/auto_build/code/formatter.clj:formatter-setup"
+    :: "Sans configuration, zprint formaterait avec ses propres règles"
+    "Si le fichier ~/.zprintrc est absent ou illisible, alors auto-build doit afficher
+     « zprint configuration is missing » avec son chemin et ne formater aucun fichier."
+    priority must
+
+  REQ-QUA-003 "Configuration zprint du projet ignorée" : unwanted
+    source "AC-005-02 ; code : src/auto_build/code/formatter.clj:formatter-setup"
+    :: "Les règles de format sont dans le .zprintrc de chaque projet : zprint doit aller les chercher"
+    "Si le fichier ~/.zprintrc ne contient pas :search-config? true, alors auto-build doit demander de l'y ajouter
+     et ne formater aucun fichier."
+    priority must
+
+  REQ-QUA-004 "Lint du code" : event-driven
+    source "AC-006-01 ; code : src/auto_build/tasks/lint.clj:lint*"
+    :: "Détecter les erreurs statiques avant les tests"
+    "Quand un développeur lance le lint, auto-build doit analyser avec clj-kondo les répertoires de code déclarés
+     par le projet et échouer si clj-kondo signale une erreur."
+    priority must
+
+  REQ-QUA-005 "Lint détaillé" : state-driven
+    source "AC-006-02 ; code : src/auto_build/tasks/lint.clj:lint-cmd"
+    :: "Diagnostiquer la configuration de clj-kondo"
+    "Tant que le lint est en mode verbeux, auto-build doit demander à clj-kondo ses informations de débogage."
+    priority could
+
+  REQ-QUA-006 "Tests Clojure par alias" : event-driven
+    depends-on REQ-CLI-006
+    source "AC-007-01 ; code : src/auto_build/tasks/clj_test.clj:clj-test*"
+    :: "Un projet découpe ses tests en alias (unitaires, babashka…) lançables séparément"
+    "Quand un développeur lance les tests Clojure, auto-build doit exécuter l'un après l'autre les tests de chaque
+     alias retenu avec le lanceur de tests déclaré par le projet, en s'arrêtant au premier alias en échec."
+    priority must
+
+  REQ-QUA-007 "Tests ClojureScript sous Node" : event-driven
+    depends-on REQ-CLI-006
+    source "AC-007-02 ; code : src/auto_build/tasks/cljs_node_test.clj:cljs-node-test*"
+    :: "Les tests s'exécutent d'eux-mêmes à la fin de la compilation (autorun)"
+    "Quand un développeur lance les tests ClojureScript sous Node, auto-build doit compiler en mode release, avec
+     shadow-cljs, les builds retenus de cible node-test, ce qui exécute leurs tests."
+    priority must
+
+  REQ-QUA-008 "Tests ClojureScript dans le navigateur" : event-driven
+    depends-on REQ-CLI-006
+    source "AC-007-03 ; code : src/auto_build/tasks/cljs_browser_test.clj:cljs-browser-test*"
+    :: "Suivre les tests dans un navigateur pendant le développement"
+    "Quand un développeur lance les tests ClojureScript dans le navigateur, auto-build doit lancer shadow-cljs en
+     surveillance continue sur les builds retenus de cible browser-test."
+    priority must
+
+  REQ-QUA-009 "Alias de test lus dans la configuration" : ubiquitous
+    source "AC-007-04 ; code : src/auto_build/tasks/cljs_node_test.clj:aliases-in-shadow"
+    :: "Les alias Clojure viennent de deps.edn, les builds ClojureScript de shadow-cljs.edn"
+    "auto-build doit prendre comme alias définis d'un projet les alias de son deps.edn pour les tests Clojure, et les
+     builds de son shadow-cljs.edn ayant la cible correspondante pour les tests ClojureScript."
+    priority must
+
+  REQ-QUA-010 "Vérification avant push" : event-driven
+    source "AC-008-01 ; code : bb.edn:bp"
+    :: "Échouer vite en local plutôt qu'en CI. Défini dans le bb.edn d'auto-build et repris par les projets"
+    "Quand un développeur lance la vérification avant push, auto-build doit exécuter dans l'ordre le formatage,
+     le lint, le contrôle des dépendances locales et tous les tests Clojure, en s'arrêtant au premier échec."
+    priority should
+}
+
+// -----------------------------------------------------------------------------
+// Qualité du code — exemples de documentation (branche init-task seulement)
+// -----------------------------------------------------------------------------
+
+requirements "Exemples de documentation" scoped-to Qualite {
+  prd-source "auto_build.prd"
+
+  REQ-EXM-001 "Exécution des exemples d'un fichier org" : event-driven
+    source "AC-009-01 ; code : init-task: src/auto_build/tasks/examples.clj:run-file"
+    :: "Les exemples de la documentation doivent rester justes au fil des versions.
+        Tous les blocs d'un fichier partagent le même état, comme une session org-babel"
+    "Quand un développeur lance la vérification des exemples, auto-build doit exécuter dans un même processus, dans
+     l'ordre, tous les blocs #+begin_src clojure de chaque fichier .org que le projet désigne."
+    priority must
+
+  REQ-EXM-002 "Sortie comparée au résultat attendu" : ubiquitous
+    depends-on REQ-EXM-001
+    source "AC-009-02 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    :: "Le #+RESULTS: qui suit un bloc est la sortie promise au lecteur"
+    "auto-build doit comparer, ligne à ligne et sans tenir compte des espaces en fin de ligne ni des lignes vides
+     en début et en fin, la sortie standard de chaque bloc au #+RESULTS: qui le suit immédiatement."
+    priority must
+
+  REQ-EXM-003 "Ligne attendue joker" : ubiquitous
+    depends-on REQ-EXM-002
+    source "AC-009-02 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    :: "Décrire la forme d'une sortie variable (horodatage, identifiant) sans en figer la valeur"
+    "auto-build doit accepter n'importe quelle ligne produite en face d'une ligne attendue contenant « ... »."
+    priority must
+
+  REQ-EXM-004 "Bloc sans résultat attendu" : ubiquitous
+    source "AC-009-03 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    :: "Un bloc de préparation n'a pas de sortie à vérifier"
+    "auto-build doit exécuter sans comparer sa sortie un bloc qui n'est suivi d'aucun #+RESULTS:."
+    priority must
+
+  REQ-EXM-005 "Exemple en échec" : unwanted
+    depends-on REQ-EXM-002
+    source "AC-009-04 ; code : init-task: src/auto_build/tasks/examples.clj:run-file"
+    :: "Dire quel fichier et quel bloc ont dérivé"
+    "Si un bloc lève une exception ou si sa sortie diffère du résultat attendu, alors auto-build doit afficher le
+     fichier, le numéro du bloc et l'écart, et arrêter la vérification sur ce fichier en échec."
+    priority must
+
+  REQ-EXM-006 "Rien à vérifier" : unwanted
+    source "AC-009-05 ; code : init-task: src/auto_build/tasks/examples.clj:examples*"
+    :: "Une liste vide ou un fichier sans bloc révèle une erreur de configuration"
+    "Si le projet ne désigne aucun fichier d'exemples, ou si un fichier désigné ne contient aucun bloc Clojure, alors
+     auto-build doit signaler l'échec."
+    priority must
+}
+
+// -----------------------------------------------------------------------------
+// Configuration de projet — fichiers edn, dépendances, dépôts
+// -----------------------------------------------------------------------------
+
+requirements "Configuration de projet" scoped-to ConfigurationProjet {
+  prd-source "auto_build.prd"
+
+  REQ-PRJ-001 "Contrôle des dépendances locales" : event-driven
+    source "AC-010-01 ; code : src/auto_build/tasks/deps.clj:task"
+    :: "Une dépendance :local/root ne fonctionne que sur le poste du développeur : elle ne doit pas être poussée"
+    "Quand un développeur lance le contrôle des dépendances, auto-build doit examiner les dépendances du bb.edn,
+     celles du deps.edn et celles (:deps et :extra-deps) de chacun de ses alias."
+    priority must
+
+  REQ-PRJ-002 "Dépendance locale trouvée" : unwanted
+    depends-on REQ-PRJ-001
+    source "AC-010-02 ; code : src/auto_build/tasks/deps.clj:task"
+    :: "Bloquer le push tant que le projet pointe sur un dépôt local"
+    "Si une dépendance examinée pointe vers un répertoire local, alors auto-build doit afficher qu'elle se réfère à un
+     dépôt local, avec l'emplacement où elle est déclarée, et terminer avec le code 1."
+    priority must
+
+  REQ-PRJ-003 "Dépendances Hephaistox d'un projet" : ubiquitous
+    source "AC-011-01 ; code : src/auto_build/project/deps.clj:flatten-deps"
+    :: "Base des tâches local et latest du monorepo, qui basculent ces dépendances entre dépôt local et sha publié"
+    "auto-build doit fournir, pour chaque dépendance d'un deps.edn dont la coordonnée appartient à com.github.hephaistox,
+     son emplacement dans le fichier, si elle est locale, et le répertoire de son dépôt frère."
+    priority must
+
+  REQ-PRJ-004 "Modification d'une dépendance" : event-driven
+    source "AC-011-02 ; code : src/auto_build/project/deps.clj:update-deps-edn"
+    :: "Ne pas réécrire, donc reformater, un fichier qui ne change pas"
+    "Quand un outil modifie une valeur du deps.edn d'un projet, auto-build doit réécrire le fichier seulement si son
+     contenu change."
+    priority must
+
+  REQ-PRJ-005 "Fichier edn écrit puis formaté" : event-driven
+    source "AC-011-02 ; code : src/auto_build/os/edn_utils.clj:write-edn"
+    :: "Un fichier réécrit par un outil doit garder le format du projet"
+    "Quand auto-build écrit un fichier edn, il doit le reformater avec zprint et afficher que le fichier est mis à jour."
+    priority must
+
+  REQ-PRJ-006 "Fichier edn invalide" : unwanted
+    source "AC-011-05 ; code : src/auto_build/os/edn_utils/impl/reader.clj:read-edn"
+    :: "Distinguer un fichier absent d'un fichier mal formé"
+    "Si un fichier edn lu par auto-build n'est pas un edn valide, alors auto-build doit afficher que le fichier,
+     avec son chemin absolu, n'est pas un edn valide, suivi du message de l'erreur."
+    priority must
+
+  REQ-PRJ-007 "Fichier illisible" : unwanted
+    source "AC-011-05 ; code : src/auto_build/os/file.clj:read-file"
+    :: "Dire quel fichier manque"
+    "Si un fichier lu par auto-build est absent ou illisible, alors auto-build doit afficher « Impossible to load file »
+     suivi du chemin du fichier et du message de l'erreur."
+    priority must
+
+  REQ-PRJ-008 "Fichier impossible à écrire" : unwanted
+    source "AC-011-05 ; code : src/auto_build/os/file.clj:write-file"
+    :: "Ne pas laisser croire qu'une mise à jour a eu lieu"
+    "Si auto-build ne peut pas écrire un fichier, alors il doit afficher que le fichier n'a pas pu être écrit, suivi
+     du message de l'erreur."
+    priority must
+
+  REQ-PRJ-009 "État git d'un dépôt" : ubiquitous
+    source "AC-011-03 ; code : src/auto_build/project/cfg_mgt.clj:git-data"
+    :: "Utilisé par la tâche status du monorepo pour repérer les modifications et les sha à re-épingler"
+    "auto-build doit fournir, pour un répertoire contenant un dépôt git, ses fichiers modifiés, sa branche courante et
+     le sha de son dernier commit."
+    priority must
+
+  REQ-PRJ-010 "Dépôts d'un répertoire" : ubiquitous
+    source "AC-011-04 ; code : src/auto_build/project/cfg_mgt.clj:local-repos"
+    :: "Utilisé par la tâche projects du monorepo"
+    "auto-build doit lister les sous-répertoires d'un répertoire qui contiennent un dépôt git."
+    priority must
+}
+
+// -----------------------------------------------------------------------------
+// Publication — version, documentation d'API, livrables
+// -----------------------------------------------------------------------------
+
+requirements "Publication d'une version" scoped-to Publication {
+  prd-source "auto_build.prd"
+
+  REQ-PUB-001 "Tag et message obligatoires" : unwanted
+    source "AC-012-01 ; code : src/auto_build/tasks/deploy.clj:deploy"
+    :: "Une version sans nom ni description n'est pas publiable.
+        Le code de sortie est 0 dans ce cas, alors que la tâche docs rend 128 : écart à trancher"
+    "Si un développeur lance la publication d'une version sans tag ou sans message, alors auto-build doit afficher
+     que le tag ou le message est obligatoire, afficher l'usage et ne rien publier."
+    priority must
+
+  REQ-PUB-002 "Publication depuis la branche cible" : unwanted
+    source "AC-012-02 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Seule la branche principale (main) porte les versions"
+    "Si la branche courante n'est pas la branche cible de la publication, alors auto-build doit afficher la branche
+     attendue et la branche trouvée, et ne rien publier."
+    priority must
+
+  REQ-PUB-003 "Dépôt propre avant publication" : unwanted
+    source "AC-012-03 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "La version publiée doit correspondre exactement à un commit"
+    "Si le dépôt contient des modifications non commitées, alors auto-build doit refuser la publication."
+    priority must
+
+  REQ-PUB-004 "Branche poussée avant publication" : unwanted
+    source "AC-012-04 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Le commit tagué doit être celui que la CI a validé"
+    "Si la branche cible n'est pas à jour avec sa branche distante, alors auto-build doit refuser la publication."
+    priority must
+
+  REQ-PUB-005 "Branche validée par la CI" : unwanted
+    source "AC-012-05 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Ne publier qu'un code validé par la CI GitHub.
+        UNCLEAR : le code lit la dernière ligne de « gh run list », qui est l'exécution la plus ancienne de la liste
+        et n'est pas filtrée par branche ni par commit"
+    "Si l'exécution GitHub Actions de référence n'est pas terminée avec succès, alors auto-build doit refuser la
+     publication en indiquant que la branche n'est pas validée."
+    priority should
+
+  REQ-PUB-006 "Création du tag" : event-driven
+    depends-on REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005
+    source "AC-012-06 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Le tag annoté est la version"
+    "Quand toutes les vérifications de publication sont réussies, auto-build doit créer localement un tag annoté
+     portant le nom et le message donnés."
+    priority must
+
+  REQ-PUB-007 "Remplacement d'un tag existant" : optional
+    depends-on REQ-PUB-006
+    source "AC-012-07 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Republier une version ratée sous le même numéro"
+    "Où l'option -f ou --force est donnée, auto-build doit remplacer le tag s'il existe déjà, localement et sur le
+     dépôt distant."
+    priority should
+
+  REQ-PUB-008 "Tag existant sans forçage" : unwanted
+    depends-on REQ-PUB-006
+    source "AC-012-07 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Ne jamais déplacer une version publiée par mégarde"
+    "Si le tag existe déjà et que l'option de forçage n'est pas donnée, alors auto-build doit afficher que la création
+     du tag a échoué et suggérer l'option -f."
+    priority must
+
+  REQ-PUB-009 "Envoi du tag" : event-driven
+    depends-on REQ-PUB-006
+    source "AC-012-06 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Le tag poussé déclenche la publication sur Clojars (REQ-PUB-010)"
+    "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
+    priority must
+
+  REQ-PUB-010 "Publication sur Clojars" : event-driven
+    depends-on REQ-PUB-009
+    source "AC-012-08 ; code : .github/workflows/deploy_clojar.yml"
+    :: "La publication est faite par la CI, avec les identifiants Clojars de l'organisation, jamais depuis un poste"
+    "Quand un tag est poussé sur le dépôt d'auto-build, la CI doit publier la bibliothèque sur Clojars."
+    priority must
+}
+
+requirements "Documentation d'API" scoped-to Publication {
+  prd-source "auto_build.prd"
+
+  REQ-DOC-001 "Version et message obligatoires" : unwanted
+    source "AC-013-01 ; code : src/auto_build/tasks/docs.clj:docs"
+    :: "La documentation est publiée par version"
+    "Si un développeur lance la publication de la documentation sans tag ou sans message, alors auto-build doit afficher
+     que le tag ou le message est obligatoire, afficher l'usage et terminer avec le code 128."
+    priority must
+
+  REQ-DOC-002 "Dépôt propre avant documentation" : unwanted
+    source "AC-013-02 ; code : src/auto_build/tasks/docs.clj:docs*"
+    :: "Le changement de branche ne doit pas emporter ni perdre de modifications"
+    "Si le dépôt contient des modifications non commitées, alors auto-build doit refuser de générer la documentation."
+    priority must
+
+  REQ-DOC-003 "Génération de la documentation" : event-driven
+    depends-on REQ-DOC-002
+    source "AC-013-03 ; code : src/auto_build/tasks/docs.clj:docs*"
+    :: "codox, configuré dans un alias du deps.edn du projet"
+    "Quand un développeur lance la publication de la documentation, auto-build doit générer la documentation d'API de
+     la version demandée avec l'alias de documentation du projet, dans un répertoire temporaire."
+    priority must
+
+  REQ-DOC-004 "Publication sur la branche de documentation" : event-driven
+    depends-on REQ-DOC-003
+    source "AC-013-03 ; code : src/auto_build/tasks/docs.clj:docs*"
+    :: "GitHub Pages sert la branche gh-pages ; chaque version garde sa documentation"
+    "Quand la documentation d'une version est générée, auto-build doit la copier dans un répertoire portant le nom de
+     la version sur la branche de documentation, faire pointer index.html vers cette version, commiter avec le message
+     donné et pousser."
+    priority must
+
+  REQ-DOC-005 "Retour à la branche de travail" : ubiquitous
+    depends-on REQ-CMD-002
+    source "AC-013-04 ; code : src/auto_build/tasks/docs.clj:docs*"
+    :: "Le développeur retrouve sa branche, que la publication ait réussi ou non"
+    "auto-build doit revenir à la branche précédente à la fin de la publication de la documentation, même après un échec."
+    priority must
+}
+
+requirements "Livrables applicatifs" scoped-to Publication {
+  prd-source "auto_build.prd"
+
+  REQ-LIV-001 "Uberjar dans un dépôt local" : event-driven
+    source "AC-014-01 ; code : src/auto_build/tasks/uberjar.clj:uberjar*"
+    :: "Déduite : préparer un livrable déployable par git push chez un hébergeur.
+        Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur construit l'uberjar d'un projet, auto-build doit vider le répertoire cible, y construire
+     l'uberjar avec le build du projet, puis y créer un dépôt git sur la branche master contenant un commit du livrable."
+    priority could
+
+  REQ-LIV-002 "Uberjar avec front ClojureScript" : event-driven
+    source "AC-014-02 ; code : src/auto_build/tasks/frontend.clj:uberjar*"
+    :: "Une application web embarque le JavaScript compilé dans son uberjar.
+        Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur construit l'uberjar d'une application web, auto-build doit supprimer le livrable et le
+     JavaScript précédents, installer les paquets npm, compiler le front en release avec shadow-cljs, puis construire
+     l'uberjar."
+    priority could
+
+  REQ-LIV-003 "Mise en production chez l'hébergeur" : event-driven
+    depends-on REQ-LIV-002
+    source "AC-014-03 ; code : src/auto_build/tasks/frontend.clj:deploy"
+    :: "Hébergeur nommé « clever » dans le code (déduite : Clever Cloud), qui déploie sur git push"
+    "Quand un développeur met une application web en production, auto-build doit commiter l'uberjar dans un dépôt
+     dont le distant est l'adresse de l'hébergeur et le pousser en remplaçant la version déployée."
+    priority could
+
+  REQ-LIV-004 "Adresse de déploiement dans l'environnement" : unwanted
+    source "AC-014-04 ; code : src/auto_build/tasks/web/prod_build.clj:build"
+    :: "L'adresse du dépôt de production donne accès au déploiement : elle ne doit pas être écrite dans le code"
+    "Si la variable d'environnement qui doit contenir l'adresse du dépôt de production n'est pas définie, alors
+     auto-build doit afficher qu'elle doit l'être, avec son nom, et ne rien construire."
+    priority should
+
+  REQ-LIV-005 "Build de production web" : event-driven
+    depends-on REQ-LIV-004
+    source "AC-014-03 ; code : src/auto_build/tasks/web/prod_build.clj:build*"
+    :: "Variante de REQ-LIV-002 et REQ-LIV-003 ; aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur lance le build de production d'une application web, auto-build doit nettoyer les builds
+     précédents, compiler les fronts en release, construire l'uberjar avec les alias donnés et le commiter dans un dépôt
+     lié à l'adresse de production, puis, pour la variante avec envoi, le pousser."
+    priority could
+}
+
+// -----------------------------------------------------------------------------
+// Développement — REPL, surveillance, initialisation, utilitaires
+// -----------------------------------------------------------------------------
+
+requirements "Environnement de développement" scoped-to Developpement {
+  prd-source "auto_build.prd"
+
+  REQ-DEV-001 "REPL Clojure standardisé" : event-driven
+    source "AC-015-01 ; code : src/auto_build/tasks/repl.clj:repl*"
+    :: "Même REPL nREPL / CIDER dans tous les projets, sur un port connu de l'éditeur"
+    "Quand un développeur lance le REPL, auto-build doit afficher puis lancer un REPL Clojure avec les alias déclarés
+     par le projet et l'alias :repl, sur le port déclaré par le projet, et terminer avec le code de sortie du REPL."
+    priority must
+
+  REQ-DEV-002 "Exemple de configuration du REPL" : optional
+    source "AC-015-02 ; code : src/auto_build/tasks/repl.clj:repl"
+    :: "L'alias :repl vit dans la configuration personnelle ~/.clojure/deps.edn du développeur"
+    "Où l'option -e ou --example est donnée, auto-build doit afficher l'alias :repl à ajouter à ~/.clojure/deps.edn
+     (cider-nrepl, nrepl, refactor-nrepl) au lieu de lancer le REPL, et terminer avec le code 0."
+    priority should
+
+  REQ-DEV-003 "REPL ClojureScript" : event-driven
+    source "AC-016-01 ; code : src/auto_build/tasks/repl_fe.clj:repl-fe*"
+    :: "Développer le front avec rechargement à chaud. Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur lance le REPL du front, auto-build doit lancer shadow-cljs en surveillance continue sur les
+     builds déclarés par le projet."
+    priority could
+
+  REQ-DEV-004 "Surveillance du front web" : event-driven
+    source "AC-016-01 ; code : src/auto_build/tasks/web/dev_repl.clj:cljs-repl-watch*"
+    :: "Variante de REQ-DEV-003 avec l'affichage d'auto-build. Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur lance la surveillance du front d'une application web, auto-build doit lancer shadow-cljs en
+     surveillance continue sur l'application nommée et en afficher la sortie."
+    priority could
+
+  REQ-DEV-005 "Surveillance de la feuille de style" : event-driven
+    source "AC-016-02 ; code : src/auto_build/tasks/web/css.clj:css-repl-watch*"
+    :: "Regénérer le CSS Tailwind à chaque modification. Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur lance la surveillance du CSS, auto-build doit lancer Tailwind CSS en surveillance continue
+     du fichier source vers le fichier cible et en afficher la sortie."
+    priority could
+
+  REQ-DEV-006 "Nettoyage des fichiers temporaires" : event-driven
+    source "AC-017-01 ; code : src/auto_build/tasks/clean.clj:clean*"
+    :: "Repartir d'un état propre (caches de compilation, port nREPL)"
+    "Quand un développeur lance le nettoyage, auto-build doit supprimer les fichiers puis les répertoires déclarés par
+     le projet, sans échouer pour un élément déjà absent."
+    priority must
+
+  REQ-DEV-007 "Copie de fichiers depuis d'autres projets" : event-driven
+    source "AC-018-01 ; code : src/auto_build/tasks/copy.clj:run"
+    :: "Partager des fichiers communs (configuration, workflows…) entre projets, à partir de leurs dépôts frères"
+    "Quand un développeur lance la copie, auto-build doit lire le fichier de copie du projet et copier chaque fichier
+     listé pour chaque projet source depuis le répertoire frère de ce projet vers le même chemin, ou vers le chemin
+     cible indiqué, dans le projet courant."
+    priority must
+
+  REQ-DEV-008 "Fichier de copie absent ou invalide" : unwanted
+    source "AC-018-02 ; code : src/auto_build/tasks/copy.clj:run"
+    :: "Dire pourquoi rien n'a été copié"
+    "Si le fichier de copie est absent ou n'est pas un edn valide, alors auto-build doit afficher qu'il est introuvable
+     ou invalide et ne rien copier."
+    priority must
+
+  REQ-DEV-009 "Échec de copie d'un fichier" : unwanted
+    source "AC-018-02 ; code : src/auto_build/tasks/copy.clj:run"
+    :: "Déduite : un fichier manquant n'empêche pas de copier les autres"
+    "Si la copie d'un fichier échoue, alors auto-build doit afficher le fichier source et la destination en erreur et
+     poursuivre avec les fichiers suivants."
+    priority should
+
+  REQ-DEV-010 "Initialisation du wiki" : event-driven
+    source "AC-019-01 ; code : src/auto_build/tasks/init.clj:run"
+    :: "Disposer du wiki du projet à côté de son code"
+    "Quand un développeur initialise un projet, auto-build doit cloner le dépôt wiki du projet dans docs/wiki."
+    priority should
+
+  REQ-DEV-011 "Versions des outils" : event-driven
+    source "AC-020-01 ; code : src/auto_build/tasks/heph_info.clj:heph-info"
+    :: "Diagnostiquer un écart d'environnement entre un poste et la CI"
+    "Quand un développeur demande les informations de l'environnement, auto-build doit afficher les versions de java,
+     de la CLI Clojure, de babashka, de clj-kondo, de zprint et de fd, et terminer avec le code 0."
+    priority must
+}
+
+// -----------------------------------------------------------------------------
+// Exigences non fonctionnelles
+// -----------------------------------------------------------------------------
+
+requirements "Exigences non fonctionnelles" scoped-to Execution {
+  prd-source "auto_build.prd"
+
+  REQ-NFR-001 "Exécution sous babashka et en JVM" : ubiquitous
+    source "Constraint: Exécution sous babashka ; code : deps.edn:for-clj-repl"
+    :: "Les tâches tournent sous babashka ; leur code se charge aussi dans un REPL Clojure pour être testé"
+    "auto-build doit pouvoir être chargé sous babashka et sous Clojure JVM, avec babashka/fs et babashka/process
+     comme seules dépendances supplémentaires en JVM."
+    priority must
+
+  REQ-NFR-002 "Validation de chaque push" : event-driven
+    source "AC-008-02 ; code : .github/workflows/commit_validation.yml"
+    :: "Toute branche poussée est vérifiée avec des versions d'outils fixées"
+    "Quand un commit est poussé sur n'importe quelle branche du dépôt d'auto-build, la CI doit lancer le lint, vérifier
+     le format et lancer les tests, sur Ubuntu avec Java 21, babashka 1.12.209, clj-kondo 2025.10.23 et zprint 1.3.0."
+    priority must
+
+  REQ-NFR-003 "Code poussé déjà formaté" : unwanted
+    depends-on REQ-NFR-002
+    source "AC-008-03 ; code : .github/workflows/commit_validation.yml"
+    :: "Le format est appliqué avant le push (REQ-QUA-010), pas corrigé après"
+    "Si le formatage en CI modifie un fichier, alors la CI doit échouer."
+    priority must
+
+  REQ-NFR-004 "Mémoire bornée des sorties" : ubiquitous
+    source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:as-string"
+    :: "Une commande bavarde (compilation, REPL) ne doit pas saturer la mémoire"
+    "auto-build doit conserver au plus 100 lignes de chaque flux d'une étape, et au plus 1000 lignes de chaque flux
+     d'une commande dont il lit le résultat."
+    priority should
+
+  REQ-NFR-005 "Lecture des sorties sans attente active" : ubiquitous
+    source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:watch-proc-stream"
+    :: "Ne pas consommer un cœur pendant qu'une commande longue tourne"
+    "auto-build doit attendre au moins 10 millisecondes avant de relire un flux de commande vide."
+    priority could
+
+  REQ-NFR-006 "Systèmes de type Unix" : ubiquitous
+    source "Constraint: Linux et macOS ; code : src/auto_build/tasks/clean.clj:clean*"
+    :: "Les tâches appellent rm, cp, ln, fd ; la CI Windows est désactivée (problème de chemins)"
+    "auto-build doit fonctionner sous Linux et macOS."
+    priority must
+
+  REQ-NFR-007 "Secrets hors du code" : ubiquitous
+    source "Constraint: Secrets hors du code ; code : src/auto_build/tasks/web/prod_build.clj:build"
+    :: "Identifiants Clojars en secrets GitHub, adresse de production en variable d'environnement.
+        Écart : la variante avec envoi affiche l'adresse dans son message d'étape"
+    "auto-build doit lire les identifiants et adresses de déploiement dans l'environnement, jamais dans le code ni dans
+     la configuration versionnée, et ne pas les afficher."
+    priority must
+}

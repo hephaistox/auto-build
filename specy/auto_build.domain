@@ -1,0 +1,769 @@
+// auto-build — modèle de domaine rétro-spécifié depuis le code (issue #34)
+// Base : main 1116cf9, plus la tâche examples de la branche init-task.
+// auto-build ne conserve aucun état entre deux lancements : les entités vivent le temps d'une tâche, ou sont
+// des fichiers et dépôts du projet lus et écrits sur disque. Les « dépôts » du modèle sont donc ces fichiers.
+// Vocabulaire du code repris entre parenthèses dans les descriptions : printers, app-dir, current-task, alias…
+
+organization AutoBuild :: "Construire, vérifier et publier les projets Hephaistox avec les mêmes tâches" {
+  requirements-source "auto_build.sysreq"
+
+  subdomain ChaineDeConstruction core :: "Vérifier, tester et publier un projet Clojure ou ClojureScript"
+  subdomain OutillageDuMonorepo supporting :: "Lire et modifier la configuration et l'état git des projets frères"
+  subdomain ExecutionEnLigneDeCommande generic :: "Options, commandes externes, affichage et codes de sortie"
+
+  // ###########################################################################
+  // Exécution des tâches
+  // ###########################################################################
+  context Execution (exe) :: "Lancer une tâche babashka, enchaîner ses étapes et rendre un code de sortie" {
+    requirements-source "auto_build.sysreq"
+    models ExecutionEnLigneDeCommande
+    map {
+      upstream Qualite : OHS
+      upstream ConfigurationProjet : OHS
+      upstream Publication : OHS
+      upstream Developpement : OHS
+    }
+
+    module Taches {
+      exposes { LancementDesTaches }
+      requires { CommandesExternes Affichage SortieDuProcessus }
+
+      api interface LancementDesTaches {
+        satisfies [REQ-CLI-001, REQ-CLI-010]
+        exposes Enchainement.codeDeSortie
+      }
+
+      enum CodeDeSortie :: "Table commune à toutes les tâches (os/exit_codes)" {
+        satisfies [REQ-CLI-011]
+        succes :: "0"
+        erreurGenerale :: "1"
+        mauvaisUsage :: "2"
+        etatIncoherent :: "3"
+        nonExecutable :: "126"
+        commandeIntrouvable :: "127"
+        argumentInvalide :: "128"
+        exceptionInattendue :: "129"
+        interruption :: "130"
+        erreurVolontaire :: "131"
+        regleEnfreinte :: "132"
+        horsPlage :: "255"
+      }
+
+      enum StatutDEtape :: "Statut d'une étape (:success, :cmd-failed, :skipped…)" {
+        satisfies [REQ-CMD-001, REQ-CMD-006, REQ-CMD-007]
+        reussie
+        echouee
+        sautee :: "Une étape précédente a échoué"
+        nonDemarree :: "Commande ou répertoire introuvable"
+        commandeVide
+      }
+
+      value LigneDeCommande :: "Options et arguments d'une tâche, analysés avec tools.cli (cli-opts)" {
+        satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004]
+        fields {
+          aide       : boolean required
+          verbosite  : int required min(0) :: "Nombre d'occurrences de -v"
+          arguments  : list<string> required ordered
+          erreurs    : list<string> required :: "Options inconnues ou mal formées"
+        }
+      }
+
+      value ArgumentsRetenus :: "Arguments d'une tâche à liste (alias de test)" {
+        satisfies [REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009]
+        fields {
+          demandes      : list<string> required :: "Tous les prévus si vide ou « all »"
+          prevus        : list<string> required :: "Déclarés par la tâche dans le bb.edn du projet"
+          definis       : list<string> required :: "Présents dans la configuration du projet"
+          retenus       : list<string> required :: "Intersection des trois"
+        }
+      }
+
+      value Etape :: "Une commande externe d'une tâche, avec ses messages" {
+        satisfies [REQ-CMD-001, REQ-CMD-002, REQ-CMD-003, REQ-CMD-008]
+        fields {
+          concept           : string required :: "Clé de l'étape dans le résultat (:git-status, :create-tag…)"
+          commande          : list<string> required ordered
+          repertoire        : string optional :: "Répertoire courant par défaut"
+          messageDeSucces   : string required :: "Affiché en sous-titre au lancement"
+          messageDErreur    : string required
+          inconditionnelle  : boolean required :: "Exécutée même après un échec (execute-whateverstatus)"
+          statut            : StatutDEtape optional
+        }
+      }
+
+      entity ExecutionDeTache :: "Une tâche en cours d'exécution, le temps d'un lancement de bb ; identifiée par son nom dans le bb.edn (current-task)" {
+        satisfies [REQ-CLI-010, REQ-CMD-001]
+        identity tache : string
+        fields {
+          ligneDeCommande : LigneDeCommande required
+          etapes          : list<Etape> required ordered
+          codeDeSortie    : CodeDeSortie optional
+        }
+        operations {
+          "Lancer une tâche" on LancerTache {
+            satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-010]
+            unsafe
+            creates ExecutionDeTache { tache = lancerTache.tache }
+            emits TacheLancee { executionDeTacheId = ExecutionDeTache.tache }
+          }
+          "Terminer une tâche" on TerminerTache {
+            satisfies [REQ-CLI-010, REQ-AFF-002]
+            unsafe
+            resolves ExecutionDeTache from terminerTache.tache
+            sets ExecutionDeTache { codeDeSortie = terminerTache.codeDeSortie }
+            emits TacheTerminee { executionDeTacheId = ExecutionDeTache.tache codeDeSortie = terminerTache.codeDeSortie }
+          }
+        }
+        states {
+          machine VieDUneTache {
+            state enCours
+            final terminee
+
+            [*]     --> enCours on "Lancer une tâche"
+            enCours --> terminee on "Terminer une tâche"
+          }
+        }
+      }
+
+      domain service Enchainement :: "Enchaîne les étapes : une étape est sautée si une précédente a échoué ; code 0 si toutes réussissent, 1 sinon" {
+        satisfies [REQ-CMD-001, REQ-CMD-002, REQ-CLI-010]
+        operations {
+          executerSiSucces(etape: Etape) : StatutDEtape { unsafe }
+          executerQuoiQuIlArrive(etape: Etape) : StatutDEtape { unsafe }
+          codeDeSortie(statuts: list<StatutDEtape>) : CodeDeSortie { safe idempotent }
+        }
+      }
+
+      domain service ValidationDeLaLigneDeCommande :: "Décide si la tâche s'exécute (cli-opts/enter) : aucun code rendu si elle peut s'exécuter" {
+        satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-005, REQ-CLI-009]
+        operations {
+          entrer(ligne: LigneDeCommande) : CodeDeSortie { safe }
+          retenir(ligne: LigneDeCommande, prevus: list<string>, definis: list<string>) : ArgumentsRetenus { safe idempotent }
+        }
+      }
+
+      infrastructure service LanceurDeCommandes :: "babashka.process ; garde les dernières lignes de chaque flux" {
+        satisfies [REQ-CMD-004, REQ-CMD-005, REQ-CMD-006, REQ-CMD-009, REQ-NFR-004, REQ-NFR-005]
+        described-by CommandesExternes
+        operations {
+          executer(etape: Etape, verbeux: boolean) : StatutDEtape
+        }
+      }
+      spi interface CommandesExternes {
+        describes LanceurDeCommandes
+        executer(etape: Etape, verbeux: boolean) : StatutDEtape
+      }
+
+      infrastructure service Terminal :: "Les printers : mode heading (titres) ou mode actions (préfixes)" {
+        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006]
+        described-by Affichage
+        operations {
+          titre(texte: string)
+          sousTitre(texte: string)
+          titreReussi(texte: string)
+          titreEchoue(texte: string)
+          ligne(texte: string)
+          erreur(texte: string)
+        }
+      }
+      spi interface Affichage {
+        describes Terminal
+        titre(texte: string)
+        sousTitre(texte: string)
+        titreReussi(texte: string)
+        titreEchoue(texte: string)
+        ligne(texte: string)
+        erreur(texte: string)
+      }
+
+      infrastructure service Sortie :: "Fonction de sortie remplaçable (os/exiting)" {
+        satisfies [REQ-CLI-013]
+        described-by SortieDuProcessus
+        operations { sortir(code: CodeDeSortie) }
+      }
+      spi interface SortieDuProcessus {
+        describes Sortie
+        sortir(code: CodeDeSortie)
+      }
+
+      command LancerTache {
+        satisfies [REQ-CLI-001]
+        identity commandeId : uuid
+        fields {
+          tache           : string required
+          ligneDeCommande : LigneDeCommande required
+        }
+      }
+      command TerminerTache {
+        satisfies [REQ-CLI-010]
+        identity commandeId : uuid
+        fields {
+          tache        : string required
+          codeDeSortie : CodeDeSortie required
+        }
+      }
+
+      event TacheLancee {
+        satisfies [REQ-AFF-001]
+        about ExecutionDeTache
+        caused-by LancerTache
+        fields { executionDeTacheId : string required }
+      }
+      event TacheTerminee {
+        satisfies [REQ-CLI-010, REQ-AFF-002]
+        about ExecutionDeTache
+        caused-by TerminerTache
+        fields {
+          executionDeTacheId : string required
+          codeDeSortie : CodeDeSortie required
+        }
+      }
+      error event UsageIncorrect :: "Option inconnue, argument superflu ou aucun argument valide" {
+        satisfies [REQ-CLI-002, REQ-CLI-003, REQ-CLI-009]
+        about ExecutionDeTache
+        caused-by LancerTache
+        fields {
+          tache        : string required
+          codeDeSortie : CodeDeSortie required
+        }
+      }
+    }
+  }
+
+  // ###########################################################################
+  // Qualité du code
+  // ###########################################################################
+  context Qualite (qua) :: "Formater, linter et tester un projet, vérifier les exemples de sa documentation" {
+    requirements-source "auto_build.sysreq"
+    models ChaineDeConstruction
+    map {
+      downstream Execution : ACL
+      downstream ConfigurationProjet : ACL
+    }
+
+    module Verifications {
+      requires { Formateur Linter LanceurDeTests CompilateurClojureScript ExecutionDExemples }
+
+      enum CibleDeTest :: "Cible d'un build shadow-cljs" {
+        satisfies [REQ-QUA-007, REQ-QUA-008, REQ-QUA-009]
+        nodeTest
+        browserTest
+      }
+
+      value ConfigurationDuFormateur :: "~/.zprintrc du développeur" {
+        satisfies [REQ-QUA-002, REQ-QUA-003]
+        fields {
+          present           : boolean required
+          chercheLeProjet   : boolean required :: ":search-config? true"
+        }
+        invariants {
+          formateurPret :: "zprint doit lire le .zprintrc du projet" {
+            present and chercheLeProjet
+            enforcement rejection
+          }
+        }
+      }
+
+      value AliasDeTest :: "Alias Clojure (deps.edn) ou build ClojureScript (shadow-cljs.edn)" {
+        satisfies [REQ-QUA-006, REQ-QUA-009]
+        fields {
+          nom   : string required
+          cible : CibleDeTest optional :: "Absente pour un alias Clojure"
+        }
+      }
+
+      value BlocDExemple :: "Bloc #+begin_src clojure d'un fichier org, et son #+RESULTS:" {
+        satisfies [REQ-EXM-001, REQ-EXM-002, REQ-EXM-003, REQ-EXM-004]
+        fields {
+          code    : string required
+          attendu : list<string> required ordered :: "Vide : sortie non vérifiée ; une ligne avec « ... » est un joker"
+        }
+      }
+
+      value FichierDExemples {
+        satisfies [REQ-EXM-001, REQ-EXM-006]
+        fields {
+          chemin : string required
+          blocs  : list<BlocDExemple> required ordered
+        }
+        invariants {
+          auMoinsUnBloc :: "Un fichier d'exemples sans bloc Clojure est une erreur" {
+            not isEmpty(blocs)
+            enforcement rejection
+          }
+        }
+      }
+
+      domain service ComparaisonDesSorties :: "Compare la sortie d'un bloc à son résultat attendu (drift) ; écart vide si conforme" {
+        satisfies [REQ-EXM-002, REQ-EXM-003, REQ-EXM-004, REQ-EXM-005]
+        operations {
+          ecart(attendu: list<string>, obtenu: list<string>) : string { safe idempotent }
+        }
+      }
+
+      infrastructure service Zprint {
+        satisfies [REQ-QUA-001, REQ-PRJ-005]
+        described-by Formateur
+        operations { formater(fichiers: list<string>) }
+      }
+      spi interface Formateur {
+        describes Zprint
+        formater(fichiers: list<string>)
+      }
+      infrastructure service CljKondo {
+        satisfies [REQ-QUA-004, REQ-QUA-005]
+        described-by Linter
+        operations { analyser(repertoires: list<string>, debogage: boolean) }
+      }
+      spi interface Linter {
+        describes CljKondo
+        analyser(repertoires: list<string>, debogage: boolean)
+      }
+      infrastructure service TestRunnerCognitect :: "Lanceur de tests déclaré en alias par le projet" {
+        satisfies [REQ-QUA-006]
+        described-by LanceurDeTests
+        operations { tester(alias: AliasDeTest) }
+      }
+      spi interface LanceurDeTests {
+        describes TestRunnerCognitect
+        tester(alias: AliasDeTest)
+      }
+      infrastructure service ShadowCljs {
+        satisfies [REQ-QUA-007, REQ-QUA-008, REQ-DEV-003, REQ-DEV-004, REQ-LIV-002]
+        described-by CompilateurClojureScript
+        operations {
+          compilerEnRelease(builds: list<string>)
+          surveiller(builds: list<string>)
+        }
+      }
+      spi interface CompilateurClojureScript {
+        describes ShadowCljs
+        compilerEnRelease(builds: list<string>)
+        surveiller(builds: list<string>)
+      }
+      infrastructure service ExecuteurDeBlocs :: "Commande fournie par le projet (block-cmd) qui exécute un fichier .clj" {
+        satisfies [REQ-EXM-001]
+        described-by ExecutionDExemples
+        operations { executer(fichier: FichierDExemples) : list<string> }
+      }
+      spi interface ExecutionDExemples {
+        describes ExecuteurDeBlocs
+        executer(fichier: FichierDExemples) : list<string>
+      }
+
+      command FormaterProjet {
+        satisfies [REQ-QUA-001]
+        identity commandeId : uuid
+        fields { repertoireDuProjet : string required }
+      }
+      command LinterProjet {
+        satisfies [REQ-QUA-004]
+        identity commandeId : uuid
+        fields { repertoires : list<string> required }
+      }
+      command TesterClojure {
+        satisfies [REQ-QUA-006]
+        identity commandeId : uuid
+        fields { alias : list<AliasDeTest> required }
+      }
+      command TesterClojureScript {
+        satisfies [REQ-QUA-007, REQ-QUA-008]
+        identity commandeId : uuid
+        fields {
+          cible  : CibleDeTest required
+          builds : list<AliasDeTest> required
+        }
+      }
+      command VerifierExemples {
+        satisfies [REQ-EXM-001]
+        identity commandeId : uuid
+        fields { fichiers : list<string> required }
+      }
+      command VerifierAvantPush :: "Tâche bp : formatage, lint, dépendances locales, tests" {
+        satisfies [REQ-QUA-010]
+        identity commandeId : uuid
+        fields { repertoireDuProjet : string required }
+      }
+
+      error event FormateurNonConfigure {
+        satisfies [REQ-QUA-002, REQ-QUA-003]
+        caused-by FormaterProjet
+        fields { configuration : ConfigurationDuFormateur required }
+      }
+      error event ExempleEnEcart {
+        satisfies [REQ-EXM-005]
+        caused-by VerifierExemples
+        fields {
+          fichier : string required
+          bloc    : int required min(1)
+          ecart   : string required
+        }
+      }
+    }
+  }
+
+  // ###########################################################################
+  // Configuration de projet
+  // ###########################################################################
+  context ConfigurationProjet (cfg) :: "Les fichiers edn d'un projet, ses dépendances et l'état de son dépôt git" {
+    requirements-source "auto_build.sysreq"
+    models OutillageDuMonorepo
+    map {
+      downstream Execution : ACL
+      upstream Qualite : OHS
+      upstream Publication : OHS
+    }
+
+    module Projets {
+      exposes { LectureDesProjets }
+      requires { FichiersDuProjet DepotsGit }
+
+      api interface LectureDesProjets {
+        satisfies [REQ-PRJ-003, REQ-PRJ-009, REQ-PRJ-010]
+        exposes ControleDesDependances.dependancesHephaistox
+      }
+
+      enum TypeDeFichierDeConfiguration {
+        satisfies [REQ-PRJ-001, REQ-QUA-009]
+        depsEdn :: "deps.edn — dépendances et alias"
+        bbEdn :: "bb.edn — tâches babashka et dépendance à auto-build"
+        shadowCljsEdn :: "shadow-cljs.edn — builds ClojureScript"
+      }
+
+      enum StatutDeLecture {
+        satisfies [REQ-PRJ-006, REQ-PRJ-007]
+        lu
+        illisible :: "Fichier absent ou non lisible"
+        ednInvalide
+      }
+
+      value FichierEdn :: "Descripteur d'un fichier lu ou écrit (filedesc)" {
+        satisfies [REQ-PRJ-005, REQ-PRJ-006, REQ-PRJ-007, REQ-PRJ-008]
+        fields {
+          chemin        : string required
+          cheminAbsolu  : string required
+          statut        : StatutDeLecture required
+          contenu       : string optional
+        }
+      }
+
+      value Dependance :: "Une dépendance d'un fichier de configuration" {
+        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003]
+        fields {
+          coordonnee     : string required :: "Par exemple com.github.hephaistox/auto-core"
+          emplacement    : list<string> required ordered :: "Chemin dans le fichier : [:deps], [:aliases alias :extra-deps]…"
+          locale         : boolean required :: ":local/root"
+          repertoireFrere : string optional :: "Pour une dépendance Hephaistox : :hephaistox/dir et :hephaistox/root"
+        }
+      }
+
+      value EtatGit {
+        satisfies [REQ-PRJ-009]
+        fields {
+          fichiersModifies : list<string> required
+          branche          : string required
+          sha              : string required
+        }
+      }
+
+      entity Projet :: "Un projet du monorepo, repéré par son répertoire (app-dir)" {
+        satisfies [REQ-PRJ-001, REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009]
+        identity repertoire : string
+        fields {
+          depsEdn       : FichierEdn optional
+          bbEdn         : FichierEdn optional
+          shadowCljsEdn : FichierEdn optional
+          etatGit       : EtatGit optional :: "Absent si le répertoire n'est pas un dépôt git"
+        }
+        operations {
+          "Modifier une dépendance" on ModifierDependance {
+            satisfies [REQ-PRJ-004, REQ-PRJ-005]
+            unsafe idempotent
+            resolves Projet from modifierDependance.repertoire
+            emits DependanceModifiee { projetId = Projet.repertoire }
+          }
+        }
+      }
+
+      domain service ControleDesDependances {
+        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003]
+        operations {
+          dependancesLocales(projet: Projet) : list<Dependance> { safe idempotent }
+          dependancesHephaistox(projet: Projet) : list<Dependance> { safe idempotent }
+        }
+      }
+
+      repository ProjetRepository for Projet {
+        described-by FichiersDuProjet
+        getById(repertoire: string) : Projet
+        store(projet: Projet) :: "N'écrit que les fichiers dont le contenu change, puis les formate"
+      }
+      spi interface FichiersDuProjet {
+        describes ProjetRepository
+        getById(repertoire: string) : Projet
+        store(projet: Projet)
+      }
+      infrastructure service Git {
+        satisfies [REQ-PRJ-009, REQ-PRJ-010, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-006, REQ-PUB-009]
+        described-by DepotsGit
+        operations {
+          etat(repertoire: string) : EtatGit
+          depots(repertoire: string) : list<string>
+        }
+      }
+      spi interface DepotsGit {
+        describes Git
+        etat(repertoire: string) : EtatGit
+        depots(repertoire: string) : list<string>
+      }
+
+      command ControlerLesDependances {
+        satisfies [REQ-PRJ-001]
+        identity commandeId : uuid
+        fields { repertoire : string required }
+      }
+      command ModifierDependance {
+        satisfies [REQ-PRJ-004]
+        identity commandeId : uuid
+        fields {
+          repertoire  : string required
+          emplacement : list<string> required ordered
+          valeur      : string required
+        }
+      }
+
+      event DependanceModifiee {
+        satisfies [REQ-PRJ-004]
+        about Projet
+        caused-by ModifierDependance
+        fields { projetId : string required }
+      }
+      error event DependanceLocaleTrouvee {
+        satisfies [REQ-PRJ-002]
+        caused-by ControlerLesDependances
+        fields { dependance : Dependance required }
+      }
+      error event FichierDeConfigurationInvalide {
+        satisfies [REQ-CLI-012, REQ-PRJ-006, REQ-PRJ-007]
+        fields { fichier : FichierEdn required }
+      }
+    }
+  }
+
+  // ###########################################################################
+  // Publication
+  // ###########################################################################
+  context Publication (pub) :: "Publier une version, sa documentation d'API et les livrables d'une application" {
+    requirements-source "auto_build.sysreq"
+    models ChaineDeConstruction
+    map {
+      downstream Execution : ACL
+      downstream ConfigurationProjet : ACL
+    }
+
+    module Versions {
+      requires { Documentation CI Hebergement }
+
+      entity Version :: "Un tag annoté git (par exemple 1.3.2) ; sa publication sur Clojars est faite par la CI" {
+        satisfies [REQ-PUB-001, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009]
+        identity tag : string
+        fields {
+          message    : string required
+          brancheCible : string required :: "main"
+          forcee     : boolean required :: "Option -f : remplace un tag existant"
+        }
+        operations {
+          "Publier une version" on PublierVersion {
+            satisfies [REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-009]
+            unsafe
+            creates Version {
+              tag = publierVersion.tag
+              message = publierVersion.message
+              brancheCible = publierVersion.brancheCible
+              forcee = publierVersion.forcee
+            }
+            emits VersionTaguee { versionId = Version.tag }
+          }
+        }
+      }
+
+      entity DocumentationDeVersion :: "Documentation d'API d'une version, sur la branche gh-pages" {
+        satisfies [REQ-DOC-003, REQ-DOC-004]
+        identity version : string
+        fields {
+          brancheDeDocumentation : string required :: "gh-pages"
+          alias                  : string required :: "Alias codox du deps.edn"
+          message                : string required
+        }
+        operations {
+          "Publier la documentation" on PublierDocumentation {
+            satisfies [REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005]
+            unsafe idempotent
+            creates DocumentationDeVersion {
+              version = publierDocumentation.version
+              brancheDeDocumentation = publierDocumentation.brancheDeDocumentation
+              alias = publierDocumentation.alias
+              message = publierDocumentation.message
+            }
+            emits DocumentationPubliee { documentationDeVersionId = DocumentationDeVersion.version }
+          }
+        }
+      }
+
+      value Livrable :: "Uberjar commité dans un dépôt git local, prêt à pousser chez l'hébergeur" {
+        satisfies [REQ-LIV-001, REQ-LIV-002, REQ-LIV-005]
+        fields {
+          repertoireCible : string required
+          aliasDeBuild    : list<string> required
+          buildsDuFront   : list<string> optional
+          variableDAdresse : string optional :: "Nom de la variable d'environnement qui contient l'adresse de production"
+        }
+      }
+
+      infrastructure service Codox {
+        satisfies [REQ-DOC-003]
+        described-by Documentation
+        operations { generer(version: string, alias: string, repertoire: string) }
+      }
+      spi interface Documentation {
+        describes Codox
+        generer(version: string, alias: string, repertoire: string)
+      }
+      infrastructure service GitHubActions :: "Validation de chaque push et publication Clojars sur tag" {
+        satisfies [REQ-PUB-005, REQ-PUB-010, REQ-NFR-002, REQ-NFR-003]
+        described-by CI
+        operations { derniereExecutionReussie() : boolean }
+      }
+      spi interface CI {
+        describes GitHubActions
+        derniereExecutionReussie() : boolean
+      }
+      infrastructure service HebergeurClever :: "Déploie l'uberjar poussé sur son dépôt git" {
+        satisfies [REQ-LIV-003, REQ-LIV-004, REQ-NFR-007]
+        described-by Hebergement
+        operations { pousser(livrable: Livrable, adresse: string) }
+      }
+      spi interface Hebergement {
+        describes HebergeurClever
+        pousser(livrable: Livrable, adresse: string)
+      }
+
+      command PublierVersion {
+        satisfies [REQ-PUB-001]
+        identity commandeId : uuid
+        fields {
+          tag          : string required
+          message      : string required
+          brancheCible : string required
+          forcee       : boolean required
+        }
+      }
+      command PublierDocumentation {
+        satisfies [REQ-DOC-001]
+        identity commandeId : uuid
+        fields {
+          version                : string required
+          message                : string required
+          brancheDeDocumentation : string required
+          alias                  : string required
+        }
+      }
+      command ConstruireLivrable {
+        satisfies [REQ-LIV-001, REQ-LIV-002, REQ-LIV-005]
+        identity commandeId : uuid
+        fields {
+          livrable : Livrable required
+          pousser  : boolean required
+        }
+      }
+
+      event VersionTaguee :: "Le tag poussé déclenche la publication Clojars par la CI" {
+        satisfies [REQ-PUB-009, REQ-PUB-010]
+        about Version
+        caused-by PublierVersion
+        fields { versionId : string required }
+      }
+      event DocumentationPubliee {
+        satisfies [REQ-DOC-004]
+        about DocumentationDeVersion
+        caused-by PublierDocumentation
+        fields { documentationDeVersionId : string required }
+      }
+      error event PublicationRefusee :: "Tag ou message manquant, mauvaise branche, dépôt sale, branche non poussée ou non validée" {
+        satisfies [REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-008, REQ-DOC-001, REQ-DOC-002]
+        caused-by PublierVersion
+        fields { raison : string required }
+      }
+    }
+  }
+
+  // ###########################################################################
+  // Développement
+  // ###########################################################################
+  context Developpement (dev) :: "REPL, surveillance du front, nettoyage, copie de fichiers et informations d'environnement" {
+    requirements-source "auto_build.sysreq"
+    models ChaineDeConstruction
+    map {
+      downstream Execution : ACL
+    }
+
+    module PosteDeDeveloppement {
+      value FichierDeCopie :: "Fichier edn {projet {:files [chemin | [source cible]]}} du projet" {
+        satisfies [REQ-DEV-007, REQ-DEV-008]
+        fields {
+          chemin   : string required
+          fichiers : list<string> required
+        }
+      }
+
+      value VersionsDesOutils {
+        satisfies [REQ-DEV-011]
+        fields {
+          java     : string optional
+          clojure  : string optional
+          babashka : string optional
+          cljKondo : string optional
+          zprint   : string optional
+          fd       : string optional
+        }
+      }
+
+      command LancerRepl {
+        satisfies [REQ-DEV-001, REQ-DEV-002]
+        identity commandeId : uuid
+        fields {
+          alias   : list<string> required
+          port    : int required
+          exemple : boolean required :: "Option -e : affiche l'alias :repl à ajouter"
+        }
+      }
+      command SurveillerLeFront {
+        satisfies [REQ-DEV-003, REQ-DEV-004, REQ-DEV-005]
+        identity commandeId : uuid
+        fields { cibles : list<string> required }
+      }
+      command Nettoyer {
+        satisfies [REQ-DEV-006]
+        identity commandeId : uuid
+        fields {
+          fichiers    : list<string> required
+          repertoires : list<string> required
+        }
+      }
+      command CopierFichiers {
+        satisfies [REQ-DEV-007, REQ-DEV-009]
+        identity commandeId : uuid
+        fields { fichierDeCopie : string required }
+      }
+      command InitialiserWiki {
+        satisfies [REQ-DEV-010]
+        identity commandeId : uuid
+        fields { depotDuWiki : string required }
+      }
+      infrastructure service OutilsInstalles :: "Interroge chaque outil avec --version" {
+        satisfies [REQ-DEV-011]
+        operations { versions() : VersionsDesOutils }
+      }
+    }
+  }
+}

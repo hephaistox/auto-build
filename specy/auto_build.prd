@@ -1,0 +1,749 @@
+// auto-build — Fiche produit (issue #35)
+// Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), docstrings, description du dépôt
+// GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
+// de l'issue #34 (auto_build.sysreq, decisions.md, ecarts-et-questions.md).
+// Ce qui vient d'une source la cite en commentaire « Source : … ». Ce qui est proposé pour la relecture (issue #36)
+// porte la mention « proposé », dans le texte ou en commentaire.
+// Les fonctionnalités décrivent l'existant (main 1116cf9) : leur statut est delivered, sauf FEAT-004 (branche init-task).
+
+product "auto-build" {
+
+  // Source : README.org et Home.org ; description de l'alias :codox du deps.edn
+  vision "auto-build est l'automate qui construit les artefacts et gère la CI/CD des projets Hephaistox :
+          il rend la création, le développement, le test et la publication des projets Automaton et des
+          applications clientes identiques d'un projet à l'autre, et entièrement pilotés en ligne de commande."
+
+  // Source : adr.org (ADR-002, contexte et alternatives) ; formulation de la complication et de la question : proposé
+  problem {
+    situation "Hephaistox développe plusieurs bibliothèques Clojure et ClojureScript (auto-core, auto-opti, auto-js,
+               auto-web, auto-sim) et des applications (landing, applications clientes), chacune dans son propre
+               dépôt, qui doivent toutes être formatées, lintées, testées, documentées et publiées."
+    complication "Copier la chaîne de build dans chaque projet (gabarits) rend toute évolution presque impossible
+                  à propager et mélange les spécificités des projets ; imposer une structure commune aux projets
+                  ne tient pas face à tous les cas d'usage et technologies à venir."
+    question "Comment donner à chaque projet la même chaîne de vérification et de publication, qu'on fait évoluer
+              en un seul endroit, tout en laissant chaque projet déclarer ses propres réglages ?"
+  }
+
+  // Source : adr.org (alternatives écartées par ADR-002) pour les deux premiers ; les suivants : proposé
+  non-goals {
+    "Fournir des gabarits de projet à copier — écarté par ADR-002 (alternative 1)"
+    "Imposer une structure aux projets — chaque projet déclare ses répertoires, alias, ports et branches dans son bb.edn (ADR-002, alternative 2)"
+    "Fournir des utilitaires d'exécution aux applications — cela relève d'auto-core (proposé)"
+    "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
+    "Fonctionner sous Windows — la CI Windows est désactivée pour un problème de chemins (proposé, à confirmer : question Q-11)"
+    "Servir des projets hors Hephaistox — la licence CC BY-NC 4.0 en exclut l'usage commercial (proposé)"
+  }
+
+  evidence "Décision d'architecture ADR-002" {
+    type domain-expertise
+    summary "auto-build est créé pour être utilisé par tous les autres projets et offrir REPL, tests, lint,
+             documentation d'API, mise à jour des dépendances, build de jar et d'uberjar, et déploiement.
+             Les gabarits et les contraintes sur les projets sont écartés."
+    source-reference "Wiki auto-build, adr.org, ADR-002 (statut Accepted)"
+    date 2025-12-28
+    confidence strong
+    supports "Une seule chaîne pour tous les projets"
+  }
+
+  evidence "Usage par tous les projets du monorepo" {
+    type analytics
+    summary "Les 6 projets du monorepo déclarent auto-build dans leur bb.edn. Tous utilisent clean, clj-test,
+             cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
+             et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
+             (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; ecarts-et-questions.md (E-01, B-03)"
+    date 2026-12-04
+    confidence strong
+    supports "Une seule chaîne pour tous les projets"
+  }
+
+  // Source : README (« Main features ») et bb.edn des projets ; rôle et frustrations : proposé
+  persona "Mainteneur d'une bibliothèque Hephaistox" {
+    role "Développeur qui fait évoluer une ou plusieurs bibliothèques du monorepo et les publie"
+    goals {
+      "Vérifier un projet en une commande avant de le pousser"
+      "Publier une version et sa documentation sans étape manuelle oubliée"
+      "Travailler sur plusieurs dépôts à la fois sans publier de dépendance locale"
+    }
+    frustrations {
+      "Une chaîne de build qui diffère d'un projet à l'autre"
+      "Une erreur de CI découverte après le push"
+      "Une version publiée depuis un commit non validé"
+    }
+    context "Travaille en ligne de commande avec babashka, sous macOS ou Linux, sur les dépôts frères du monorepo"
+    weight primary
+  }
+
+  // Source : README (« cust-apps ») ; landing est la seule application du monorepo ; le reste : proposé
+  persona "Développeur d'une application cliente" {
+    role "Développeur d'une application web Hephaistox (landing, applications clientes) qui la met en production"
+    goals {
+      "Développer le front avec rechargement à chaud"
+      "Mettre l'application en production en une commande"
+    }
+    frustrations {
+      "Des étapes de livraison différentes pour chaque application"
+      "Une adresse de déploiement écrite dans le code"
+    }
+    context "Application Clojure côté serveur et ClojureScript côté navigateur, hébergée chez un hébergeur qui déploie sur git push"
+    weight secondary
+  }
+
+  // Proposé : explicite la licence non commerciale
+  persona "Projet extérieur à Hephaistox" {
+    role "Équipe qui voudrait réutiliser auto-build pour ses propres projets"
+    goals { "Disposer d'une chaîne de build Clojure prête à l'emploi" }
+    frustrations { "Des conventions propres à Hephaistox (alias, branches, coordonnées)" }
+    context "Hors cible : licence CC BY-NC 4.0, conventions du monorepo"
+    weight excluded
+  }
+
+  job "Vérifier un projet avant de le pousser" {
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    statement "Quand j'ai terminé une modification,
+               je veux formater, linter et tester le projet en une commande,
+               afin de ne pousser que du code que la CI acceptera."
+    type functional
+    importance critical
+    satisfaction adequately-served
+    desired-outcomes {
+      "Minimiser le nombre de pushs refusés par la CI pour format, lint ou test" {
+        importance high
+        current-satisfaction medium
+      }
+      "Minimiser le temps pour savoir quelle étape a échoué et pourquoi" {
+        importance high
+        current-satisfaction medium
+      }
+    }
+  }
+
+  job "Publier une version et sa documentation" {
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    statement "Quand une bibliothèque est prête,
+               je veux la taguer, la publier et mettre en ligne sa documentation d'API,
+               afin que les autres projets et leurs développeurs puissent l'utiliser."
+    type functional
+    importance critical
+    satisfaction adequately-served
+    desired-outcomes {
+      "Minimiser le risque de publier une version depuis un commit non validé" {
+        importance high
+        current-satisfaction medium
+      }
+      "Minimiser le nombre d'étapes manuelles entre le tag et la documentation en ligne" {
+        importance medium
+        current-satisfaction high
+      }
+    }
+  }
+
+  job "Travailler sur plusieurs dépôts à la fois" {
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    statement "Quand une évolution touche plusieurs bibliothèques du monorepo,
+               je veux pointer les projets vers leurs dépôts frères locaux puis les ré-épingler,
+               afin de développer sans publier, sans jamais pousser de dépendance locale."
+    type functional
+    importance important
+    satisfaction underserved
+    desired-outcomes {
+      "Minimiser le risque de pousser un projet qui dépend d'un dépôt local" {
+        importance high
+        current-satisfaction high
+      }
+      "Minimiser le temps pour savoir quels projets ont des modifications ou des sha à ré-épingler" {
+        importance medium
+        current-satisfaction medium
+      }
+    }
+  }
+
+  job "Retrouver le même environnement dans chaque projet" {
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    statement "Quand je passe d'un projet à l'autre,
+               je veux les mêmes commandes pour lancer le REPL, nettoyer, partager les fichiers communs et
+               connaître les versions de mes outils,
+               afin de ne pas réapprendre l'outillage de chaque projet."
+    type functional
+    importance important
+    satisfaction adequately-served
+    desired-outcomes {
+      "Minimiser le nombre de commandes propres à un seul projet" {
+        importance medium
+        current-satisfaction high
+      }
+    }
+  }
+
+  job "Mettre une application web en production" {
+    persona "Développeur d'une application cliente"
+    statement "Quand une version de l'application est prête,
+               je veux construire son uberjar avec son front compilé et le pousser chez l'hébergeur,
+               afin de la mettre en ligne sans manipulation manuelle."
+    type functional
+    importance important
+    satisfaction unserved
+    desired-outcomes {
+      "Minimiser le nombre d'étapes manuelles entre le code et l'application en ligne" {
+        importance high
+        current-satisfaction low
+      }
+    }
+  }
+
+  // Objectifs et indicateurs : proposés (aucun objectif chiffré dans les sources)
+  goal "Une seule chaîne pour tous les projets" {
+    statement "Tous les projets Hephaistox se vérifient et se publient avec les tâches d'auto-build, à la même version (proposé)"
+    horizon short-term
+    owner "Mainteneur d'auto-build"
+    metric {
+      indicator "Projets du monorepo épinglés sur le même sha d'auto-build"
+      target "6 sur 6"
+      baseline "4 sur 6 au 2026-12-04 (cd0854a), landing sur 352489c, auto-opti en local"
+      measurement "bb status <projet> depuis la racine du monorepo"
+    }
+  }
+
+  goal "Aucune version publiée sans validation" {
+    statement "Chaque version publiée correspond à un commit poussé, propre et validé par la CI (proposé)"
+    horizon short-term
+    owner "Mainteneur d'auto-build"
+    metric {
+      indicator "Part des tags dont le commit a une exécution GitHub Actions réussie"
+      target "100 %"
+      measurement "gh run list --commit <sha> pour chaque tag"
+    }
+  }
+
+  goal "Aucune dépendance locale poussée" {
+    statement "Aucun commit poussé ne contient de dépendance :local/root dans son deps.edn ou son bb.edn (proposé)"
+    horizon short-term
+    owner "Mainteneur d'auto-build"
+    metric {
+      indicator "Commits poussés contenant une dépendance :local/root"
+      target "0"
+      measurement "Contrôle des dépendances dans la tâche bp, et en CI (proposé)"
+    }
+  }
+
+  // Proposé : hypothèse tirée du raisonnement d'ADR-002
+  hypothesis "Une bibliothèque partagée coûte moins à faire évoluer que des gabarits" {
+    intervention "Fournir les tâches comme des fonctions appelées depuis le bb.edn de chaque projet"
+    expected-outcome "Une évolution de la chaîne atteint tous les projets par un simple ré-épinglage du sha"
+    mechanism "Le code n'existe qu'une fois ; chaque projet ne garde que ses paramètres"
+    validation-method "Compter, pour les prochaines évolutions d'auto-build, les fichiers modifiés hors d'auto-build pour les propager"
+    status proposed
+    proposes "FEAT-001"
+    predicts "Une seule chaîne pour tous les projets"
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fonctionnalités
+  // ---------------------------------------------------------------------------
+
+  // Source : README (« For cli user interaction… ») ; os/cli_opts, os/exit_codes, os/exiting
+  feature FEAT-001 "Lancement standardisé des tâches" {
+    summary "Chaque tâche se lance par bb <tâche>, documente ses options, refuse un usage incorrect et rend un code de sortie fiable"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Les mêmes réflexes dans tous les projets, et des tâches utilisables en script et en CI"
+    priority must
+    status delivered
+    addresses "Vérifier un projet avant de le pousser", "Retrouver le même environnement dans chaque projet"
+    advances "Une seule chaîne pour tous les projets"
+    tested-by "Une bibliothèque partagée coûte moins à faire évoluer que des gabarits"
+    stories {
+      US-001 "En tant que mainteneur, je veux que chaque tâche réagisse de la même façon à ses options,
+              afin de l'utiliser sans lire son code." {
+        acceptance-criteria {
+          AC-001-01 "-h ou --help affiche l'usage et les options de la tâche, sans l'exécuter"
+          AC-001-02 "Une option inconnue est signalée, avec l'usage, et la tâche ne s'exécute pas"
+          AC-001-03 "Un argument passé à une tâche qui n'en attend pas est signalé et la tâche ne s'exécute pas"
+          AC-001-04 "-v, répétable, augmente le détail affiché ; à partir de deux, les options analysées sont affichées"
+          AC-001-05 "La tâche rend 0 si toutes ses étapes réussissent, 1 sinon, et chaque erreur d'usage a un code dédié commun à toutes les tâches"
+          AC-001-06 "Un projet peut enchaîner plusieurs tâches dans une même commande et s'arrêter à la première en échec"
+        }
+      }
+      US-002 "En tant que mainteneur, je veux choisir les alias de test à lancer parmi ceux de mon projet,
+              afin de ne lancer que ce dont j'ai besoin, ou tout." {
+        acceptance-criteria {
+          AC-002-01 "Seuls les alias demandés, prévus par la tâche et définis dans la configuration du projet sont lancés"
+          AC-002-02 "Sans argument, ou avec « all », tous les alias prévus sont lancés"
+          AC-002-03 "Un alias ignoré (non prévu ou non défini) est signalé par un avertissement"
+          AC-002-04 "Si aucun alias ne reste, la tâche le dit, affiche les alias possibles et échoue"
+          AC-002-05 "Si la configuration du projet est absente ou invalide, la tâche le dit et échoue"
+        }
+      }
+    }
+  }
+
+  // Source : README (« two modes: heading … actions ») ; echo/, os/cmd
+  feature FEAT-002 "Retours en ligne de commande" {
+    summary "Afficher la tâche et ses étapes en arbre, ne montrer le détail des commandes qu'en cas d'échec ou à la demande"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Un terminal lisible quand tout va bien, un diagnostic immédiat quand une étape échoue"
+    priority must
+    status delivered
+    addresses "Vérifier un projet avant de le pousser"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-003 "En tant que mainteneur, je veux voir où en est ma tâche et pourquoi elle échoue,
+              afin de corriger sans relancer en mode détaillé." {
+        acceptance-criteria {
+          AC-003-01 "La tâche s'affiche comme un titre, et ses étapes comme des sous-titres indentés sous ce titre"
+          AC-003-02 "La fin d'une tâche est verte si elle réussit, rouge si elle échoue ; les erreurs sont en rouge"
+          AC-003-03 "Les noms de fichiers, d'alias, de branches et les commandes cités se distinguent du texte"
+          AC-003-04 "Sans -v, la sortie d'une commande n'est affichée que si elle échoue, limitée à ses dernières lignes"
+          AC-003-05 "Avec -v, chaque commande est affichée avant d'être lancée, puis sa sortie au fil de l'eau"
+          AC-003-06 "Une étape en échec affiche son message d'erreur et la commande en cause, y compris si la commande n'a pas pu démarrer"
+          AC-003-07 "Après une étape en échec, les étapes suivantes sont signalées comme sautées et ne s'exécutent pas"
+          AC-003-08 "Une étape de remise en état (retour à la branche de travail) s'exécute même après un échec"
+          AC-003-09 "Les commandes lancées par une tâche ne lui survivent pas"
+          AC-003-10 "Une commande sans répertoire précisé s'exécute dans le projet courant"
+        }
+      }
+      US-004 "En tant que mainteneur, je veux suivre plusieurs actions longues en parallèle,
+              afin de distinguer leurs sorties entremêlées." {
+        acceptance-criteria {
+          AC-004-01 "En mode actions, chaque ligne est préfixée par l'action qui la produit"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Test, lint and format project code ») ; tasks/formatting, lint, clj-test, cljs-*-test ; bb.edn:bp ; workflows
+  feature FEAT-003 "Vérification du code" {
+    summary "Formater avec zprint, linter avec clj-kondo, tester en Clojure et en ClojureScript, et tout enchaîner avant le push"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Les mêmes règles de qualité dans tous les projets, vérifiées en local comme en CI"
+    priority must
+    status delivered
+    addresses "Vérifier un projet avant de le pousser"
+    advances "Une seule chaîne pour tous les projets", "Aucune version publiée sans validation"
+    non-goals {
+      "Choisir les règles de format ou de lint d'un projet — elles sont dans ses .zprintrc et configuration clj-kondo"
+    }
+    stories {
+      US-005 "En tant que mainteneur, je veux formater tout le projet d'une commande, afin de ne jamais discuter de format." {
+        acceptance-criteria {
+          AC-005-01 "Tous les fichiers .clj, .cljc, .cljs et .edn du projet sont reformatés"
+          AC-005-02 "Si la configuration zprint du poste est absente ou ne cherche pas celle du projet, rien n'est formaté et la correction à faire est indiquée"
+        }
+      }
+      US-006 "En tant que mainteneur, je veux linter les répertoires de code de mon projet, afin de trouver les erreurs avant les tests." {
+        acceptance-criteria {
+          AC-006-01 "Les répertoires déclarés par le projet sont analysés et la tâche échoue si une erreur est trouvée"
+          AC-006-02 "Avec -v, les informations de débogage du linter sont affichées"
+        }
+      }
+      US-007 "En tant que mainteneur, je veux lancer mes tests Clojure et ClojureScript par alias, afin de tester tout ou partie du projet." {
+        acceptance-criteria {
+          AC-007-01 "Les tests Clojure de chaque alias retenu sont lancés l'un après l'autre, jusqu'au premier en échec"
+          AC-007-02 "Les tests ClojureScript sous Node sont compilés et exécutés pour les builds de test Node retenus"
+          AC-007-03 "Les tests ClojureScript dans le navigateur sont lancés en surveillance pour les builds de test navigateur retenus"
+          AC-007-04 "Les alias possibles sont lus dans deps.edn pour Clojure et dans shadow-cljs.edn pour ClojureScript"
+        }
+      }
+      US-008 "En tant que mainteneur, je veux une commande qui fasse avant le push ce que fera la CI, afin d'échouer vite et en local." {
+        acceptance-criteria {
+          AC-008-01 "Une commande enchaîne formatage, lint, contrôle des dépendances locales et tous les tests, jusqu'au premier échec"
+          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI (lint, format, tests) avec des versions d'outils fixées"
+          AC-008-03 "La CI échoue si le code poussé n'était pas déjà formaté"
+        }
+      }
+    }
+  }
+
+  // Source : docstring de tasks/examples.clj (branche init-task) ; bb.edn d'auto-opti
+  feature FEAT-004 "Exemples de documentation vérifiés" {
+    summary "Exécuter les blocs Clojure des fichiers org de la documentation et comparer leur sortie au résultat écrit"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Une documentation dont les exemples restent justes au fil des versions"
+    priority should
+    status in-progress
+    addresses "Vérifier un projet avant de le pousser"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-009 "En tant que mainteneur, je veux que les exemples de ma documentation soient exécutés à chaque vérification,
+              afin qu'un changement de comportement ne les rende pas faux en silence." {
+        acceptance-criteria {
+          AC-009-01 "Les blocs Clojure d'un fichier sont exécutés dans l'ordre, en partageant leur état"
+          AC-009-02 "La sortie de chaque bloc est comparée au résultat écrit sous lui ; une ligne contenant « ... » accepte toute valeur"
+          AC-009-03 "Un bloc sans résultat écrit est exécuté sans comparaison"
+          AC-009-04 "Un bloc en erreur ou dont la sortie diffère fait échouer la vérification, avec le fichier, le bloc et l'écart"
+          AC-009-05 "Aucun fichier à vérifier, ou un fichier sans bloc, fait échouer la vérification"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Update deps », « Build message for monorepo ») ; tasks/deps, project/deps, project/cfg-mgt ;
+  // tâches status, local, latest et projects du monorepo
+  feature FEAT-005 "Dépendances et outillage du monorepo" {
+    summary "Bloquer les dépendances locales, et fournir au monorepo la lecture et la modification des dépendances Hephaistox et de l'état git des projets"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Développer sur plusieurs dépôts à la fois sans jamais publier un projet qui dépend d'un dépôt local"
+    priority must
+    status delivered
+    addresses "Travailler sur plusieurs dépôts à la fois"
+    advances "Aucune dépendance locale poussée", "Une seule chaîne pour tous les projets"
+    non-goals {
+      "Choisir les versions des dépendances extérieures — la mise à jour est confiée à antq, depuis le bb.edn"
+    }
+    stories {
+      US-010 "En tant que mainteneur, je veux savoir si mon projet dépend d'un dépôt local, afin de ne pas le pousser ainsi." {
+        acceptance-criteria {
+          AC-010-01 "Les dépendances du bb.edn, du deps.edn et de chacun de ses alias sont examinées"
+          AC-010-02 "Toute dépendance locale est nommée, avec l'endroit où elle est déclarée, et le contrôle échoue"
+        }
+      }
+      US-011 "En tant que mainteneur du monorepo, je veux des outils pour lire et modifier les dépendances Hephaistox
+              et l'état git de chaque projet, afin de basculer entre dépôts locaux et versions publiées." {
+        acceptance-criteria {
+          AC-011-01 "Les dépendances Hephaistox d'un projet sont listées avec leur emplacement, leur nature locale ou publiée, et leur dépôt frère"
+          AC-011-02 "Modifier une dépendance ne réécrit le fichier que s'il change, et le fichier réécrit garde le format du projet"
+          AC-011-03 "L'état git d'un projet donne ses fichiers modifiés, sa branche et son dernier commit"
+          AC-011-04 "Les dépôts git d'un répertoire peuvent être listés"
+          AC-011-05 "Un fichier de configuration absent, illisible, invalide ou impossible à écrire est signalé avec son chemin et la cause"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy ; workflow deploy_clojar.yml
+  feature FEAT-006 "Publication d'une version" {
+    summary "Taguer une version sur la branche principale après vérifications, et la publier sur Clojars par la CI"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Une version ne part que d'un commit poussé, propre et validé"
+    priority must
+    status delivered
+    addresses "Publier une version et sa documentation"
+    advances "Aucune version publiée sans validation"
+    non-goals {
+      "Publier depuis le poste du développeur — seule la CI publie, avec les identifiants de l'organisation"
+      "Choisir le numéro de version — il est donné par le mainteneur"
+    }
+    stories {
+      US-012 "En tant que mainteneur, je veux publier une version d'une commande, avec ses garde-fous,
+              afin de ne jamais publier un état non validé." {
+        acceptance-criteria {
+          AC-012-01 "Le tag et son message sont obligatoires ; sans eux, rien n'est publié et l'usage est affiché"
+          AC-012-02 "La publication est refusée hors de la branche principale, en nommant la branche attendue et la branche trouvée"
+          AC-012-03 "La publication est refusée si le dépôt contient des modifications non commitées"
+          AC-012-04 "La publication est refusée si la branche n'est pas à jour avec le dépôt distant"
+          AC-012-05 "La publication est refusée si la CI n'a pas validé la branche"
+          AC-012-06 "Le tag annoté est créé puis poussé"
+          AC-012-07 "Un tag existant n'est remplacé que sur demande explicite ; sinon la création échoue et l'option est suggérée"
+          AC-012-08 "Le tag poussé déclenche la publication de la bibliothèque sur Clojars par la CI"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Build API documentation ») ; tasks/docs ; ADR-002 (« like codox »)
+  feature FEAT-007 "Documentation d'API" {
+    summary "Générer la documentation d'API d'une version avec codox et la publier sur GitHub Pages"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "La documentation de chaque version reste en ligne, la dernière en page d'accueil"
+    priority should
+    status delivered
+    addresses "Publier une version et sa documentation"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-013 "En tant que mainteneur, je veux publier la documentation d'une version d'une commande, afin que les utilisateurs
+              de la bibliothèque la trouvent à jour." {
+        acceptance-criteria {
+          AC-013-01 "La version et le message sont obligatoires ; sans eux, rien n'est généré et l'usage est affiché"
+          AC-013-02 "La documentation n'est pas générée si le dépôt contient des modifications non commitées"
+          AC-013-03 "La documentation de la version est générée puis publiée dans son propre répertoire de la branche de documentation, qui devient la page d'accueil"
+          AC-013-04 "Le mainteneur retrouve sa branche de travail à la fin, même en cas d'échec"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Build and deploy … uberjar », « clojurescript with shadow-cljs ») ; tasks/frontend, uberjar, web/prod-build.
+  // Aucun projet du monorepo n'appelle ces tâches : priorité could, à trancher (question Q-04)
+  feature FEAT-008 "Livraison d'applications web" {
+    summary "Construire l'uberjar d'une application avec son front compilé, et le pousser chez l'hébergeur"
+    persona "Développeur d'une application cliente"
+    value-proposition "Mettre une application en ligne d'une commande, sans adresse de déploiement dans le code"
+    priority could
+    status delivered
+    addresses "Mettre une application web en production"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-014 "En tant que développeur d'une application cliente, je veux construire et livrer mon application d'une commande,
+              afin de la mettre en production sans manipulation." {
+        acceptance-criteria {
+          AC-014-01 "L'uberjar est construit dans un répertoire vidé au préalable, et commité dans un dépôt git local prêt à pousser"
+          AC-014-02 "Pour une application avec front, les paquets npm sont installés et le front est compilé en release avant l'uberjar"
+          AC-014-03 "L'uberjar peut être poussé chez l'hébergeur, en remplaçant la version déployée"
+          AC-014-04 "L'adresse de déploiement est lue dans une variable d'environnement ; si elle manque, rien n'est construit et la variable attendue est nommée"
+        }
+      }
+    }
+  }
+
+  // Source : README (« Standardize repl ») ; ADR-002 (« repl ») ; tasks/repl, repl-fe, web/dev-repl, web/css
+  feature FEAT-009 "REPL standardisé" {
+    summary "Lancer le même REPL nREPL / CIDER dans tous les projets, et surveiller le front et la feuille de style"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Brancher son éditeur de la même façon dans tous les projets"
+    priority must
+    status delivered
+    addresses "Retrouver le même environnement dans chaque projet"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-015 "En tant que mainteneur, je veux lancer le REPL de mon projet d'une commande, sur un port connu de mon éditeur." {
+        acceptance-criteria {
+          AC-015-01 "Le REPL démarre avec les alias et le port déclarés par le projet"
+          AC-015-02 "Une option affiche la configuration personnelle à ajouter pour disposer de l'alias :repl"
+        }
+      }
+      US-016 "En tant que développeur d'une application cliente, je veux que le front et la feuille de style se recompilent
+              à chaque modification, afin de voir mes changements tout de suite." {
+        acceptance-criteria {
+          AC-016-01 "Le front ClojureScript est compilé en continu pour les builds demandés"
+          AC-016-02 "La feuille de style Tailwind est régénérée en continu"
+        }
+      }
+    }
+  }
+
+  // Source : docstrings de tasks/clean, copy, init, heph-info ; bb.edn des projets
+  feature FEAT-010 "Entretien des projets et du poste" {
+    summary "Nettoyer les fichiers temporaires, copier les fichiers communs depuis les projets frères, cloner le wiki et afficher les versions des outils"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Les mêmes petites tâches d'entretien dans tous les projets"
+    priority should
+    status delivered
+    addresses "Retrouver le même environnement dans chaque projet"
+    advances "Une seule chaîne pour tous les projets"
+    stories {
+      US-017 "En tant que mainteneur, je veux supprimer les caches et fichiers temporaires de mon projet, afin de repartir d'un état propre." {
+        acceptance-criteria {
+          AC-017-01 "Les fichiers puis les répertoires déclarés par le projet sont supprimés, sans erreur pour ceux déjà absents"
+        }
+      }
+      US-018 "En tant que mainteneur, je veux copier les fichiers communs depuis les projets frères, afin de les garder identiques." {
+        acceptance-criteria {
+          AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné"
+          AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés"
+        }
+      }
+      US-019 "En tant que mainteneur, je veux récupérer le wiki du projet à côté de son code." {
+        acceptance-criteria {
+          AC-019-01 "Le wiki du projet est cloné dans docs/wiki"
+        }
+      }
+      US-020 "En tant que mainteneur, je veux connaître les versions de mes outils, afin de comprendre un écart avec la CI." {
+        acceptance-criteria {
+          AC-020-01 "Les versions de java, Clojure, babashka, clj-kondo, zprint et fd sont affichées"
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Parcours
+  // ---------------------------------------------------------------------------
+
+  // Proposé : enchaînement observé dans les bb.edn et le CLAUDE.md du monorepo. Canal « app » : le terminal (pas de canal ligne de commande dans le métamodèle)
+  journey "Publier une nouvelle version d'une bibliothèque" for "Mainteneur d'une bibliothèque Hephaistox" {
+    trigger "Une modification de la bibliothèque est terminée"
+    outcome "La version est sur Clojars, sa documentation en ligne, et les projets qui l'utilisent peuvent la ré-épingler"
+    steps {
+      step 1 {
+        action "Lance bb bp"
+        system-response "Formate, linte, contrôle les dépendances locales et lance les tests ; s'arrête au premier échec"
+        channel app
+        emotional-tone neutral
+      }
+      step 2 {
+        action "Commite et pousse sur main"
+        system-response "La CI vérifie lint, format et tests"
+        channel external
+        emotional-tone anxious
+      }
+      step 3 {
+        action "Lance bb deploy -t <version> -m <message>"
+        system-response "Vérifie branche, propreté, synchronisation et CI, puis crée et pousse le tag ; la CI publie sur Clojars"
+        channel app
+        emotional-tone confident
+      }
+      step 4 {
+        action "Lance bb docs -t <version> -m <message>"
+        system-response "Génère et publie la documentation de la version, puis revient sur la branche de travail"
+        channel app
+        emotional-tone delighted
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hypothèses de travail, risques, contraintes, questions
+  // ---------------------------------------------------------------------------
+
+  assumption "Outils installés sur le poste" {
+    statement "zprint, fd, clj-kondo, la CLI Clojure, npm et gh sont installés et à jour sur le poste du développeur"
+    impact-if-wrong "Les tâches échouent au démarrage d'une commande, ou se comportent différemment de la CI"
+    validation-plan "Comparer bb heph-info sur le poste et en CI (proposé)"
+    status unvalidated
+    underpins "FEAT-003", "FEAT-006", "FEAT-007"
+  }
+
+  // Source : docstring de tasks/copy.clj
+  assumption "Projets frères au bon commit" {
+    statement "Les dépôts sources de la copie sont présents dans le répertoire parent, au commit attendu"
+    impact-if-wrong "Des fichiers communs périmés sont copiés sans avertissement"
+    validation-plan "Vérifier avec bb status avant la copie (proposé)"
+    status unvalidated
+    underpins "FEAT-010"
+  }
+
+  risk "Divergence avec auto-core" {
+    statement "Les couches système et affichage existent aussi dans auto-core, avec des écarts (127 lignes pour os/cmd)"
+    likelihood high
+    impact medium
+    mitigation mitigate
+    owner "Mainteneur d'auto-build"
+    threatens "Une seule chaîne pour tous les projets"
+  }
+
+  risk "Tests qui ne tournent pas" {
+    statement "Des tests du contrôle des dépendances ne sont lancés par aucun alias : une régression passerait inaperçue"
+    likelihood high
+    impact medium
+    mitigation mitigate
+    owner "Mainteneur d'auto-build"
+    threatens "Aucune dépendance locale poussée"
+  }
+
+  risk "Versions d'auto-build différentes selon les projets" {
+    statement "Les projets épinglent des sha différents : une correction n'atteint pas tous les projets"
+    likelihood high
+    impact medium
+    mitigation mitigate
+    owner "Mainteneur d'auto-build"
+    threatens "Une seule chaîne pour tous les projets"
+  }
+
+  // Source : deps.edn (:for-clj-repl), bb.edn
+  constraint "Exécution sous babashka" {
+    statement "Les tâches tournent sous babashka et leur code doit aussi se charger en Clojure JVM pour être testé au REPL"
+    source technical
+    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-008", "FEAT-009", "FEAT-010"
+  }
+
+  // Source : .github/workflows/commit_validation.yml ; appels à rm, cp, ln, fd
+  constraint "Linux et macOS" {
+    statement "Les tâches appellent des commandes Unix ; Windows n'est pas pris en charge"
+    source technical
+    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-008", "FEAT-009", "FEAT-010"
+  }
+
+  // Source : os/cmd.clj, data/fixed_size_queue.clj
+  constraint "Ressources du poste" {
+    statement "Une commande bavarde ou longue ne doit ni saturer la mémoire ni occuper un cœur pendant qu'elle tourne"
+    source technical
+    constrains "FEAT-002"
+  }
+
+  // Source : web/prod_build.clj (« For security reasons ») ; deploy_clojar.yml (secrets de l'organisation)
+  constraint "Secrets hors du code" {
+    statement "Identifiants et adresses de déploiement viennent de l'environnement ou des secrets de la CI, jamais du code ni de la configuration versionnée, et ne sont pas affichés"
+    source organizational
+    constrains "FEAT-006", "FEAT-008"
+  }
+
+  // Source : LICENSE.md, pom.xml
+  constraint "Licence CC BY-NC 4.0" {
+    statement "auto-build est distribué sous licence Creative Commons Attribution-NonCommercial 4.0"
+    source contractual
+    constrains "FEAT-006"
+  }
+
+  // Questions : reprises d'ecarts-et-questions.md ; propriétaire et échéance proposés (relecture, issue #36)
+  open-question "Socle commun avec auto-core" {
+    question "Faut-il un socle commun pour les couches système et affichage, et lequel fait référence : auto-build ou auto-core ?"
+    context "auto-build ne peut pas dépendre d'auto-core sans inverser le graphe actuel (Q-01)"
+    owner "Anthony Caumond"
+    deadline 2026-12-31
+    status open
+    blocks "FEAT-002"
+  }
+
+  open-question "Utilité de la publication Clojars" {
+    question "À quoi sert la publication Clojars, puisque les projets consomment auto-build par sha git ?"
+    context "Q-03"
+    owner "Anthony Caumond"
+    deadline 2026-12-31
+    status open
+    blocks "FEAT-006"
+  }
+
+  open-question "Avenir des tâches de livraison web" {
+    question "Les tâches de livraison web sont-elles encore voulues ? Si oui, laquelle des trois variantes d'uberjar garder ?"
+    context "Aucun projet du monorepo ne les appelle (Q-04)"
+    owner "Anthony Caumond"
+    deadline 2026-12-31
+    status open
+    blocks "FEAT-008", "FEAT-009"
+  }
+
+  open-question "Validation CI de référence" {
+    question "Quelle exécution GitHub Actions doit valider une publication : la dernière de la branche principale, ou celle du commit tagué ?"
+    context "Le code lit l'exécution la plus ancienne de la liste (Q-06, REQ-PUB-005)"
+    owner "Anthony Caumond"
+    deadline 2026-12-31
+    status open
+    blocks "FEAT-006"
+  }
+
+  open-question "Codes de sortie des erreurs d'usage" {
+    question "Faut-il garder 127 et 128 pour les erreurs d'usage, ou rendre 2 partout ?"
+    context "Q-07 ; une publication sans tag rend 0, une documentation sans tag rend 128"
+    owner "Anthony Caumond"
+    deadline 2026-12-31
+    status open
+    blocks "FEAT-001"
+  }
+
+  // ---------------------------------------------------------------------------
+  // Versions
+  // ---------------------------------------------------------------------------
+
+  release "R0 — Existant" {
+    target-date "2025-12-28"
+    theme "Ce que fait le code de main au commit 1116cf9"
+    status shipped
+    includes {
+      "FEAT-001"
+      "FEAT-002"
+      "FEAT-003"
+      "FEAT-005"
+      "FEAT-006"
+      "FEAT-007"
+      "FEAT-008"
+      "FEAT-009"
+      "FEAT-010"
+    }
+  }
+
+  // Proposé : correspond à l'issue #37
+  release "R1 — Conformité aux spécifications" {
+    target-date "2027-01-31"
+    theme "Tout sur main, code conforme aux spécifications validées, tous les projets sur la même version"
+    status planned
+    depends-on "R0 — Existant"
+    includes {
+      "FEAT-004"
+    }
+    exit-criteria {
+      "Chaque exigence validée est couverte par un test ou par une issue d'écart ouverte"
+      "Les branches de travail sont réintégrées ou supprimées"
+      "Les 6 projets du monorepo épinglent le même sha d'auto-build"
+    }
+  }
+}
