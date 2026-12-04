@@ -1,0 +1,84 @@
+# Liaison technique de auto_build.arch : bibliothèques et outils effectivement utilisés (issue #34).
+# Relevé sur main 1116cf9 : deps.edn, bb.edn, pom.xml, .github/workflows. Aucune version n'est proposée ici :
+# ce sont celles du dépôt, à confirmer ou mettre à jour à la relecture (issue #36).
+stack: clojure
+
+conventions:
+  rootNamespace: auto-build
+  runtime: babashka            # chargé par le bb.edn des projets ; aussi chargeable en JVM (alias :for-clj-repl)
+  build: deps-edn
+  namespaces:                  # un espace de noms par tâche ou par outil
+    taches: auto-build.tasks.<tache>
+    taches-web: auto-build.tasks.web.<tache>
+    projet: auto-build.project.<fichier>
+    systeme: auto-build.os.<outil>
+    affichage: auto-build.echo, auto-build.echo.<mode>
+    code: auto-build.code.formatter
+    donnees: auto-build.data.fixed-size-queue
+  distribution:
+    consommation: "git :git/sha dans le bb.edn de chaque projet (com.github.hephaistox/auto-build)"
+    clojars: "org.clojars.hephaistox/auto-build, publié par la CI sur chaque tag"
+    licence: "CC BY-NC 4.0 (pom.xml, LICENSE.md)"
+
+types:
+  string: string
+  int: long
+  boolean: boolean
+  list<T>: vector
+  map<K,V>: map
+  struct: map                  # pas de schéma : maps documentées dans les docstrings
+  enum: keyword
+  interface: fonctions publiques d'un espace de noms
+
+protocols:
+  "Appel de fonction": { client: fonction-clojure, endpoint: fonction-clojure, codec: aucun }
+  "Commande bb":       { client: babashka, endpoint: ":task du bb.edn", codec: arguments-de-ligne-de-commande }
+  "Processus":         { client: babashka.process, endpoint: outil-en-ligne-de-commande, codec: lignes-de-texte }
+  "HTTPS":             { client: jlesquembre/clojars-publish-action, endpoint: Clojars, codec: maven }
+
+# Composant ou usage → bibliothèque (deps.edn)
+libraries:
+  langage:            { lib: org.clojure/clojure, version: "fournie par babashka 1.12.209 ou la CLI 1.12.3.1577" }
+  lignesDeCommande:   { lib: org.clojure/tools.cli, version: "1.2.245" }          # LigneDeCommande
+  repl:               { lib: nrepl/nrepl, version: "1.5.1" }
+  fichiers:           { lib: babashka/fs, version: "0.5.27", portee: "alias :for-clj-repl (intégrée à babashka)" }
+  processus:          { lib: babashka/process, version: "0.6.23", portee: "alias :for-clj-repl (intégrée à babashka)" }
+  lanceurDeTests:     { lib: com.cognitect/test-runner, version: "git 3f288f1f16d167723ad87cc35b1dfee3c1681e10", portee: test }
+  documentation:      { lib: codox/codox, version: "0.10.8", portee: "alias :codox" }
+  miseAJourDesDeps:   { lib: com.github.liquidz/antq, version: "2.11.1276", portee: "alias :antq" }
+  journauxAntq:       { lib: org.slf4j/slf4j-nop, version: "2.0.17", portee: "alias :antq" }
+
+# Outils appelés comme processus (versions fixées en CI dans commit_validation.yml ; libres sur le poste)
+outils:
+  babashka:     { version: "1.12.209" }
+  clojureCli:   { version: "1.12.3.1577" }
+  java:         { version: "21 (Temurin)" }
+  zprint:       { version: "1.3.0", configuration: "~/.zprintrc avec :search-config? true, puis .zprintrc du projet" }
+  cljKondo:     { version: "2025.10.23" }
+  fd:           { version: "paquet fd-find d'Ubuntu, lien fd" }
+  git:          { version: "non fixée" }
+  gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
+  npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs, npx @tailwindcss/cli" }
+  shadowCljs:   { version: "celle du projet consommateur" }
+
+# Alias :repl que la tâche repl propose d'ajouter à ~/.clojure/deps.edn (repl -e)
+replPropose:
+  cider-nrepl:    { version: "0.55.7" }
+  nrepl:          { version: "1.1.1" }                 # écart avec nrepl 1.5.1 du deps.edn
+  refactor-nrepl: { version: "3.10.0" }
+
+# Chaîne de validation et de publication (GitHub Actions), dans l'ordre
+chaineCI:
+  - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-NFR-002" }
+  - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "REQ-NFR-003" }
+  - { etape: tests,           outil: "bb gha (clj-test test-unit test-bb)",  bloque: oui, exigences: "REQ-NFR-002" }
+  - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
+  - { etape: publication,     outil: "clojars-publish-action sur tag",       bloque: oui, exigences: "REQ-PUB-010" }
+
+actionsGitHub:
+  checkout:        { action: actions/checkout, version: "v5" }
+  java:            { action: actions/setup-java, version: "v5" }
+  clojure:         { action: DeLaGuardo/setup-clojure, version: "v13.2 (3fe9b3ae632c6758d0b7757b0838606ef4287b08)" }
+  cache:           { action: actions/cache, version: "v4" }
+  statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4 (d75bdbea704869e2a3b01111b4a82c49e9bd348d)" }
+  clojars:         { action: jlesquembre/clojars-publish-action, version: "v0.3 (89a4eb7bdbe1270621e6643250afce152701699e)" }

@@ -1,0 +1,311 @@
+// Architecture d'auto-build, rétro-spécifiée depuis le code (issue #34). Base : main 1116cf9, plus la tâche examples
+// de la branche init-task.
+// auto-build n'est pas un service : c'est une bibliothèque Clojure chargée par le bb.edn de chaque projet
+// (:deps com.github.hephaistox/auto-build), dans le processus babashka du développeur ou de la CI. Ses composants
+// s'appellent par fonction ; tout le travail est délégué à des outils en ligne de commande lancés comme processus.
+// Couches du code : tasks/ (une tâche par espace de noms) → project/ (fichiers du projet) → os/, code/, data/ (système)
+// et echo/ (affichage). Aucune couche basse n'appelle une couche haute.
+// Les bibliothèques et les versions des outils sont dans stack-binding.yaml.
+
+architecture AutoBuildArchitecture :: "Construire, vérifier et publier les projets Hephaistox avec les mêmes tâches" {
+  domain-source "auto_build.domain"
+  requirements-source "auto_build.sysreq"
+
+  // ===========================================================================
+  // Niveau 1 — contexte
+  // ===========================================================================
+  person Developpeur :: "Mainteneur d'un projet Hephaistox ; lance les tâches avec bb <tâche> depuis la racine du projet"
+
+  externalSystem ProjetHephaistox :: "Projet consommateur (auto-core, auto-opti, auto-js, auto-web, auto-sim, landing, applications clientes) ; déclare ses tâches dans son bb.edn" {
+    consumes LancementDesTaches
+  }
+  externalSystem OutilsClojure :: "CLI Clojure (clojure, clj) avec tools.deps : lanceur de tests, codox, uberjar, REPL nREPL" {
+    provides ExecutionClojure
+  }
+  externalSystem OutilsQualite :: "zprint, fd et clj-kondo installés sur le poste et en CI" {
+    provides FormatageEtLint
+  }
+  externalSystem OutilsFront :: "npm, npx, shadow-cljs et Tailwind CSS" {
+    provides CompilationDuFront
+  }
+  externalSystem Git :: "git en ligne de commande, sur le dépôt du projet" {
+    provides GestionDeVersion
+  }
+  externalSystem GitHub :: "Dépôts distants, gh run list, GitHub Actions et GitHub Pages (branche gh-pages)" {
+    provides ValidationDistante
+  }
+  externalSystem Clojars :: "Dépôt Maven où la CI publie auto-build sur chaque tag" {
+    consumes PublicationDeLaBibliotheque
+  }
+  externalSystem HebergeurClever :: "Hébergeur des applications web, déployées par git push --force" {
+    provides DeploiementParGit
+  }
+
+  system AutoBuild :: "Bibliothèque de tâches babashka pour la CI/CD des projets Hephaistox"
+      satisfies [REQ-NFR-001, REQ-NFR-006]
+      realizes context Execution, context Qualite, context ConfigurationProjet, context Publication, context Developpement {
+
+    // -------------------------------------------------------------------------
+    // Types venus du domaine
+    // -------------------------------------------------------------------------
+    import value type LigneDeCommande from domain
+    import value type Etape from domain
+    import value type AliasDeTest from domain
+    import value type FichierDExemples from domain
+    import value type FichierEdn from domain
+    import value type Dependance from domain
+    import value type EtatGit from domain
+    import value type Livrable from domain
+    import value type VersionsDesOutils from domain
+
+    // -------------------------------------------------------------------------
+    // Types propres à l'architecture
+    // -------------------------------------------------------------------------
+    enum CodeDeSortie {
+      succes = 0
+      erreurGenerale = 1
+      mauvaisUsage = 2
+      etatIncoherent = 3
+      nonExecutable = 126
+      commandeIntrouvable = 127
+      argumentInvalide = 128
+      exceptionInattendue = 129
+      interruption = 130
+      erreurVolontaire = 131
+      regleEnfreinte = 132
+      horsPlage = 255
+    }
+
+    struct Printers :: "Fonctions d'affichage passées à chaque tâche : level1-header (mode heading) ou action-printers (mode actions)"
+        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+      1: required string title
+      2: required string titleValid
+      3: required string titleError
+      4: required string subtitle
+      5: required string normalln
+      6: required string errorln
+      7: required string uriStr
+    }
+
+    struct ResultatDEtapes :: "Map enrichie à chaque étape : :status, puis une entrée par concept d'étape"
+        satisfies [REQ-CMD-001, REQ-CMD-002] {
+      1: required string status
+      2: required map<string, string> etapes
+    }
+
+    struct Processus :: "Commande lancée : commande, répertoire, statut et dernières lignes de ses flux"
+        satisfies [REQ-CMD-004, REQ-NFR-004] {
+      1: required list<string> commande
+      2: required string repertoire
+      3: required string statut
+      4: optional list<string> sortie
+      5: optional list<string> erreurs
+    }
+
+    // -------------------------------------------------------------------------
+    // Interfaces
+    // -------------------------------------------------------------------------
+    interface LancementDesTaches :: "Une fonction publique par tâche ; chacune rend un code de sortie"
+        satisfies [REQ-CLI-010, REQ-QUA-001, REQ-QUA-004, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-EXM-001,
+                   REQ-PRJ-001, REQ-PUB-006, REQ-DOC-003, REQ-LIV-001, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011]
+        realizes interface LancementDesTaches {
+      format(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
+      lint(1: required Printers printers, 2: required list<string> repertoires, 3: required string appDir) returns CodeDeSortie
+      cljTest(1: required Printers printers, 2: required string appDir, 3: required string aliasDuLanceur, 4: required list<string> aliasDeTest) returns CodeDeSortie
+      cljsNodeTest(1: required Printers printers, 2: required string appDir, 3: required list<string> builds) returns CodeDeSortie
+      cljsBrowserTest(1: required Printers printers, 2: required string appDir, 3: required list<string> builds) returns CodeDeSortie
+      examples(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiersOrg) returns CodeDeSortie
+      safe deps(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
+      deploy(1: required Printers printers, 2: required string appDir, 3: required string brancheCible) returns CodeDeSortie
+      docs(1: required Printers printers, 2: required string appDir, 3: required string brancheDeDoc, 4: required string aliasCodox) returns CodeDeSortie
+      uberjar(1: required Printers printers, 2: required Livrable livrable) returns CodeDeSortie
+      repl(1: required Printers printers, 2: required string appDir, 3: required list<string> alias, 4: required int port) returns CodeDeSortie
+      clean(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiers, 4: required list<string> repertoires) returns CodeDeSortie
+      copy(1: required Printers printers, 2: required string fichierDeCopie) returns void
+      init(1: required Printers printers, 2: required string depotDuWiki) returns void
+      safe hephInfo(1: required Printers printers, 2: required string appDir) returns VersionsDesOutils
+    }
+
+    interface AnalyseDeLaLigneDeCommande satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004, REQ-CLI-005, REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009] {
+      safe analyser(1: required list<string> options) returns LigneDeCommande
+      safe entrer(1: required LigneDeCommande ligne, 2: required string tache) returns CodeDeSortie
+        :: "Aucun code si la tâche peut s'exécuter"
+      safe entrerAvecListe(1: required LigneDeCommande ligne, 2: required string tache, 3: required list<string> prevus) returns CodeDeSortie
+    }
+
+    interface ExecutionDesEtapes satisfies [REQ-CMD-001, REQ-CMD-002, REQ-CMD-003, REQ-CMD-004, REQ-CMD-005, REQ-CMD-006, REQ-CMD-007, REQ-CMD-008, REQ-CMD-009] {
+      executerSiSucces(1: required ResultatDEtapes precedent, 2: required Etape etape) returns ResultatDEtapes
+      executerQuoiQuIlArrive(1: required ResultatDEtapes precedent, 2: required Etape etape) returns ResultatDEtapes
+      safe lire(1: required list<string> commande, 2: required string repertoire) returns Processus
+      safe codeDeSortie(1: required ResultatDEtapes resultat, 2: required string titre) returns CodeDeSortie
+    }
+
+    interface Affichage satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+      safe printers() returns Printers
+    }
+
+    interface LectureEcritureDeFichiers satisfies [REQ-PRJ-005, REQ-PRJ-006, REQ-PRJ-007, REQ-PRJ-008] {
+      safe lireEdn(1: required string chemin) returns FichierEdn
+      ecrireEdn(1: required string chemin, 2: required string contenu) returns FichierEdn
+    }
+
+    interface Formatage satisfies [REQ-QUA-001, REQ-QUA-002, REQ-QUA-003] {
+      formaterFichier(1: required string chemin) returns Processus
+    }
+
+    interface ConfigurationDesProjets satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-010] {
+      safe lireDeps(1: required string appDir) returns FichierEdn
+      safe lireBb(1: required string appDir) returns FichierEdn
+      safe lireShadowCljs(1: required string appDir) returns FichierEdn
+      safe dependancesHephaistox(1: required string appDir) returns list<Dependance>
+      modifierDependance(1: required string appDir, 2: required list<string> emplacement, 3: required string valeur) returns FichierEdn
+      safe etatGit(1: required string repertoire) returns EtatGit
+      safe depotsLocaux(1: required string repertoire) returns list<string>
+    }
+
+    interface SortieDuProcessus satisfies [REQ-CLI-013] {
+      sortir(1: required CodeDeSortie code) returns void
+    }
+
+    interface ExecutionClojure {
+      clojure(1: required list<string> arguments, 2: required string repertoire) returns Processus
+    }
+    interface FormatageEtLint {
+      zprint(1: required list<string> fichiers) returns Processus
+      cljKondo(1: required list<string> repertoires) returns Processus
+    }
+    interface CompilationDuFront {
+      shadowCljs(1: required string mode, 2: required list<string> builds) returns Processus
+      tailwind(1: required string source, 2: required string cible) returns Processus
+    }
+    interface GestionDeVersion {
+      git(1: required list<string> arguments, 2: required string repertoire) returns Processus
+    }
+    interface ValidationDistante {
+      safe ghRunList(1: required string repertoire) returns Processus
+    }
+    interface PublicationDeLaBibliotheque {
+      publier(1: required string tag) returns void
+    }
+    interface DeploiementParGit {
+      pousser(1: required Livrable livrable, 2: required string adresse) returns void
+    }
+
+    // -------------------------------------------------------------------------
+    // Conteneurs
+    // -------------------------------------------------------------------------
+    container BibliothequeDeTaches :: "Code d'auto-build (src/auto_build), chargé par le bb.edn du projet consommateur"
+        technology "Clojure sous babashka ; aussi chargeable en JVM avec babashka/fs et babashka/process"
+        satisfies [REQ-NFR-001, REQ-NFR-006] {
+
+      component Taches :: "tasks/ : une tâche par espace de noms ; chacune analyse ses options, enchaîne ses étapes et rend un code de sortie"
+          satisfies [REQ-QUA-001, REQ-QUA-004, REQ-QUA-005, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-QUA-009,
+                     REQ-EXM-001, REQ-EXM-002, REQ-EXM-003, REQ-EXM-004, REQ-EXM-005, REQ-EXM-006,
+                     REQ-PRJ-001, REQ-PRJ-002,
+                     REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009,
+                     REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005,
+                     REQ-LIV-001, REQ-LIV-002, REQ-LIV-003, REQ-LIV-004, REQ-LIV-005, REQ-NFR-007,
+                     REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008,
+                     REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012]
+          realizes module Taches, module Verifications, module Versions, module PosteDeDeveloppement {
+        provides LancementDesTaches
+        requires AnalyseDeLaLigneDeCommande
+        requires ExecutionDesEtapes
+        requires Affichage
+        requires ConfigurationDesProjets
+        requires LectureEcritureDeFichiers
+        requires Formatage
+      }
+      component LigneDeCommande :: "os/cli-opts : proxy de tools.cli ; aide, verbosité, arguments en liste"
+          satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004, REQ-CLI-005, REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009] {
+        provides AnalyseDeLaLigneDeCommande
+      }
+      component Commandes :: "os/cmd et data/fixed-size-queue : processus, flux bornés, enchaînement d'étapes, codes de sortie"
+          satisfies [REQ-CMD-001, REQ-CMD-002, REQ-CMD-003, REQ-CMD-004, REQ-CMD-005, REQ-CMD-006, REQ-CMD-007, REQ-CMD-008, REQ-CMD-009,
+                     REQ-CLI-010, REQ-CLI-011, REQ-NFR-004, REQ-NFR-005] {
+        provides ExecutionDesEtapes
+        requires Affichage
+      }
+      component Echo :: "echo/ et os/colorized-text : modes heading et actions, couleurs ANSI"
+          satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+        provides Affichage
+      }
+      component Fichiers :: "os/file, os/filename, os/edn-utils : proxy de babashka.fs ; lecture et écriture des edn"
+          satisfies [REQ-PRJ-005, REQ-PRJ-006, REQ-PRJ-007, REQ-PRJ-008] {
+        provides LectureEcritureDeFichiers
+        requires Formatage
+      }
+      component Formateur :: "code/formatter : proxy de zprint, vérifie ~/.zprintrc"
+          satisfies [REQ-QUA-002, REQ-QUA-003] {
+        provides Formatage
+        requires ExecutionDesEtapes
+      }
+      component Projet :: "project/ : bb.edn, deps.edn, shadow-cljs.edn, dépendances Hephaistox, état git (cfg-mgt)"
+          satisfies [REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-010]
+          realizes module Projets {
+        provides ConfigurationDesProjets
+        requires LectureEcritureDeFichiers
+        requires ExecutionDesEtapes
+      }
+      component Sortie :: "os/exiting et os/exit-codes : sortie remplaçable pour enchaîner les tâches"
+          satisfies [REQ-CLI-011, REQ-CLI-013] {
+        provides SortieDuProcessus
+      }
+    }
+
+    container ChaineCI :: "Workflows GitHub Actions du dépôt d'auto-build"
+        technology "GitHub Actions, Ubuntu, Java 21"
+        satisfies [REQ-NFR-002, REQ-NFR-003, REQ-PUB-010] {
+      component ValidationDesCommits :: "commit_validation.yml : lint, format vérifié, tests, sur chaque push"
+          satisfies [REQ-NFR-002, REQ-NFR-003, REQ-QUA-010] {
+        requires LancementDesTaches
+      }
+      component PublicationClojars :: "deploy_clojar.yml : publie sur Clojars à chaque tag"
+          satisfies [REQ-PUB-010] {
+        requires PublicationDeLaBibliotheque
+      }
+    }
+
+    // =========================================================================
+    // Connecteurs
+    // =========================================================================
+    connect Developpeur      -> Taches over "Commande bb" sync
+    connect ProjetHephaistox -> Taches.LancementDesTaches over "Appel de fonction" sync :: "Depuis les :task du bb.edn du projet"
+    connect ValidationDesCommits.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync
+    connect PublicationClojars.PublicationDeLaBibliotheque -> Clojars over "HTTPS" sync
+
+    connect Taches.AnalyseDeLaLigneDeCommande -> LigneDeCommande.AnalyseDeLaLigneDeCommande over "Appel de fonction" sync
+    connect Taches.ExecutionDesEtapes          -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync
+    connect Taches.Affichage                   -> Echo.Affichage over "Appel de fonction" sync
+    connect Taches.ConfigurationDesProjets     -> Projet.ConfigurationDesProjets over "Appel de fonction" sync
+    connect Taches.LectureEcritureDeFichiers   -> Fichiers.LectureEcritureDeFichiers over "Appel de fonction" sync
+    connect Taches.Formatage                   -> Formateur.Formatage over "Appel de fonction" sync
+    connect Commandes.Affichage                -> Echo.Affichage over "Appel de fonction" sync
+    connect Fichiers.Formatage                 -> Formateur.Formatage over "Appel de fonction" sync
+    connect Formateur.ExecutionDesEtapes       -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync
+    connect Projet.LectureEcritureDeFichiers   -> Fichiers.LectureEcritureDeFichiers over "Appel de fonction" sync
+    connect Projet.ExecutionDesEtapes          -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync
+
+    connect Commandes -> OutilsClojure.ExecutionClojure over "Processus" sync
+    connect Commandes -> OutilsQualite.FormatageEtLint over "Processus" sync
+    connect Commandes -> OutilsFront.CompilationDuFront over "Processus" sync
+    connect Commandes -> Git.GestionDeVersion over "Processus" sync
+    connect Commandes -> GitHub.ValidationDistante over "Processus" sync :: "gh run list"
+    connect Commandes -> HebergeurClever.DeploiementParGit over "Processus" sync :: "git push --force vers le distant clever"
+
+    // =========================================================================
+    // Déploiement
+    // =========================================================================
+    environment posteDuDeveloppeur :: "babashka, CLI Clojure, zprint, fd, clj-kondo, npm et gh installés par le développeur" {
+      node poste :: "Linux ou macOS" {
+        deploy BibliothequeDeTaches replicas 1
+      }
+    }
+    environment integrationContinue {
+      node runnerGitHub :: "ubuntu-latest, versions d'outils fixées dans commit_validation.yml" {
+        deploy BibliothequeDeTaches replicas 1
+        deploy ChaineCI replicas 1
+      }
+    }
+  }
+}
