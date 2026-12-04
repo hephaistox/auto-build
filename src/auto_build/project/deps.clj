@@ -58,6 +58,40 @@
 )
 
 ;; ********************************************************************************
+;; bb.edn file manipulation
+;;
+;; Note: `bb local`/`bb latest` rewrite `deps.edn` deps (discovered through the
+;; dependency graph). The `auto-build` tooling is declared only in each project's
+;; `bb.edn` and is not part of that graph, hence these dedicated helpers.
+;; ********************************************************************************
+
+(defn bb-edn-filename
+  "A `bb.edn` fullname based on the `app-dir` - the directory containing the application"
+  [app-dir]
+  (build-filename/create-file-path app-dir "bb.edn"))
+
+(defn read-bb
+  "Reads the `bb.edn` of `app-dir`. Same return map as `read`."
+  [printers app-dir]
+  (->> app-dir
+       bb-edn-filename
+       (build-edn-utils/read-edn printers)))
+
+(defn write-bb-edn
+  "Writes `content` to the `bb.edn` of `app-dir`. Same return map as `write-edn`."
+  [printers app-dir content]
+  (build-edn-utils/write-edn (bb-edn-filename app-dir) printers content))
+
+(defn update-bb-edn
+  "Assign `value` at path `path` for the `bb.edn` in `app-dir`"
+  [printers app-dir path value]
+  (let [bb-filedesc (read-bb printers app-dir)
+        old-content (:edn bb-filedesc)
+        content (assoc-in old-content path value)]
+    (when-not (and (= :success (:status bb-filedesc)) (= old-content content))
+      (write-bb-edn printers app-dir content))))
+
+;; ********************************************************************************
 ;; Manipulate dependencies
 ;; ********************************************************************************
 
@@ -74,6 +108,23 @@
 (defn is-hephaistox-project?
   [project-symbol]
   (re-find (re-pattern "com.github.hephaistox") (str project-symbol)))
+
+(defn bb-hephaistox-deps
+  "Returns the hephaistox dependencies declared in the `:deps` of the `bb.edn` of
+  `app-dir` (typically the `auto-build` tooling). Each item is a map with:
+  * `:dep-alias` the dependency symbol
+  * `:dep` the dependency description
+  * `:path` the path to the dependency in the `bb.edn`
+  * `:is-local?` whether it currently targets a `:local/root`"
+  [printers app-dir]
+  (->> (:deps (:edn (read-bb printers app-dir)))
+       (keep (fn [[dep-alias dep]]
+               (when (is-hephaistox-project? dep-alias)
+                 {:dep-alias dep-alias
+                  :dep dep
+                  :path [:deps dep-alias]
+                  :is-local? (some? (:local/root dep))})))
+       vec))
 
 (defn flatten-deps
   "Returns a map for each dependency. Its paths, dep-alias, dep-desc."
