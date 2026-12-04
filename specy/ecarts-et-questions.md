@@ -59,7 +59,7 @@ Conformément à l'issue, rien n'est corrigé ici : chaque point décrit l'exist
 | D-04 | `aliases-in-shadow` est copié à l'identique dans les deux tâches ClojureScript, comme leur `cli-opts`. | `src/auto_build/tasks/cljs_node_test.clj`, `cljs_browser_test.clj` | — |
 | D-05 | Trois constructions d'uberjar et deux surveillances shadow-cljs (`repl-fe`, `web/dev-repl`). | voir E-01 | — |
 | D-06 | Le `bb.edn` est presque identique d'un projet à l'autre : mêmes tâches, mêmes appels, paramètres différents. | `bb.edn` des projets | Oui : question Q-02 |
-| D-07 | Les workflows GitHub (« V1 - For all projects ») et `.zprintrc` sont communs aux projets. | `.github/workflows/*.yml`, `.zprintrc` | Oui : déjà partagés par la tâche `copy` (DEC-014) |
+| D-07 | Les workflows GitHub et `.zprintrc` (« V1 - For all projects ») sont communs aux projets. Le commit `34bc8f4` a retiré ce marqueur du workflow de validation. | `.github/workflows/*.yml`, `.zprintrc` | Oui : déjà partagés par la tâche `copy` (DEC-014) |
 
 ## Différences entre branches et pins
 

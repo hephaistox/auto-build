@@ -164,7 +164,7 @@ Remarque : ADR-001 est citée mais n'est pas dans ce wiki. Elle serait dans le w
 
 ## DEC-017 — Linux et macOS seulement
 
-- **Source** : `.github/workflows/commit_validation.yml` (Windows retiré, « There is a path issue » ; macOS retiré « to save github costs ») ; appels à `rm`, `cp`, `ln`, `fd`.
+- **Source** : `.github/workflows/commit_validation.yml`, qui ne lance que `ubuntu-latest`. Les raisons (Windows retiré, « There is a path issue » ; macOS retiré « to save github costs ») étaient en commentaire jusqu'au commit `34bc8f4`, qui les a retirées : elles restent dans l'historique git. Appels à `rm`, `cp`, `ln`, `fd`.
 - **Exigences** : REQ-NFR-006.
 
 ## DEC-018 — Les exemples de la documentation sont exécutés et vérifiés
