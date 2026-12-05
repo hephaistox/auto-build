@@ -85,22 +85,27 @@
                     nil))))
 
 (defn antq-cmd
-  "The antq command upgrading every dependency but the `excluded` ones. GitHub actions are left
-  to Dependabot."
+  "The antq command upgrading every dependency but the `excluded` ones, each given with its own
+  `--exclude` as antq reads only one name per option. GitHub actions are left to Dependabot."
   [excluded]
-  (cond-> ["clojure" "-M:antq" "--upgrade" "--force" "--skip=github-action"]
-    (seq excluded) (conj (str "--exclude=" (str/join "," (sort excluded))))))
+  (into ["clojure" "-M:antq" "--upgrade" "--force" "--skip=github-action"]
+        (map #(str "--exclude=" %) (sort excluded))))
+
+(defn hephaistox-dep?
+  "Is `dep-symbol` a hephaistox dependency, with a `com.github` or an `io.github` coordinate?"
+  [dep-symbol]
+  (some? (re-find #"^(com|io)\.github\.hephaistox/" (str dep-symbol))))
 
 (defn hephaistox-deps-symbols
   "The hephaistox dependencies of `app-dir`: they are pinned by the monorepo tasks, not by antq."
   [printers app-dir]
   (let [deps-edn (:edn (pd/read printers app-dir))
-        bb-deps (map :dep-alias (pd/bb-hephaistox-deps printers app-dir))
+        bb-deps (keys (:deps (:edn (pd/read-bb printers app-dir))))
         deps-edn-deps (->> (cons (:deps deps-edn)
                                  (mapcat (juxt :deps :extra-deps) (vals (:aliases deps-edn))))
                            (mapcat keys))]
     (->> (concat bb-deps deps-edn-deps)
-         (filter pd/is-hephaistox-project?)
+         (filter hephaistox-dep?)
          (map str)
          set)))
 

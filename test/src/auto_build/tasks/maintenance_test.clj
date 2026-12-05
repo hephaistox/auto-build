@@ -24,5 +24,11 @@
           "--upgrade"
           "--force"
           "--skip=github-action"
-          "--exclude=com.github.hephaistox/auto-build,com.github.hephaistox/auto-core"]
+          "--exclude=com.github.hephaistox/auto-build"
+          "--exclude=com.github.hephaistox/auto-core"]
          (sut/antq-cmd #{"com.github.hephaistox/auto-core" "com.github.hephaistox/auto-build"}))))
+
+(deftest hephaistox-dep?-test
+  (is (sut/hephaistox-dep? 'com.github.hephaistox/auto-core))
+  (is (sut/hephaistox-dep? 'io.github.hephaistox/auto-build))
+  (is (not (sut/hephaistox-dep? 'metosin/malli))))
