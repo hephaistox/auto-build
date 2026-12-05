@@ -435,6 +435,21 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
     :: "Utilisé par la tâche projects du monorepo"
     "auto-build doit lister les sous-répertoires d'un répertoire qui contiennent un dépôt git."
     priority must
+
+  REQ-PRJ-011 "Dépendances Hephaistox du bb.edn" : ubiquitous
+    source "AC-011-06 ; code : src/auto_build/project/deps.clj:bb-hephaistox-deps"
+    :: "auto-build n'est déclaré que dans le bb.edn de chaque projet, hors du graphe des deps.edn : les tâches local et latest du monorepo doivent aussi pouvoir basculer ce pin"
+    "auto-build doit fournir, pour chaque dépendance déclarée dans les :deps du bb.edn d'un projet dont la coordonnée
+     appartient à com.github.hephaistox, son emplacement dans le fichier et si elle pointe vers un répertoire local."
+    priority must
+
+  REQ-PRJ-012 "Modification d'une dépendance du bb.edn" : event-driven
+    depends-on REQ-PRJ-011
+    source "AC-011-07 ; code : src/auto_build/project/deps.clj:update-bb-edn"
+    :: "Même règle que pour le deps.edn : ne pas réécrire, donc reformater, un fichier qui ne change pas"
+    "Quand un outil modifie une valeur du bb.edn d'un projet, auto-build doit réécrire le fichier seulement si son
+     contenu change."
+    priority must
 }
 
 // -----------------------------------------------------------------------------

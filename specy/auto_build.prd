@@ -405,6 +405,8 @@ product "auto-build" {
           AC-011-03 "L'état git d'un projet donne ses fichiers modifiés, sa branche et son dernier commit"
           AC-011-04 "Les dépôts git d'un répertoire peuvent être listés"
           AC-011-05 "Un fichier de configuration absent, illisible, invalide ou impossible à écrire est signalé avec son chemin et la cause"
+          AC-011-06 "Les dépendances Hephaistox du bb.edn d'un projet (la dépendance à auto-build) sont listées avec leur emplacement et leur nature locale ou publiée"
+          AC-011-07 "Modifier une dépendance du bb.edn ne réécrit le fichier que s'il change"
         }
       }
     }

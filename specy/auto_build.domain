@@ -419,7 +419,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       requires { FichiersDuProjet DepotsGit }
 
       api interface LectureDesProjets {
-        satisfies [REQ-PRJ-003, REQ-PRJ-009, REQ-PRJ-010]
+        satisfies [REQ-PRJ-003, REQ-PRJ-009, REQ-PRJ-010, REQ-PRJ-011]
         exposes ControleDesDependances.dependancesHephaistox
       }
 
@@ -448,7 +448,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       value Dependance :: "Une dépendance d'un fichier de configuration" {
-        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003]
+        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003, REQ-PRJ-011]
         fields {
           coordonnee     : string required :: "Par exemple com.github.hephaistox/auto-core"
           emplacement    : list<string> required ordered :: "Chemin dans le fichier : [:deps], [:aliases alias :extra-deps]…"
@@ -467,7 +467,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       entity Projet :: "Un projet du monorepo, repéré par son répertoire (app-dir)" {
-        satisfies [REQ-PRJ-001, REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009]
+        satisfies [REQ-PRJ-001, REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-011, REQ-PRJ-012]
         identity repertoire : string
         fields {
           depsEdn       : FichierEdn optional
@@ -477,7 +477,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
         operations {
           "Modifier une dépendance" on ModifierDependance {
-            satisfies [REQ-PRJ-004, REQ-PRJ-005]
+            satisfies [REQ-PRJ-004, REQ-PRJ-005, REQ-PRJ-012]
             unsafe idempotent
             resolves Projet from modifierDependance.repertoire
             emits DependanceModifiee { projetId = Projet.repertoire }
@@ -486,7 +486,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       domain service ControleDesDependances {
-        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003]
+        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003, REQ-PRJ-011]
         operations {
           dependancesLocales(projet: Projet) : list<Dependance> { safe idempotent }
           dependancesHephaistox(projet: Projet) : list<Dependance> { safe idempotent }
