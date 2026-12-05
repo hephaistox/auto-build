@@ -132,13 +132,13 @@
 
 (defn create-temp-dir
   "Returns a subdirectory path string of the system temporary directory.
-  `sub-dir` is an optional string, each one is a sub directory."
+  `sub-dir` is an optional string, the name of that subdirectory, or a sequence of names, each one a subdirectory of
+  the previous one."
   ([] (create-temp-dir "tmp"))
   ([sub-dir]
    (let [tmp-dir (apply build-filename/create-dir-path
-                        (-> (fs/create-temp-dir)
-                            str)
-                        (interpose build-filename/directory-separator sub-dir))]
+                        (str (fs/create-temp-dir))
+                        (if (string? sub-dir) [sub-dir] sub-dir))]
      (ensure-dir-exists tmp-dir)
      tmp-dir)))
 

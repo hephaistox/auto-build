@@ -210,8 +210,9 @@
    doc-alias]
   (let [version tag
         pversion (build-cmd/parameterize version)
-        tmp-dir (build-file/create-temp-dir version)
-        specy-tmp-dir (build-file/create-temp-dir (str version "-specy"))
+        ;; Without dots: codox reads the format of a page from what follows the first dot of its path
+        tmp-dir (build-file/create-temp-dir "api")
+        specy-tmp-dir (build-file/create-temp-dir "specy")
         version-target-dir (build-filename/create-dir-path app-dir version)]
     (-> {:status :success}
         (analyze-res printers
