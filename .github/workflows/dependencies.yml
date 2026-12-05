@@ -1,0 +1,61 @@
+name: Dependencies
+# Once a week, `bb deps` pins auto-build on its latest commit and upgrades the clojure dependencies
+# with antq; GitHub actions are left to Dependabot (.github/dependabot.yml). The changes are proposed
+# on the `deps/weekly` branch with a pull request, then « Commit validation » is run on that branch:
+# a branch pushed by this workflow triggers no workflow by itself.
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+jobs:
+  upgrade:
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install clojure tools
+        # Same pin as « Commit validation »
+        uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 #v13.7.0
+        with:
+          cli: 1.12.8.1686
+          bb: 1.13.230
+          zprint: 1.3.0
+      - name: Setup zprint
+        run: echo "{:search-config? true}" >> ~/.zprintrc
+      - name: Install fd-find
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fd-find
+          mkdir -p ~/.local/bin
+          ln -s "$(which fdfind)" ~/.local/bin/fd
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Upgrade dependencies
+        run: bb deps
+      - name: Format the rewritten files
+        run: bb format
+      - name: Propose the upgrade
+        id: pr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: deps/weekly
+          delete-branch: true
+          commit-message: 'Dépendances : mise à jour hebdomadaire'
+          title: 'Dépendances : mise à jour hebdomadaire'
+          body: |
+            Proposé par le workflow « Dependencies » (`bb deps`) : auto-build épinglé sur son dernier commit,
+            dépendances clojure mises à jour par antq. « Commit validation » est lancé sur cette branche ;
+            ne fusionner que s'il réussit.
+      - name: Validate the proposed branch
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run commit_validation.yml --ref deps/weekly
