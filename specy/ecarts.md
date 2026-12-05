@@ -14,9 +14,6 @@ Chaque point décrit l'existant et sa source. Deux sections :
 | Id | Constat | Source | Exigence concernée |
 |----|---------|--------|--------------------|
 | E-01 | Aucun projet du monorepo n'appelle `tasks/frontend`, `tasks/uberjar`, `tasks/repl-fe`, `tasks/web/*`, `project/map` ni `project/shadow/write-edn`. Ces tâches sont gardées. Le livrable uberjar existe en trois variantes divergentes (`-T:build compile-jar`, `-T:uberjar`, `-T<alias> :production-dir`). | `src/auto_build/tasks/frontend.clj`, `uberjar.clj`, `web/prod_build.clj` | REQ-LIV-001 à 005, REQ-DEV-003 à 005 (priorité `could`) |
-| E-02 | Le lint passe deux fois chaque répertoire à clj-kondo : la commande concatène la liste transformée, puis la liste d'origine. | `src/auto_build/tasks/lint.clj:lint-cmd` | REQ-QUA-004 |
-| E-03 | `repl-cljs` appelle `execute-if-success` avec ses arguments dans le désordre (commande à la place de la verbosité, titre à la place de la commande…) : la fonction ne peut pas marcher. | `src/auto_build/tasks/frontend.clj:repl-cljs` | — |
-| E-04 | `project/shadow/write-edn` inverse les arguments `printers` et chemin de `edn-utils/write-edn`. | `src/auto_build/project/shadow.clj:write-edn` | — |
 | E-05 | `kill` teste `still-running?` (la fonction, toujours vraie) au lieu de l'appeler. | `src/auto_build/os/cmd.clj:kill` | REQ-CMD-009 |
 | E-06 | `move-bol-down`, `move-bol-up` et `move-column` écrivent `\0001b` au lieu de `\u001b`. `move-to` termine par `]` au lieu de `H`. | `src/auto_build/os/colorized_text.clj` | — |
 | E-08 | Sans variable d'environnement, `web/prod-build/build` rend `nil` au lieu d'un code de sortie : `(exit nil)` échoue alors. La variante avec envoi affiche l'adresse du dépôt de production dans son message d'étape, alors que le code la cache « pour des raisons de sécurité ». | `src/auto_build/tasks/web/prod_build.clj:build`, `build-and-push` | REQ-LIV-004, REQ-NFR-007 |

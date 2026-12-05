@@ -117,26 +117,27 @@
                                       :push-to-clever)
         (build-cmd/status-to-exit-code printers title-msg))))
 
+(defn watch-cljs-cmd
+  "Command watching the clojurescript build `app-alias`."
+  [app-alias]
+  ["npx" "shadow-cljs" "watch" app-alias])
+
 (defn repl-cljs
   [{:keys [title]
     :as printers}
    app-dir
    app-alias]
-  (let [title-msg "Local development mode building"
-        execute-if-success (fn [prev-res cmd title concept-kw]
-                             (build-cmd/execute-if-success prev-res
-                                                           printers
-                                                           app-dir
-                                                           cmd
-                                                           title
-                                                           concept-kw
-                                                           nil
-                                                           verbose))]
+  (let [title-msg "Local development mode building"]
     (title title-msg)
-    (->
-      {:status :success}
-      (execute-if-success ["npx" "shadow-cljs" "watch" app-alias] "Watch clojurescript" :watch-cljs)
-      (build-cmd/status-to-exit-code printers title-msg))))
+    (-> {:status :success}
+        (build-cmd/execute-if-success printers
+                                      app-dir
+                                      verbose
+                                      (watch-cljs-cmd app-alias)
+                                      "Watch clojurescript"
+                                      "Watch of clojurescript has failed"
+                                      :watch-cljs)
+        (build-cmd/status-to-exit-code printers title-msg))))
 
 (defn uberjar
   "Creates an uberjar in the `target-dir`, leave this jar locally"

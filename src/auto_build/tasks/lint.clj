@@ -27,8 +27,7 @@
     (-> (concat ["clj-kondo" "--parallel"]
                 (when debug? ["--debug"])
                 ["--lint"]
-                (mapv #(if (string? %) % (.getFile %)) paths)
-                paths)
+                (mapv #(if (string? %) % (.getFile %)) paths))
         vec)))
 
 (defn lint*

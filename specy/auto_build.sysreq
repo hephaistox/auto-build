@@ -754,6 +754,13 @@ requirements "Environnement de développement" scoped-to Developpement {
      du fichier source vers le fichier cible et en afficher la sortie."
     priority could
 
+  REQ-DEV-012 "Surveillance ClojureScript d'une application" : event-driven
+    source "AC-016-01 ; code : src/auto_build/tasks/frontend.clj:repl-cljs"
+    :: "Troisième variante de REQ-DEV-003, dans la tâche frontend. Aucun projet du monorepo n'appelle cette tâche"
+    "Quand un développeur lance la surveillance ClojureScript d'une application, auto-build doit lancer shadow-cljs en
+     surveillance continue sur le build nommé, et terminer avec le code 1 si la surveillance échoue."
+    priority could
+
   REQ-DEV-006 "Nettoyage des fichiers temporaires" : event-driven
     source "AC-017-01 ; code : src/auto_build/tasks/clean.clj:clean*"
     :: "Repartir d'un état propre (caches de compilation, port nREPL)"

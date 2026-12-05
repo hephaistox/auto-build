@@ -746,7 +746,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
       command SurveillerLeFront {
-        satisfies [REQ-DEV-003, REQ-DEV-004, REQ-DEV-005]
+        satisfies [REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-012]
         identity commandeId : uuid
         fields { cibles : list<string> required }
       }
