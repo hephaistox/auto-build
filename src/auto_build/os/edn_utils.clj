@@ -3,7 +3,8 @@
   (:require
    [auto-build.code.formatter :as build-formatter]
    [auto-build.os.edn-utils.impl.reader]
-   [auto-build.os.file        :as build-file]))
+   [auto-build.os.file        :as build-file]
+   [clojure.string            :as str]))
 
 (defn read-edn
   "Read `edn-filename` and returns a map with:
@@ -25,10 +26,14 @@
 
   Params:
   * `edn-filepath` Filepath
-  * `content` What is spitted
+  * `content` What is spitted: a string, or data printed as edn. The file ends with a newline.
   Return nil if successful else map with :exception"
   [edn-filepath printers content]
-  (let [filedesc (build-file/write-file edn-filepath printers content)
+  (let [text (if (string? content) content (pr-str content))
+        filedesc (build-file/write-file edn-filepath
+                                        printers
+                                        (cond-> text
+                                          (not (str/ends-with? text "\n")) (str "\n")))
         {:keys [status]} filedesc]
     (merge {:edn-filepath edn-filepath
             :status status

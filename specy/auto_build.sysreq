@@ -400,7 +400,8 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
   REQ-PRJ-005 "Fichier edn écrit puis formaté" : event-driven
     source "AC-011-02 ; code : src/auto_build/os/edn_utils.clj:write-edn"
     :: "Un fichier réécrit par un outil doit garder le format du projet"
-    "Quand auto-build écrit un fichier edn, il doit le reformater avec zprint et afficher que le fichier est mis à jour."
+    "Quand auto-build écrit un fichier edn, il doit le terminer par un saut de ligne, le reformater avec zprint et
+     afficher que le fichier est mis à jour."
     priority must
 
   REQ-PRJ-006 "Fichier edn invalide" : unwanted
