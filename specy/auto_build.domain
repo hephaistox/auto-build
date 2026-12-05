@@ -154,8 +154,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         executer(etape: Etape, verbeux: boolean) : StatutDEtape
       }
 
-      infrastructure service Terminal :: "Les printers : mode heading (titres) ou mode actions (préfixes)" {
-        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006]
+      infrastructure service Terminal :: "Les printers : titres en arbre (level1-header)" {
+        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005]
         described-by Affichage
         operations {
           titre(texte: string)
@@ -572,7 +572,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
     module Versions {
       requires { Documentation CI Hebergement }
 
-      entity Version :: "Un tag annoté git (par exemple 1.3.2) ; sa publication sur Clojars est faite par la CI" {
+      entity Version :: "Un tag annoté git (par exemple 1.3.2), poussé sur le dépôt distant" {
         satisfies [REQ-PUB-001, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009]
         identity tag : string
         fields {
@@ -637,8 +637,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         describes Codox
         generer(version: string, alias: string, repertoire: string)
       }
-      infrastructure service GitHubActions :: "Validation de chaque push et publication Clojars sur tag" {
-        satisfies [REQ-PUB-005, REQ-PUB-010, REQ-NFR-002, REQ-NFR-003]
+      infrastructure service GitHubActions :: "Validation de chaque push ; sa dernière exécution sur la branche cible valide une version" {
+        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003]
         described-by CI
         operations { derniereExecutionReussie() : boolean }
       }
@@ -685,8 +685,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      event VersionTaguee :: "Le tag poussé déclenche la publication Clojars par la CI" {
-        satisfies [REQ-PUB-009, REQ-PUB-010]
+      event VersionTaguee :: "Le tag est poussé sur le dépôt distant" {
+        satisfies [REQ-PUB-009]
         about Version
         caused-by PublierVersion
         fields { versionId : string required }

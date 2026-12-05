@@ -27,6 +27,27 @@
 
 (def force? (get-in cli-opts [:options :force]))
 
+(def validation-workflow
+  "The workflow whose last run on the target branch validates a version."
+  "commit_validation.yml")
+
+(defn gh-run-list-cmd
+  "Lists the last run of the validation workflow on `branch`."
+  [branch]
+  ["gh" "run" "list" "--branch" branch "--workflow" validation-workflow "--limit" "1"])
+
+(defn last-run-status
+  "Status of the run described by `line`, a tab separated line of `gh run list`, `:no-run` when there is none."
+  [line]
+  (if (str/blank? line)
+    {:status :no-run}
+    (cond-> {:run-id (->> (str/split line #"\t")
+                          (drop 6)
+                          first)}
+      (re-find #"^completed\tsuccess" line) (assoc :status :success)
+      (re-find #"^completed\t(?!success)" line) (assoc :status :run-failed)
+      (not (re-find #"^completed\t" line)) (assoc :status :wip))))
+
 (defn- msg-tokenize [s] (str "\"" s "" "\""))
 
 ;; ********************************************************************************
@@ -81,22 +102,14 @@
                                             empty?))
                                 :not-pushed
                                 :success)}))
-      (analyze-if-success printers
-                          app-dir
-                          verbose
-                          ["gh" "run" "list"]
-                          "List running gh actions" (str "Branch "
-                                                         (uri-str target-branch-name)
-                                                         " is not validated on github runners.")
-                          :gh-run-list
-                          (fn [{:keys [out-stream]}]
-                            (let [res (last out-stream)]
-                              (cond-> {:run-id (->> (str/split res #"\t")
-                                                    (drop 6)
-                                                    first)}
-                                (re-find #"completed\tsuccess" res) (assoc :status :success)
-                                (re-find #"completed\tfailure" res) (assoc :status :run-failed)
-                                (not (re-find #"completed\t" res)) (assoc :status :wip)))))
+      (analyze-if-success
+       printers
+       app-dir
+       verbose
+       (gh-run-list-cmd target-branch-name)
+       "Last validation of the branch on github runners"
+       (str "Branch " (uri-str target-branch-name) " is not validated on github runners.")
+       :gh-run-list (fn [{:keys [out-stream]}] (last-run-status (first out-stream))))
       (analyze-if-success
        printers
        app-dir
@@ -133,4 +146,4 @@
         (do (when-not tag (errorln "Tag is mandatory"))
             (when-not message (errorln "Message is mandatory"))
             (build-cli-opts/print-help-message cli-opts current-task)
-            build-exit-codes/ok)))))
+            build-exit-codes/misuse)))))

@@ -12,13 +12,12 @@ conventions:
     taches-web: auto-build.tasks.web.<tache>
     projet: auto-build.project.<fichier>
     systeme: auto-build.os.<outil>
-    affichage: auto-build.echo, auto-build.echo.<mode>
+    affichage: auto-build.echo, auto-build.echo.headers
     code: auto-build.code.formatter
     donnees: auto-build.data.fixed-size-queue
   distribution:
     consommation: "git :git/sha dans le bb.edn de chaque projet (com.github.hephaistox/auto-build)"
-    clojars: "org.clojars.hephaistox/auto-build, publié par la CI sur chaque tag"
-    licence: "CC BY-NC 4.0 (pom.xml, LICENSE.md)"
+    licence: "CC BY-NC 4.0 (LICENSE.md)"
 
 types:
   string: string
@@ -34,7 +33,6 @@ protocols:
   "Appel de fonction": { client: fonction-clojure, endpoint: fonction-clojure, codec: aucun }
   "Commande bb":       { client: babashka, endpoint: ":task du bb.edn", codec: arguments-de-ligne-de-commande }
   "Processus":         { client: babashka.process, endpoint: outil-en-ligne-de-commande, codec: lignes-de-texte }
-  "HTTPS":             { client: jlesquembre/clojars-publish-action, endpoint: Clojars, codec: maven }
 
 # Composant ou usage → bibliothèque (deps.edn)
 libraries:
@@ -73,7 +71,6 @@ chaineCI:
   - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "REQ-NFR-003" }
   - { etape: tests,           outil: "bb gha (clj-test test-unit test-bb)",  bloque: oui, exigences: "REQ-NFR-002" }
   - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
-  - { etape: publication,     outil: "clojars-publish-action sur tag",       bloque: oui, exigences: "REQ-PUB-010" }
 
 actionsGitHub:
   checkout:        { action: actions/checkout, version: "v5" }
@@ -81,4 +78,3 @@ actionsGitHub:
   clojure:         { action: DeLaGuardo/setup-clojure, version: "v13.2 (3fe9b3ae632c6758d0b7757b0838606ef4287b08)" }
   cache:           { action: actions/cache, version: "v4" }
   statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4 (d75bdbea704869e2a3b01111b4a82c49e9bd348d)" }
-  clojars:         { action: jlesquembre/clojars-publish-action, version: "v0.3 (89a4eb7bdbe1270621e6643250afce152701699e)" }

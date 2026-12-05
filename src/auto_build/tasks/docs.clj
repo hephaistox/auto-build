@@ -240,5 +240,4 @@
             (title title-msg)
             (-> (docs* printers app-dir doc-branch doc-alias)
                 (build-cmd/status-to-exit-code printers title-msg)))
-          (do (build-cli-opts/print-help-message cli-opts current-task)
-              build-exit-codes/invalid-argument)))))
+          (do (build-cli-opts/print-help-message cli-opts current-task) build-exit-codes/misuse)))))

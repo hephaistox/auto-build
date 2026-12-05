@@ -1,13 +1,13 @@
 // auto-build — Fiche produit (issue #35)
 // Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), ADR du wiki hephaistox, docstrings, description du dépôt
 // GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
-// de l'issue #34 (auto_build.sysreq, ecarts-et-questions.md).
+// de l'issue #34 (auto_build.sysreq, ecarts.md).
 // Les ADR des wikis (adr.org d'auto-build, design/adr.org d'hephaistox) sont reprises ici, en contraintes et
 // en preuves ; ces pages ont été retirées le 2026-12-05. Le registre decisions.md aussi : chacune de ses
 // décisions est portée par les exigences qu'il citait, par les contraintes ci-dessous ou par auto_build.arch.
 // Ce qui vient d'une source la cite en commentaire « Source : … ». Ce qui est proposé pour la relecture (issue #36)
 // porte la mention « proposé », dans le texte ou en commentaire.
-// Les fonctionnalités décrivent l'existant (main 1116cf9) : leur statut est delivered, sauf FEAT-004 (branche init-task).
+// Les fonctionnalités décrivent l'existant (main) : leur statut est delivered.
 
 product "auto-build" {
 
@@ -33,8 +33,9 @@ product "auto-build" {
     "Fournir des gabarits de projet à copier — écarté par ADR-002 (alternative 1)"
     "Imposer une structure aux projets — chaque projet déclare ses répertoires, alias, ports et branches dans son bb.edn (ADR-002, alternative 2)"
     "Fournir des utilitaires d'exécution aux applications — cela relève d'auto-core (proposé)"
+    "Partager un socle commun avec auto-core — les couches système et affichage restent propres à chaque projet"
     "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
-    "Fonctionner sous Windows — la CI Windows est désactivée pour un problème de chemins (proposé, à confirmer : question Q-11)"
+    "Fonctionner sous Windows — hors périmètre"
     "Servir des projets hors Hephaistox — la licence CC BY-NC 4.0 en exclut l'usage commercial (proposé)"
   }
 
@@ -55,7 +56,7 @@ product "auto-build" {
              cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
              et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
              (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
-    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; ecarts-et-questions.md (E-01, B-03)"
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; ecarts.md (E-01)"
     date 2026-12-04
     confidence strong
     supports "Une seule chaîne pour tous les projets"
@@ -305,12 +306,6 @@ product "auto-build" {
           AC-003-10 "Une commande sans répertoire précisé s'exécute dans le projet courant"
         }
       }
-      US-004 "En tant que mainteneur, je veux suivre plusieurs actions longues en parallèle,
-              afin de distinguer leurs sorties entremêlées." {
-        acceptance-criteria {
-          AC-004-01 "En mode actions, chaque ligne est préfixée par l'action qui la produit"
-        }
-      }
     }
   }
 
@@ -357,13 +352,13 @@ product "auto-build" {
     }
   }
 
-  // Source : docstring de tasks/examples.clj (branche init-task) ; bb.edn d'auto-opti
+  // Source : docstring de tasks/examples.clj ; bb.edn d'auto-opti
   feature FEAT-004 "Exemples de documentation vérifiés" {
     summary "Exécuter les blocs Clojure des fichiers org de la documentation et comparer leur sortie au résultat écrit"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Une documentation dont les exemples restent justes au fil des versions"
     priority should
-    status in-progress
+    status delivered
     addresses "Vérifier un projet avant de le pousser"
     advances "Une seule chaîne pour tous les projets"
     stories {
@@ -380,7 +375,7 @@ product "auto-build" {
     }
   }
 
-  // Source : README (« Update deps », « Build message for monorepo ») ; tasks/deps, project/deps, project/cfg-mgt ;
+  // Source : README (« Update deps ») ; tasks/deps, project/deps, project/cfg-mgt ;
   // tâches status, local, latest et projects du monorepo
   feature FEAT-005 "Dépendances et outillage du monorepo" {
     summary "Bloquer les dépendances locales, et fournir au monorepo la lecture et la modification des dépendances Hephaistox et de l'état git des projets"
@@ -417,7 +412,7 @@ product "auto-build" {
 
   // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy ; workflow deploy_clojar.yml
   feature FEAT-006 "Publication d'une version" {
-    summary "Taguer une version sur la branche principale après vérifications, et la publier sur Clojars par la CI"
+    summary "Taguer une version sur la branche principale après vérifications, et la pousser"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Une version ne part que d'un commit poussé, propre et validé"
     priority must
@@ -439,7 +434,6 @@ product "auto-build" {
           AC-012-05 "La publication est refusée si la CI n'a pas validé la branche"
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Un tag existant n'est remplacé que sur demande explicite ; sinon la création échoue et l'option est suggérée"
-          AC-012-08 "Le tag poussé déclenche la publication de la bibliothèque sur Clojars par la CI"
         }
       }
     }
@@ -469,7 +463,7 @@ product "auto-build" {
   }
 
   // Source : README (« Build and deploy … uberjar », « clojurescript with shadow-cljs ») ; tasks/frontend, uberjar, web/prod-build.
-  // Aucun projet du monorepo n'appelle ces tâches : priorité could, à trancher (question Q-04)
+  // Aucun projet du monorepo n'appelle ces tâches : priorité could ; elles sont gardées
   feature FEAT-008 "Livraison d'applications web" {
     summary "Construire l'uberjar d'une application avec son front compilé, et le pousser chez l'hébergeur"
     persona "Développeur d'une application cliente"
@@ -591,7 +585,7 @@ product "auto-build" {
   // Proposé : enchaînement observé dans les bb.edn et le CLAUDE.md du monorepo. Canal « app » : le terminal (pas de canal ligne de commande dans le métamodèle)
   journey "Publier une nouvelle version d'une bibliothèque" for "Mainteneur d'une bibliothèque Hephaistox" {
     trigger "Une modification de la bibliothèque est terminée"
-    outcome "La version est sur Clojars, sa documentation en ligne, et les projets qui l'utilisent peuvent la ré-épingler"
+    outcome "La version est taguée, sa documentation en ligne, et les projets qui l'utilisent peuvent la ré-épingler"
     steps {
       step 1 {
         action "Lance bb bp"
@@ -607,7 +601,7 @@ product "auto-build" {
       }
       step 3 {
         action "Lance bb deploy -t <version> -m <message>"
-        system-response "Vérifie branche, propreté, synchronisation et CI, puis crée et pousse le tag ; la CI publie sur Clojars"
+        system-response "Vérifie branche, propreté, synchronisation et CI, puis crée et pousse le tag"
         channel app
         emotional-tone confident
       }
@@ -639,15 +633,6 @@ product "auto-build" {
     validation-plan "Vérifier avec bb status avant la copie (proposé)"
     status unvalidated
     underpins "FEAT-010"
-  }
-
-  risk "Divergence avec auto-core" {
-    statement "Les couches système et affichage existent aussi dans auto-core, avec des écarts (127 lignes pour os/cmd)"
-    likelihood high
-    impact medium
-    mitigation mitigate
-    owner "Mainteneur d'auto-build"
-    threatens "Une seule chaîne pour tous les projets"
   }
 
   risk "Tests qui ne tournent pas" {
@@ -734,7 +719,7 @@ product "auto-build" {
   }
 
   // Source : wiki hephaistox, design/adr.org, ADR 003 « Projects define their own CICD tasks » (statut Implemented) ;
-  // bb.edn des projets ; auto_build.arch (connecteur depuis les :task du bb.edn). Question liée : Q-02
+  // bb.edn des projets ; auto_build.arch (connecteur depuis les :task du bb.edn)
   constraint "Tâches assemblées par chaque projet" {
     statement "Chaque projet assemble ses tâches dans son bb.edn et y fixe ses paramètres (répertoires, alias, ports,
                branches) ; auto-build fournit des fonctions de haut niveau pour les écrire, pas des tâches toutes faites,
@@ -749,52 +734,6 @@ product "auto-build" {
                même quand des dépendances sont cassées, que du code ne compile pas ou qu'une erreur survient au chargement"
     source technical
     constrains "FEAT-009"
-  }
-
-  // Questions : reprises d'ecarts-et-questions.md ; propriétaire et échéance proposés (relecture, issue #36)
-  open-question "Socle commun avec auto-core" {
-    question "Faut-il un socle commun pour les couches système et affichage, et lequel fait référence : auto-build ou auto-core ?"
-    context "auto-build ne peut pas dépendre d'auto-core sans inverser le graphe actuel (Q-01)"
-    owner "Anthony Caumond"
-    deadline 2026-12-31
-    status open
-    blocks "FEAT-002"
-  }
-
-  open-question "Utilité de la publication Clojars" {
-    question "À quoi sert la publication Clojars, puisque les projets consomment auto-build par sha git ?"
-    context "Q-03"
-    owner "Anthony Caumond"
-    deadline 2026-12-31
-    status open
-    blocks "FEAT-006"
-  }
-
-  open-question "Avenir des tâches de livraison web" {
-    question "Les tâches de livraison web sont-elles encore voulues ? Si oui, laquelle des trois variantes d'uberjar garder ?"
-    context "Aucun projet du monorepo ne les appelle (Q-04)"
-    owner "Anthony Caumond"
-    deadline 2026-12-31
-    status open
-    blocks "FEAT-008", "FEAT-009"
-  }
-
-  open-question "Validation CI de référence" {
-    question "Quelle exécution GitHub Actions doit valider une publication : la dernière de la branche principale, ou celle du commit tagué ?"
-    context "Le code lit l'exécution la plus ancienne de la liste (Q-06, REQ-PUB-005)"
-    owner "Anthony Caumond"
-    deadline 2026-12-31
-    status open
-    blocks "FEAT-006"
-  }
-
-  open-question "Codes de sortie des erreurs d'usage" {
-    question "Faut-il garder 127 et 128 pour les erreurs d'usage, ou rendre 2 partout ?"
-    context "Q-07 ; une publication sans tag rend 0, une documentation sans tag rend 128"
-    owner "Anthony Caumond"
-    deadline 2026-12-31
-    status open
-    blocks "FEAT-001"
   }
 
   // ---------------------------------------------------------------------------

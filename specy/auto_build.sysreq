@@ -1,6 +1,5 @@
 // auto-build — Exigences système rétro-spécifiées depuis le code (issue #34)
-// Base analysée : branche main, commit 1116cf9 « init task » ; plus la tâche examples, présente seulement sur
-// la branche init-task (commit 352489c) et signalée comme telle dans sa source.
+// Base analysée : branche main, commit 1116cf9 « init task », plus la tâche examples (commit 352489c, sur main).
 // Chaque exigence cite le critère d'acceptation (AC) ou la contrainte du PRD qu'elle satisfait, puis le code qui la démontre
 // (« code : fichier:fonction »). Les raisons marquées « déduite » ne sont
 // pas écrites dans le code ni dans la documentation : elles sont à confirmer à la relecture (issue #36).
@@ -25,10 +24,10 @@ requirements "Lancement d'une tâche" scoped-to Execution {
 
   REQ-CLI-002 "Option inconnue" : unwanted
     source "AC-001-02 ; code : src/auto_build/os/cli_opts.clj:print-error-message"
-    :: "Une faute de frappe sur une option ne doit pas lancer la tâche avec des réglages inattendus.
-        Le code 127 (« command not found ») est celui du code ; son choix est à confirmer"
+    :: "Une faute de frappe sur une option ne doit pas lancer la tâche avec des réglages inattendus ; comme toute
+        erreur d'usage, elle rend 2"
     "Si un développeur passe à une tâche une option qu'elle ne déclare pas, alors auto-build doit afficher l'erreur
-     d'analyse puis l'usage de la tâche, ne pas exécuter la tâche et terminer avec le code 127."
+     d'analyse puis l'usage de la tâche, ne pas exécuter la tâche et terminer avec le code 2."
     priority must
 
   REQ-CLI-003 "Argument non attendu" : unwanted
@@ -79,7 +78,7 @@ requirements "Lancement d'une tâche" scoped-to Execution {
     source "AC-002-04 ; code : src/auto_build/os/cli_opts.clj:print-arg-in-list"
     :: "Une tâche de test sans rien à tester est une erreur d'usage, pas un succès"
     "Si aucun argument retenu ne reste pour une tâche à liste, alors auto-build doit afficher
-     « A valid argument is mandatory » et l'usage avec la liste des arguments possibles, puis terminer avec le code 128."
+     « A valid argument is mandatory » et l'usage avec la liste des arguments possibles, puis terminer avec le code 2."
     priority must
 
   REQ-CLI-010 "Code de sortie d'une tâche" : ubiquitous
@@ -219,13 +218,6 @@ requirements "Affichage" scoped-to Execution {
     :: "Distinguer dans un message ce qui est un nom de fichier, d'alias ou de commande"
     "auto-build doit afficher les chemins, alias, branches, tags et commandes cités dans un message entre accents graves."
     priority should
-
-  REQ-AFF-006 "Mode actions préfixé" : optional
-    source "AC-004-01 ; code : src/auto_build/echo/actions.clj:printers"
-    :: "Pour des actions longues et parallèles (REPL…), dont les sorties s'entremêlent"
-    "Où le mode actions est choisi, auto-build doit préfixer chaque ligne affichée par les préfixes de son action
-     joints par « - » et terminés par « > », et afficher les actions en vert."
-    priority could
 }
 
 // -----------------------------------------------------------------------------
@@ -318,14 +310,14 @@ requirements "Qualité du code" scoped-to Qualite {
 }
 
 // -----------------------------------------------------------------------------
-// Qualité du code — exemples de documentation (branche init-task seulement)
+// Qualité du code — exemples de documentation
 // -----------------------------------------------------------------------------
 
 requirements "Exemples de documentation" scoped-to Qualite {
   prd-source "auto_build.prd"
 
   REQ-EXM-001 "Exécution des exemples d'un fichier org" : event-driven
-    source "AC-009-01 ; code : init-task: src/auto_build/tasks/examples.clj:run-file"
+    source "AC-009-01 ; code : src/auto_build/tasks/examples.clj:run-file"
     :: "Les exemples de la documentation doivent rester justes au fil des versions.
         Tous les blocs d'un fichier partagent le même état, comme une session org-babel"
     "Quand un développeur lance la vérification des exemples, auto-build doit exécuter dans un même processus, dans
@@ -334,7 +326,7 @@ requirements "Exemples de documentation" scoped-to Qualite {
 
   REQ-EXM-002 "Sortie comparée au résultat attendu" : ubiquitous
     depends-on REQ-EXM-001
-    source "AC-009-02 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    source "AC-009-02 ; code : src/auto_build/tasks/examples.clj:drift"
     :: "Le #+RESULTS: qui suit un bloc est la sortie promise au lecteur"
     "auto-build doit comparer, ligne à ligne et sans tenir compte des espaces en fin de ligne ni des lignes vides
      en début et en fin, la sortie standard de chaque bloc au #+RESULTS: qui le suit immédiatement."
@@ -342,27 +334,27 @@ requirements "Exemples de documentation" scoped-to Qualite {
 
   REQ-EXM-003 "Ligne attendue joker" : ubiquitous
     depends-on REQ-EXM-002
-    source "AC-009-02 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    source "AC-009-02 ; code : src/auto_build/tasks/examples.clj:drift"
     :: "Décrire la forme d'une sortie variable (horodatage, identifiant) sans en figer la valeur"
     "auto-build doit accepter n'importe quelle ligne produite en face d'une ligne attendue contenant « ... »."
     priority must
 
   REQ-EXM-004 "Bloc sans résultat attendu" : ubiquitous
-    source "AC-009-03 ; code : init-task: src/auto_build/tasks/examples.clj:drift"
+    source "AC-009-03 ; code : src/auto_build/tasks/examples.clj:drift"
     :: "Un bloc de préparation n'a pas de sortie à vérifier"
     "auto-build doit exécuter sans comparer sa sortie un bloc qui n'est suivi d'aucun #+RESULTS:."
     priority must
 
   REQ-EXM-005 "Exemple en échec" : unwanted
     depends-on REQ-EXM-002
-    source "AC-009-04 ; code : init-task: src/auto_build/tasks/examples.clj:run-file"
+    source "AC-009-04 ; code : src/auto_build/tasks/examples.clj:run-file"
     :: "Dire quel fichier et quel bloc ont dérivé"
     "Si un bloc lève une exception ou si sa sortie diffère du résultat attendu, alors auto-build doit afficher le
      fichier, le numéro du bloc et l'écart, et arrêter la vérification sur ce fichier en échec."
     priority must
 
   REQ-EXM-006 "Rien à vérifier" : unwanted
-    source "AC-009-05 ; code : init-task: src/auto_build/tasks/examples.clj:examples*"
+    source "AC-009-05 ; code : src/auto_build/tasks/examples.clj:examples*"
     :: "Une liste vide ou un fichier sans bloc révèle une erreur de configuration"
     "Si le projet ne désigne aucun fichier d'exemples, ou si un fichier désigné ne contient aucun bloc Clojure, alors
      auto-build doit signaler l'échec."
@@ -551,10 +543,9 @@ requirements "Publication d'une version" scoped-to Publication {
 
   REQ-PUB-001 "Tag et message obligatoires" : unwanted
     source "AC-012-01 ; code : src/auto_build/tasks/deploy.clj:deploy"
-    :: "Une version sans nom ni description n'est pas publiable.
-        Le code de sortie est 0 dans ce cas, alors que la tâche docs rend 128 : écart à trancher"
+    :: "Une version sans nom ni description n'est pas publiable ; comme toute erreur d'usage, elle rend 2"
     "Si un développeur lance la publication d'une version sans tag ou sans message, alors auto-build doit afficher
-     que le tag ou le message est obligatoire, afficher l'usage et ne rien publier."
+     que le tag ou le message est obligatoire, afficher l'usage, ne rien publier et terminer avec le code 2."
     priority must
 
   REQ-PUB-002 "Publication depuis la branche cible" : unwanted
@@ -577,13 +568,13 @@ requirements "Publication d'une version" scoped-to Publication {
     priority must
 
   REQ-PUB-005 "Branche validée par la CI" : unwanted
-    source "AC-012-05 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Ne publier qu'un code validé par la CI GitHub.
-        UNCLEAR : le code lit la dernière ligne de « gh run list », qui est l'exécution la plus ancienne de la liste
-        et n'est pas filtrée par branche ni par commit"
-    "Si l'exécution GitHub Actions de référence n'est pas terminée avec succès, alors auto-build doit refuser la
-     publication en indiquant que la branche n'est pas validée."
-    priority should
+    source "AC-012-05 ; code : src/auto_build/tasks/deploy.clj:last-run-status"
+    :: "Ne publier qu'un code validé par la CI GitHub : la dernière exécution du workflow de validation sur la branche
+        cible fait foi"
+    "Si la dernière exécution du workflow de validation (commit_validation.yml) sur la branche cible n'existe pas, n'est
+     pas terminée ou n'a pas réussi, alors auto-build doit refuser la publication en indiquant que la branche n'est pas
+     validée."
+    priority must
 
   REQ-PUB-006 "Création du tag" : event-driven
     depends-on REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005
@@ -612,15 +603,8 @@ requirements "Publication d'une version" scoped-to Publication {
   REQ-PUB-009 "Envoi du tag" : event-driven
     depends-on REQ-PUB-006
     source "AC-012-06 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Le tag poussé déclenche la publication sur Clojars (REQ-PUB-010)"
+    :: "Le tag poussé sur le dépôt distant est la version que les projets peuvent épingler"
     "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
-    priority must
-
-  REQ-PUB-010 "Publication sur Clojars" : event-driven
-    depends-on REQ-PUB-009
-    source "AC-012-08 ; code : .github/workflows/deploy_clojar.yml"
-    :: "La publication est faite par la CI, avec les identifiants Clojars de l'organisation, jamais depuis un poste"
-    "Quand un tag est poussé sur le dépôt d'auto-build, la CI doit publier la bibliothèque sur Clojars."
     priority must
 }
 
@@ -631,7 +615,7 @@ requirements "Documentation d'API" scoped-to Publication {
     source "AC-013-01 ; code : src/auto_build/tasks/docs.clj:docs"
     :: "La documentation est publiée par version"
     "Si un développeur lance la publication de la documentation sans tag ou sans message, alors auto-build doit afficher
-     que le tag ou le message est obligatoire, afficher l'usage et terminer avec le code 128."
+     que le tag ou le message est obligatoire, afficher l'usage et terminer avec le code 2."
     priority must
 
   REQ-DOC-002 "Dépôt propre avant documentation" : unwanted
@@ -856,13 +840,13 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
 
   REQ-NFR-006 "Systèmes de type Unix" : ubiquitous
     source "Constraint: Linux et macOS ; code : src/auto_build/tasks/clean.clj:clean*"
-    :: "Les tâches appellent rm, cp, ln, fd ; la CI Windows est désactivée (problème de chemins)"
+    :: "Les tâches appellent rm, cp, ln, fd ; Windows est hors périmètre"
     "auto-build doit fonctionner sous Linux et macOS."
     priority must
 
   REQ-NFR-007 "Secrets hors du code" : ubiquitous
     source "Constraint: Secrets hors du code ; code : src/auto_build/tasks/web/prod_build.clj:build"
-    :: "Identifiants Clojars en secrets GitHub, adresse de production en variable d'environnement.
+    :: "Adresse de production en variable d'environnement.
         Écart : la variante avec envoi affiche l'adresse dans son message d'étape"
     "auto-build doit lire les identifiants et adresses de déploiement dans l'environnement, jamais dans le code ni dans
      la configuration versionnée, et ne pas les afficher."
