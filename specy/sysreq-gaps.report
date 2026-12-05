@@ -18,12 +18,12 @@ Uncovered test assertions:
     seules read-file et write-file sont reprises (REQ-PRJ-007, REQ-PRJ-008).
 
 ## Requirement Quality
-Total requirements: 103 (fonctionnelles : 96, non fonctionnelles : 7)
-With source traceability: 103/103 (100 %)
-With rationale (::): 103/103 (100 %)
+Total requirements: 104 (fonctionnelles : 97, non fonctionnelles : 7)
+With source traceability: 104/104 (100 %)
+With rationale (::): 104/104 (100 %)
 Rationale marquée « déduite » : 7 (REQ-CLI-003, 005, REQ-CMD-007, 008, REQ-LIV-001, 003, REQ-DEV-009)
 UNCLEAR markers: 1
-Priorités : must 76, should 16, could 11
+Priorités : must 77, should 16, could 11
 
 ## UNCLEAR Requirements
 ### REQ-PUB-005 — Branche validée par la CI
