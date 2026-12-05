@@ -18,12 +18,12 @@ Uncovered test assertions:
     seules read-file et write-file sont reprises (REQ-PRJ-007, REQ-PRJ-008).
 
 ## Requirement Quality
-Total requirements: 94 (fonctionnelles : 87, non fonctionnelles : 7)
-With source traceability: 94/94 (100 %)
-With rationale (::): 94/94 (100 %)
+Total requirements: 102 (fonctionnelles : 95, non fonctionnelles : 7)
+With source traceability: 102/102 (100 %)
+With rationale (::): 102/102 (100 %)
 Rationale marquée « déduite » : 7 (REQ-CLI-003, 005, REQ-CMD-007, 008, REQ-LIV-001, 003, REQ-DEV-009)
 UNCLEAR markers: 1
-Priorités : must 67, should 16, could 11
+Priorités : must 75, should 16, could 11
 
 ## UNCLEAR Requirements
 ### REQ-PUB-005 — Branche validée par la CI
@@ -32,7 +32,8 @@ ni par branche ni par commit. On ne sait pas quelle exécution doit faire foi : 
 
 ## Potential Gaps
 - Exigences sans élément du domaine : REQ-NFR-001 (babashka et JVM) et REQ-NFR-006 (Unix). Elles relèvent de la
-  plateforme, sous le domaine : le système AutoBuild de auto_build.arch les porte.
+  plateforme, sous le domaine : le système AutoBuild de auto_build.arch les porte. REQ-MNT-006 à 008 relèvent
+  de la chaîne CI de chaque projet et de sa relecture, pas d'auto-build : aucun élément du domaine ne les reprend.
 - Tâches que n'appelle aucun projet du monorepo (E-01) : exigences gardées en priorité could (REQ-LIV-001 à 005,
   REQ-DEV-003 à 005, REQ-AFF-006).
 - Tests jamais lancés (E-10) : REQ-PRJ-001 à 003 sont testées en apparence, mais ces tests ne tournent pas.

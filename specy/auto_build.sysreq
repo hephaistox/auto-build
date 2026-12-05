@@ -453,6 +453,78 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 }
 
 // -----------------------------------------------------------------------------
+// Maintenance des dépendances — règle de tous les projets Hephaistox, décidée le 2026-12-05
+// -----------------------------------------------------------------------------
+
+requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
+  prd-source "auto_build.prd"
+
+  REQ-MNT-001 "auto-build à jour avant chaque commit" : ubiquitous
+    source "AC-021-01 ; décision d'Anthony Caumond du 2026-12-05"
+    :: "Une correction d'auto-build doit atteindre tous les projets : chacun reprend la dernière version avant de committer"
+    "Chaque projet Hephaistox doit épingler, dans son bb.edn, le dernier commit de la branche main d'auto-build."
+    priority must
+
+  REQ-MNT-002 "Contrôle du pin d'auto-build" : event-driven
+    depends-on REQ-MNT-001, REQ-PRJ-011
+    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
+    :: "Rattraper un projet resté sur une ancienne version"
+    "Quand le contrôle du pin d'auto-build est lancé sur un projet, auto-build doit comparer le sha épinglé dans son
+     bb.edn au dernier commit de la branche main d'auto-build, et ne rien contrôler si le projet n'épingle pas auto-build
+     ou le prend en local."
+    priority must
+
+  REQ-MNT-003 "Pin d'auto-build en retard" : unwanted
+    depends-on REQ-MNT-002
+    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
+    :: "Dire quoi faire, pas seulement que c'est faux"
+    "Si le sha épinglé n'est pas le dernier commit de la branche main d'auto-build, alors auto-build doit afficher
+     les deux sha et la commande de mise à jour, puis terminer avec le code 1."
+    priority must
+
+  REQ-MNT-004 "Dernier commit d'auto-build illisible" : unwanted
+    depends-on REQ-MNT-002
+    source "AC-021-03 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
+    :: "Ne pas déclarer à jour un pin qu'on n'a pas pu comparer"
+    "Si le dernier commit de la branche main d'auto-build ne peut pas être lu, alors auto-build doit afficher l'adresse
+     du dépôt qu'il n'a pas pu lire et terminer avec le code 1."
+    priority must
+
+  REQ-MNT-005 "Mise à jour des dépendances" : event-driven
+    depends-on REQ-PRJ-012
+    source "AC-022-01 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
+    :: "Les dépendances Hephaistox restent épinglées par les tâches local et latest du monorepo ; les actions GitHub
+        sont confiées à Dependabot"
+    "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler auto-build sur
+     le dernier commit de sa branche main, puis passer chaque autre dépendance Clojure du deps.edn et du bb.edn
+     à sa dernière version publiée, sauf les dépendances Hephaistox."
+    priority must
+
+  REQ-MNT-006 "Mises à jour proposées chaque semaine" : event-driven
+    depends-on REQ-MNT-005
+    source "AC-022-02 ; code : .github/workflows/dependencies.yml"
+    :: "De petites mises à jour régulières coûtent moins qu'un rattrapage. Une branche poussée par un workflow
+        n'en déclenche aucun autre : la validation est lancée explicitement"
+    "Quand une semaine s'est écoulée, la chaîne CI de chaque projet doit lancer la mise à jour des dépendances,
+     la proposer dans une pull request si quelque chose change, et lancer la validation des commits sur cette branche."
+    priority must
+
+  REQ-MNT-007 "Correctifs de sécurité proposés automatiquement" : event-driven
+    source "AC-022-03 ; code : .github/dependabot.yml"
+    :: "Ne pas attendre qu'une personne lise l'alerte. Limite : Dependabot ne lit pas deps.edn (E-24)"
+    "Quand une vulnérabilité est publiée sur une action GitHub ou un paquet npm d'un projet, la chaîne CI doit proposer
+     une pull request qui la passe à une version corrigée."
+    priority must
+
+  REQ-MNT-008 "Mise à jour vérifiée avant d'être fusionnée" : unwanted
+    depends-on REQ-MNT-006, REQ-MNT-007
+    source "AC-022-04 ; décision d'Anthony Caumond du 2026-12-05"
+    :: "Une mise à jour automatique ne doit pas casser un projet en silence"
+    "Si la validation des commits échoue sur une mise à jour proposée, alors cette mise à jour ne doit pas être fusionnée."
+    priority must
+}
+
+// -----------------------------------------------------------------------------
 // Publication — version, documentation d'API, livrables
 // -----------------------------------------------------------------------------
 

@@ -48,6 +48,8 @@ Conformément à l'issue, rien n'est corrigé ici : chaque point décrit l'exist
 | E-21 | Docstrings copiées-collées : les tâches cljs-node-test et cljs-browser-test sont décrites par « Remove file from `filepaths`… ». `web/dev-repl` et `web/css` citent `uberjar-aliases`, qui n'est pas leur paramètre. `git-data` et `git-subdir-data` annoncent `:git-statuts`. `docs.clj` renvoie au dépôt `automaton-build`. | `src/auto_build/tasks/*.clj`, `src/auto_build/project/cfg_mgt.clj` | — |
 | E-22 | `pom.xml` : `<name>automan-build</name>`, `<version>LATEST</version>`. | `pom.xml` | REQ-PUB-010 |
 | E-23 | Le README ne cite pas les tâches `copy`, `init`, `heph-info`, `clean` ni `examples`. « Update deps » renvoie à antq, que `bb.edn` lance directement, sans fonction d'auto-build. « Build message for monorepo » ne correspond à aucun code identifié. | `README.org` | — |
+| E-24 | Dependabot ne lit pas `deps.edn` : une faille publiée sur une dépendance Clojure ne donne lieu à aucune alerte ni pull request de correction. Seule la mise à jour hebdomadaire la corrige, dans la semaine. | `.github/dependabot.yml` | REQ-MNT-007 |
+| E-25 | La règle demande auto-build à jour avant chaque commit ; l'outillage le contrôle avant le push (`bb bp`) et en CI, pas au commit : un hook git n'est pas versionné. | `src/auto_build/tasks/maintenance.clj` | REQ-MNT-001 |
 
 ## Duplications et candidats au socle
 
