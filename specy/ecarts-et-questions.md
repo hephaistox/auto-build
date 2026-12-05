@@ -78,14 +78,14 @@ Conformément à l'issue, rien n'est corrigé ici : chaque point décrit l'exist
 | Id | Question | Points liés |
 |----|----------|-------------|
 | Q-01 | Faut-il un socle commun pour `os/` et `echo/`, et lequel fait référence : auto-build ou auto-core ? auto-build ne peut pas dépendre d'auto-core sans inverser le graphe actuel. | D-01 |
-| Q-02 | Les tâches doivent-elles rester des fonctions appelées depuis chaque `bb.edn` (DEC-001), ou auto-build doit-il fournir des tâches prêtes à déclarer ? | D-06, DEC-001 |
-| Q-03 | À quoi sert la publication Clojars, puisque les projets consomment auto-build par sha git ? Qui l'utilise ? Faut-il la garder ? | DEC-013, REQ-PUB-010 |
+| Q-02 | Les tâches doivent-elles rester des fonctions appelées depuis chaque `bb.edn` (contrainte « Tâches assemblées par chaque projet » du PRD), ou auto-build doit-il fournir des tâches prêtes à déclarer ? | D-06 |
+| Q-03 | À quoi sert la publication Clojars, puisque les projets consomment auto-build par sha git ? Qui l'utilise ? Faut-il la garder ? | REQ-PRJ-003, REQ-PUB-010 |
 | Q-04 | Les tâches de livraison web (`frontend`, `uberjar`, `web/*`, `repl-fe`) sont-elles encore voulues ? Si oui, laquelle des trois variantes garder ? Sinon, les supprimer ? | E-01, D-05 |
 | Q-05 | Le mode d'affichage actions est-il encore voulu ? Aucune tâche ne l'utilise, et ses printers n'ont pas `title`. | REQ-AFF-006 |
 | Q-06 | Quelle exécution GitHub Actions doit valider une publication : la dernière de la branche `main`, ou celle du commit tagué ? | E-07, REQ-PUB-005 |
 | Q-07 | Quels codes de sortie pour une erreur d'usage : faut-il garder 127 et 128, ou rendre 2 partout ? | E-12, E-13 |
-| Q-08 | La lecture des options au chargement des espaces de noms (DEC-007) doit-elle être gardée ? Elle empêche de tester ou d'enchaîner une tâche avec d'autres options. | DEC-007 |
-| Q-09 | La tâche `examples` doit-elle rejoindre `main` en l'état ? | B-01, DEC-018 |
+| Q-08 | La lecture des options au chargement des espaces de noms doit-elle être gardée ? Elle empêche de tester ou d'enchaîner une tâche avec d'autres options. Les tâches à liste (`clj-test`, `cljs-*-test`) analysent déjà leurs options à l'appel. | REQ-CLI-001 à REQ-CLI-004 |
+| Q-09 | La tâche `examples` doit-elle rejoindre `main` en l'état ? | B-01, REQ-EXM-001 à REQ-EXM-006 |
 | Q-10 | Que signifie « Build message for monorepo » dans le README ? | E-23 |
-| Q-11 | Windows est-il hors périmètre de façon définitive ? | DEC-017 |
-| Q-12 | Où se trouve ADR-001, citée par ADR-002 ? | ADR-002 |
+| Q-11 | Windows est-il hors périmètre de façon définitive ? | Contrainte « Linux et macOS » du PRD, REQ-NFR-006 |
+| Q-12 | Où se trouve ADR-001, citée par ADR-002 ? Réponse : dans le wiki hephaistox (`design/adr.org`) ; reprise en contrainte « Code de domaine en cljc » du PRD. | Résolue |
