@@ -29,6 +29,5 @@ Priorités : must 79, should 15, could 11
   de la chaîne CI de chaque projet et de sa relecture, pas d'auto-build : aucun élément du domaine ne les reprend.
 - Tâches que n'appelle aucun projet du monorepo (E-01) : exigences gardées en priorité could (REQ-LIV-001 à 005,
   REQ-DEV-003 à 005, REQ-DEV-012).
-- Tests jamais lancés (E-10) : REQ-PRJ-001 à 003 sont testées en apparence, mais ces tests ne tournent pas.
 - Tâche deps du bb.edn (antq) : configuration du dépôt, sans code d'auto-build ; aucune exigence n'en est tirée.
 - Écarts détaillés : ecarts.md.

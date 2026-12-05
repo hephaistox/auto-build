@@ -546,7 +546,7 @@ product "auto-build" {
   }
   // Source : décision d'Anthony Caumond du 2026-12-05 ; tasks/maintenance, .github/dependabot.yml, .github/workflows/dependencies.yml
   feature FEAT-011 "Dépendances tenues à jour" {
-    summary "Chaque projet reprend la dernière version d'auto-build avant de committer, et reçoit chaque semaine, ou dès qu'une faille est publiée, des mises à jour de dépendances vérifiées par la CI"
+    summary "Chaque projet reprend la dernière version d'auto-build avant de pousser, et reçoit chaque semaine, ou dès qu'une faille est publiée, des mises à jour de dépendances vérifiées par la CI"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Des dépendances à jour sans y penser, et une correction d'auto-build qui atteint tous les projets"
     priority must
@@ -560,7 +560,7 @@ product "auto-build" {
     stories {
       US-021 "En tant que mainteneur, je veux que mon projet utilise toujours la dernière version d'auto-build, afin qu'une correction de la chaîne m'atteigne sans attendre." {
         acceptance-criteria {
-          AC-021-01 "Le bb.edn de chaque projet épingle le dernier commit de la branche main d'auto-build"
+          AC-021-01 "Le bb.edn de chaque projet épingle le dernier commit de la branche main d'auto-build, contrôlé avant chaque push et en CI"
           AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
           AC-021-03 "Si le dernier commit d'auto-build ne peut pas être lu, le contrôle échoue en le disant"
         }
@@ -633,15 +633,6 @@ product "auto-build" {
     validation-plan "Vérifier avec bb status avant la copie (proposé)"
     status unvalidated
     underpins "FEAT-010"
-  }
-
-  risk "Tests qui ne tournent pas" {
-    statement "Des tests du contrôle des dépendances ne sont lancés par aucun alias : une régression passerait inaperçue"
-    likelihood high
-    impact medium
-    mitigation mitigate
-    owner "Mainteneur d'auto-build"
-    threatens "Aucune dépendance locale poussée"
   }
 
   // Source : décision d'Anthony Caumond du 2026-12-05 (REQ-MNT-009)

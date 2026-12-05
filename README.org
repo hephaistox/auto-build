@@ -18,10 +18,15 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 * Main features
 - Build and deploy clojure as jar and uberjar
 - Build and deploy clojurescript with shadow-cljs
-- Build API documentation
-- Update deps
+- Build API documentation, with the Specy models of the project as pages (`docs`)
+- Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq (`maintenance/upgrade`), check that no dependency refers to a local repo (`deps`)
 - Test, lint and format project code
+- Run the Clojure examples of the org documentation and check their results (`examples`)
 - Standardize repl
+- Tag a version (`deploy`)
+- Clean temporary files and directories (`clean`)
+- Copy shared files from sibling repositories (`copy`), clone the project wiki (`init`)
+- Print the versions of the tools in use (`heph-info`)
 - For cli user interaction, execute commands with feedbacks on the cli, as a sequence of tasks organized as a tree
 
 * LICENCE
