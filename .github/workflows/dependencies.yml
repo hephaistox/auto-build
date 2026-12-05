@@ -1,8 +1,9 @@
 name: Dependencies
 # Once a week, `bb deps` pins auto-build on its latest commit and upgrades the clojure dependencies
-# with antq; GitHub actions are left to Dependabot (.github/dependabot.yml). The changes are proposed
-# on the `deps/weekly` branch with a pull request, then « Commit validation » is run on that branch:
-# a branch pushed by this workflow triggers no workflow by itself.
+# with antq; GitHub actions and npm are left to Dependabot (.github/dependabot.yml). The changes are
+# proposed on the `deps/weekly` branch with a pull request, « Commit validation » is run on that branch
+# (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
+# on main when it succeeds (REQ-MNT-006, REQ-MNT-009).
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -10,10 +11,12 @@ on:
 jobs:
   upgrade:
     permissions:
-      actions: write
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
+    outputs:
+      operation: ${{ steps.pr.outputs.pull-request-operation }}
+      number: ${{ steps.pr.outputs.pull-request-number }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,9 +56,24 @@ jobs:
           body: |
             Proposé par le workflow « Dependencies » (`bb deps`) : auto-build épinglé sur son dernier commit,
             dépendances clojure mises à jour par antq. « Commit validation » est lancé sur cette branche ;
-            ne fusionner que s'il réussit.
-      - name: Validate the proposed branch
-        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+            la PR est fusionnée automatiquement s'il réussit.
+  validate:
+    needs: upgrade
+    if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/commit_validation.yml
+    with:
+      ref: deps/weekly
+  merge:
+    needs: [upgrade, validate]
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the validated upgrade on main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run commit_validation.yml --ref deps/weekly
+          PR: ${{ needs.upgrade.outputs.number }}
+        run: gh pr merge "$PR" --rebase --delete-branch -R "$GITHUB_REPOSITORY"

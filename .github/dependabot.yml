@@ -1,5 +1,6 @@
 # GitHub actions are kept up to date by Dependabot: security fixes as soon as an advisory is published,
-# other versions once a week. Clojure dependencies are upgraded by « Dependencies » (bb deps).
+# other versions once a week, merged on main once validated (dependabot_merge.yml). Clojure dependencies
+# are upgraded by « Dependencies » (bb deps).
 version: 2
 updates:
   - package-ecosystem: github-actions
