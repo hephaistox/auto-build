@@ -6,6 +6,7 @@
 (def sha "51070f5793bd5c3526a1d5812ac9ded1bfceafeb")
 
 (deftest flatten-deps-test
+  ;; REQ-PRJ-003
   (is (= [{:path [:deps 'com.github.hephaistox/auto-core]
            :dep-alias 'com.github.hephaistox/auto-core
            :is-local? true

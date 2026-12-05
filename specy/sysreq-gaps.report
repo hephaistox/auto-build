@@ -8,12 +8,12 @@ Handlers covered: 23/23 (100 %)
   Handler = fonction publique de tâche appelée depuis un bb.edn : clean, clj-test, cljs-node-test, cljs-browser-test,
   copy/run, deploy, deps/task, docs, format, frontend/deploy, frontend/uberjar, frontend/repl-cljs, heph-info, init/run,
   lint, repl, repl-fe, uberjar, web/css, web/dev-repl, web/prod-build build et build-and-push, examples.
-Test assertions covered: 9/11 fichiers de test (82 %)
 Uncovered handlers: aucun
-Uncovered test assertions:
-  - test/src/auto_build/os/filename_test.clj : manipulation de chemins, détail d'implémentation.
-  - env/unit/test/auto_build/os/file_test.clj (répertoires temporaires, copie, recherche) : détail d'implémentation ;
-    seules read-file et write-file sont reprises (REQ-PRJ-007, REQ-PRJ-008).
+Exigences couvertes par un test automatique : 104/107 (97 %). Chaque test nomme les exigences qu'il vérifie ;
+  test/src/auto_build/requirements_test.clj échoue si une exigence n'est ni nommée par un test ni listée
+  ci-dessous (issue #47).
+Tests sans exigence : filename_test, file_test (répertoires temporaires, copie, recherche) et fixed_size_queue_test
+  testent des détails d'implémentation.
 
 ## Requirement Quality
 Total requirements: 107 (fonctionnelles : 100, non fonctionnelles : 7)
@@ -31,3 +31,11 @@ Priorités : must 79, should 17, could 11
   REQ-DEV-003 à 005, REQ-DEV-012).
 - Tâche deps du bb.edn (antq) : configuration du dépôt, sans code d'auto-build ; aucune exigence n'en est tirée.
 - Écarts détaillés : ecarts.md.
+
+## Vérification hors tests automatiques
+Exigences qu'aucun test automatique ne vérifie, et comment elles le sont :
+- REQ-MNT-001 : règle propre à chaque projet. Le contrôle qui l'applique est testé (REQ-MNT-002 à 004) ; son appel
+  avant chaque push se lit dans le bb.edn et la CI de chaque projet.
+- REQ-NFR-005 : attente de 10 ms entre deux lectures d'un flux vide (cmd/watch-proc-stream), invisible de
+  l'extérieur ; vérifiée à la relecture du code.
+- REQ-NFR-006 : Linux par la CI (Ubuntu), macOS par le développement quotidien.
