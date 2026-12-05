@@ -34,9 +34,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   externalSystem GitHub :: "Dépôts distants, gh run list, GitHub Actions et GitHub Pages (branche gh-pages)" {
     provides ValidationDistante
   }
-  externalSystem Clojars :: "Dépôt Maven où la CI publie auto-build sur chaque tag" {
-    consumes PublicationDeLaBibliotheque
-  }
   externalSystem HebergeurClever :: "Hébergeur des applications web, déployées par git push --force" {
     provides DeploiementParGit
   }
@@ -76,8 +73,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       horsPlage = 255
     }
 
-    struct Printers :: "Fonctions d'affichage passées à chaque tâche : level1-header (mode heading) ou action-printers (mode actions)"
-        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+    struct Printers :: "Fonctions d'affichage passées à chaque tâche : level1-header (titres en arbre)"
+        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
       1: required string title
       2: required string titleValid
       3: required string titleError
@@ -140,7 +137,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       safe codeDeSortie(1: required ResultatDEtapes resultat, 2: required string titre) returns CodeDeSortie
     }
 
-    interface Affichage satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+    interface Affichage satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
       safe printers() returns Printers
     }
 
@@ -184,9 +181,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     interface ValidationDistante {
       safe ghRunList(1: required string repertoire) returns Processus
     }
-    interface PublicationDeLaBibliotheque {
-      publier(1: required string tag) returns void
-    }
     interface DeploiementParGit {
       pousser(1: required Livrable livrable, 2: required string adresse) returns void
     }
@@ -226,8 +220,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         provides ExecutionDesEtapes
         requires Affichage
       }
-      component Echo :: "echo/ et os/colorized-text : modes heading et actions, couleurs ANSI"
-          satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005, REQ-AFF-006] {
+      component Echo :: "echo/ et os/colorized-text : titres en arbre, couleurs ANSI"
+          satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
         provides Affichage
       }
       component Fichiers :: "os/file, os/filename, os/edn-utils : proxy de babashka.fs ; lecture et écriture des edn"
@@ -255,14 +249,10 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
 
     container ChaineCI :: "Workflows GitHub Actions du dépôt d'auto-build"
         technology "GitHub Actions, Ubuntu, Java 21"
-        satisfies [REQ-NFR-002, REQ-NFR-003, REQ-PUB-010] {
+        satisfies [REQ-NFR-002, REQ-NFR-003] {
       component ValidationDesCommits :: "commit_validation.yml : lint, format vérifié, tests, sur chaque push"
           satisfies [REQ-NFR-002, REQ-NFR-003, REQ-QUA-010] {
         requires LancementDesTaches
-      }
-      component PublicationClojars :: "deploy_clojar.yml : publie sur Clojars à chaque tag"
-          satisfies [REQ-PUB-010] {
-        requires PublicationDeLaBibliotheque
       }
     }
 
@@ -272,7 +262,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     connect Developpeur      -> Taches over "Commande bb" sync
     connect ProjetHephaistox -> Taches.LancementDesTaches over "Appel de fonction" sync :: "Depuis les :task du bb.edn du projet"
     connect ValidationDesCommits.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync
-    connect PublicationClojars.PublicationDeLaBibliotheque -> Clojars over "HTTPS" sync
 
     connect Taches.AnalyseDeLaLigneDeCommande -> LigneDeCommande.AnalyseDeLaLigneDeCommande over "Appel de fonction" sync
     connect Taches.ExecutionDesEtapes          -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync

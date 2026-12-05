@@ -44,7 +44,7 @@
   (when-let [errors (:errors cli-opts)]
     (errorln (str/join \newline errors))
     (print-usage-msg cli-opts current-task)
-    build-exit-codes/command-not-found))
+    build-exit-codes/misuse))
 
 (defn- print-verbose
   [cli-opts]
@@ -150,7 +150,7 @@
                 (str/join ", " not-arg-list)))
     (when (empty? valid-args)
       (print-usage-msg-with-args cli-opts current-task argument-name argument-desc)
-      build-exit-codes/invalid-argument)))
+      build-exit-codes/misuse)))
 
 (defn enter-args-in-a-list
   "As enter, but with arguments that should be in  `arg-list`.
