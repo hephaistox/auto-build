@@ -663,6 +663,24 @@ requirements "Documentation d'API" scoped-to Publication {
     :: "Le développeur retrouve sa branche, que la publication ait réussi ou non"
     "auto-build doit revenir à la branche précédente à la fin de la publication de la documentation, même après un échec."
     priority must
+
+  REQ-DOC-006 "Spécifications dans la documentation" : event-driven
+    depends-on REQ-DOC-003
+    source "AC-013-05 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
+    :: "Les modèles Specy remplacent les ADR et les pages de wiki : les lire dans la documentation publiée, toujours alignée
+        sur la version, sans les recopier à la main"
+    "Quand un développeur lance la publication de la documentation d'un projet qui a des modèles Specy, auto-build doit
+     convertir chaque modèle en Markdown avec specy, dans l'ordre fiche produit, exigences, domaine, architecture, et
+     l'ajouter comme page de la documentation de la version, à côté des pages écrites à la main."
+    priority must
+
+  REQ-DOC-007 "Conversion d'une spécification impossible" : unwanted
+    depends-on REQ-DOC-006
+    source "AC-013-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
+    :: "Ne pas publier une documentation privée de ses spécifications sans le dire"
+    "Si un modèle Specy ne peut pas être converti, alors auto-build doit afficher le modèle concerné en demandant si specy
+     est installé, et ne pas publier la documentation."
+    priority must
 }
 
 requirements "Livrables applicatifs" scoped-to Publication {

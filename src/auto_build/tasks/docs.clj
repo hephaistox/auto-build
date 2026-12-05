@@ -7,7 +7,9 @@
                              :refer [analyze-res execute-if-success execute-whateverstatus]]
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.os.file       :as build-file]
-   [auto-build.os.filename   :as build-filename]))
+   [auto-build.os.filename   :as build-filename]
+   [babashka.fs              :as fs]
+   [clojure.string           :as str]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -31,6 +33,79 @@
 ;; *** Task code
 ;; ********************************************************************************
 
+(def doc-dir
+  "Markdown pages written by hand, as declared in the `:doc-paths` of the codox alias of every project."
+  "docs/codox")
+
+(def specy-dir "Specy models of the project." "specy")
+
+(def specy-kinds
+  "Specy model extensions, in reading order, with the title of their page."
+  [["prd" "fiche produit"]
+   ["sysreq" "exigences système"]
+   ["domain" "modèle de domaine"]
+   ["arch" "architecture"]])
+
+(defn specy-files
+  "Returns the specy models of `app-dir`, as `[file title]`, in the order of `specy-kinds`."
+  [app-dir]
+  (let [dir (build-filename/create-dir-path app-dir specy-dir)]
+    (when (fs/directory? dir)
+      (for [[ext title] specy-kinds
+            file (sort (map str (fs/glob dir (str "*." ext))))]
+        [file title]))))
+
+(defn specy-page-name
+  "The page name of the specy model `file`, e.g. `auto_build-prd.md`: codox reads the format of a page
+  from all that follows the first dot of its name."
+  [file]
+  (str (str/replace (fs/file-name file) "." "-") ".md"))
+
+(defn specy-md-cmd
+  "Converts the specy model `file` to markdown in `md-file`."
+  [file md-file]
+  ["specy" "convert" "--strict" "-t" "md" "-o" md-file file])
+
+(defn specy-page
+  "Turns the markdown `md` of `specy convert` into a codox page: the front matter is removed and a title
+  naming the model `file` is added, as codox titles a page with its first heading."
+  [title file md]
+  (str "# Spécification : " title
+       " (" (fs/file-name file)
+       ")\n\n" (str/replace-first md #"(?s)\A---\n.*?\n---\n" "")))
+
+(defn doc-files-arg
+  "The codox `:doc-files` value listing `files`, quoted for the command tokenizer."
+  [files]
+  (str "'[" (str/join " " (map #(str "\"" % "\"") files)) "]'"))
+
+(defn specy-pages
+  "Converts the specy models of `app-dir` into codox pages in `dir`. Returns the result map, with the
+  pages in `:specy-pages`."
+  [res
+   {:keys [uri-str]
+    :as printers}
+   app-dir
+   dir]
+  (reduce
+   (fn [res [file title]]
+     (let [md-file (str (fs/path dir (specy-page-name file)))
+           res (execute-if-success
+                res
+                printers
+                app-dir
+                verbose
+                (specy-md-cmd file md-file)
+                (str "Convert " (uri-str (fs/file-name file)) " to markdown")
+                (str "Error when converting " (uri-str file) " to markdown, is `specy` installed?")
+                :specy-convert)]
+       (if (= :success (:status res))
+         (do (spit md-file (specy-page title file (slurp md-file)))
+             (update res :specy-pages (fnil conj []) md-file))
+         res)))
+   res
+   (specy-files app-dir)))
+
 (defn docs*
   "Generate docs on branch `doc-branch`"
   [{:keys [uri-str]
@@ -41,6 +116,7 @@
   (let [version tag
         pversion (build-cmd/parameterize version)
         tmp-dir (build-file/create-temp-dir version)
+        specy-tmp-dir (build-file/create-temp-dir (str version "-specy"))
         version-target-dir (build-filename/create-dir-path app-dir version)]
     (-> {:status :success}
         (analyze-res printers
@@ -54,18 +130,28 @@
                                               (not= status :success) res
                                               (seq out-stream) :dirty-state
                                               :else :success)}))
-        (execute-if-success printers
-                            app-dir
-                            verbose
-                            ["clojure"
-                             (str "-X" doc-alias)
-                             ":version"
-                             pversion
-                             :output-path
-                             (build-cmd/parameterize tmp-dir)]
-                            (str "Documentation version " (uri-str version) " is created")
-                            (str "Error during creation of documentation version " pversion)
-                            :version-creation)
+        (specy-pages printers app-dir specy-tmp-dir)
+        (as-> res
+          (execute-if-success
+           res
+           printers
+           app-dir
+           verbose
+           (let [doc-files (concat (->> (fs/glob (build-filename/create-dir-path app-dir doc-dir)
+                                                 "*.{md,markdown}")
+                                        (map str)
+                                        sort)
+                                   (:specy-pages res))]
+             (cond-> ["clojure"
+                      (str "-X" doc-alias)
+                      ":version"
+                      pversion
+                      :output-path
+                      (build-cmd/parameterize tmp-dir)]
+               (seq doc-files) (conj :doc-files (doc-files-arg doc-files))))
+           (str "Documentation version " (uri-str version) " is created")
+           (str "Error during creation of documentation version " pversion)
+           :version-creation))
         (execute-if-success printers
                             app-dir
                             verbose
