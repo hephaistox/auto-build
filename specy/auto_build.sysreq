@@ -522,6 +522,15 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     :: "Une mise à jour automatique ne doit pas casser un projet en silence"
     "Si la validation des commits échoue sur une mise à jour proposée, alors cette mise à jour ne doit pas être fusionnée."
     priority must
+
+  REQ-MNT-009 "Mise à jour validée fusionnée automatiquement" : event-driven
+    depends-on REQ-MNT-006, REQ-MNT-007, REQ-MNT-008
+    source "AC-022-05 ; décision d'Anthony Caumond du 2026-12-05 ; code : .github/workflows/dependencies.yml, .github/workflows/dependabot_merge.yml"
+    :: "Trop de projets pour relire chaque semaine leurs mises à jour. Risque accepté : les projets épinglent des sha précis,
+        une mise à jour fusionnée reste visible et réversible (risque « Mise à jour défaillante fusionnée sans relecture »)"
+    "Quand la validation des commits réussit sur une mise à jour proposée automatiquement, la chaîne CI doit la fusionner
+     sur la branche main sans intervention."
+    priority must
 }
 
 // -----------------------------------------------------------------------------

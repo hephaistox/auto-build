@@ -557,7 +557,7 @@ product "auto-build" {
     advances "Une seule chaîne pour tous les projets"
     non-goals {
       "Mettre à jour les dépendances Hephaistox entre elles — elles restent épinglées par bb local et bb latest"
-      "Fusionner une mise à jour sans relecture"
+      "Relire chaque mise à jour — une mise à jour validée par la CI est fusionnée sans intervention"
     }
     stories {
       US-021 "En tant que mainteneur, je veux que mon projet utilise toujours la dernière version d'auto-build, afin qu'une correction de la chaîne m'atteigne sans attendre." {
@@ -567,12 +567,13 @@ product "auto-build" {
           AC-021-03 "Si le dernier commit d'auto-build ne peut pas être lu, le contrôle échoue en le disant"
         }
       }
-      US-022 "En tant que mainteneur, je veux recevoir les mises à jour de mes dépendances déjà vérifiées, afin de n'avoir qu'à les relire et les fusionner." {
+      US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {
         acceptance-criteria {
           AC-022-01 "bb deps épingle auto-build sur son dernier commit et passe les autres dépendances Clojure à leur dernière version, sauf les dépendances Hephaistox"
           AC-022-02 "Chaque semaine, la mise à jour est proposée dans une pull request, sur laquelle la validation des commits est lancée"
           AC-022-03 "Une faille publiée sur une action GitHub ou un paquet npm donne lieu à une pull request de correction"
           AC-022-04 "Une mise à jour dont la validation échoue n'est pas fusionnée"
+          AC-022-05 "Une mise à jour dont la validation réussit est fusionnée sur main sans intervention"
         }
       }
     }
@@ -652,6 +653,16 @@ product "auto-build" {
     mitigation mitigate
     owner "Mainteneur d'auto-build"
     threatens "Aucune dépendance locale poussée"
+  }
+
+  // Source : décision d'Anthony Caumond du 2026-12-05 (REQ-MNT-009)
+  risk "Mise à jour défaillante fusionnée sans relecture" {
+    statement "Une mise à jour de dépendance qui passe la CI mais casse un usage non testé, ou qui est malveillante, arrive sur main sans qu'une personne l'ait lue"
+    likelihood low
+    impact medium
+    mitigation accept
+    owner "Mainteneur d'auto-build"
+    threatens "Une seule chaîne pour tous les projets"
   }
 
   risk "Versions d'auto-build différentes selon les projets" {
