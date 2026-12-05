@@ -26,10 +26,12 @@
 
   Params:
   * `edn-filepath` Filepath
-  * `content` What is spitted: a string, or data printed as edn. The file ends with a newline.
+  * `content` What is spitted: a string, or data printed as edn, without namespaced map
+  syntax. The file ends with a newline.
   Return nil if successful else map with :exception"
   [edn-filepath printers content]
-  (let [text (if (string? content) content (pr-str content))
+  (let [text
+        (if (string? content) content (binding [*print-namespace-maps* false] (pr-str content)))
         filedesc (build-file/write-file edn-filepath
                                         printers
                                         (cond-> text

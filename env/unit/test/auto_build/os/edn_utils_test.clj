@@ -84,7 +84,10 @@
     (let [filepath (build-file/create-temp-file)]
       (sut/write-edn filepath nil {:deps {'a/b {:git/sha "x"}}})
       (is (str/ends-with? (slurp filepath) "}\n"))
-      (is (= {:deps {'a/b {:git/sha "x"}}} (read-string (slurp filepath))))))
+      (is (= {:deps {'a/b {:git/sha "x"}}} (read-string (slurp filepath))))
+      (testing "without namespaced map syntax"
+        (binding [*print-namespace-maps* true] (sut/write-edn filepath nil {'a/b {:git/sha "x"}}))
+        (is (not (str/includes? (slurp filepath) "#:"))))))
   (testing "What is printed"
     (is (= "tmp is updated\n"
            (->> (-> (build-file/create-temp-file)
