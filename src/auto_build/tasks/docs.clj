@@ -4,7 +4,10 @@
   (:require
    [auto-build.os.cli-opts   :as build-cli-opts]
    [auto-build.os.cmd        :as    build-cmd
-                             :refer [analyze-res execute-if-success execute-whateverstatus]]
+                             :refer [analyze-if-success
+                                     analyze-res
+                                     execute-if-success
+                                     execute-whateverstatus]]
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.os.file       :as build-file]
    [auto-build.os.filename   :as build-filename]
@@ -61,6 +64,22 @@
   [file]
   (str (str/replace (fs/file-name file) "." "-") ".md"))
 
+(def wiki-dir "Clone of the project wiki, made by the `init` task." "docs/wiki")
+
+(defn wiki-page-name
+  "The wiki page name of the specy model `file` titled `title`, e.g. `Fiche-produit.md`. The model name is added
+  when `several?` models share that title."
+  [title file several?]
+  (str (str/capitalize (str/replace title " " "-"))
+       (when several? (str "-" (first (str/split (fs/file-name file) #"\."))))
+       ".md"))
+
+(defn wiki-pages
+  "The wiki pages of `specy-files`, as `[file wiki-page-name]`."
+  [specy-files]
+  (let [titles (frequencies (map second specy-files))]
+    (map (fn [[file title]] [file (wiki-page-name title file (< 1 (titles title)))]) specy-files)))
+
 (defn specy-md-cmd
   "Converts the specy model `file` to markdown in `md-file`."
   [file md-file]
@@ -94,7 +113,7 @@
    app-dir
    dir]
   (reduce
-   (fn [res [file title]]
+   (fn [res [[file title] wiki-page]]
      (let [md-file (str (fs/path dir (specy-page-name file)))
            res (execute-if-success
                 res
@@ -107,10 +126,78 @@
                 :specy-convert)]
        (if (= :success (:status res))
          (do (spit md-file (specy-page title file (slurp md-file)))
-             (update res :specy-pages (fnil conj []) md-file))
+             (-> res
+                 (update :specy-pages (fnil conj []) md-file)
+                 (update :wiki-pages (fnil conj []) [md-file wiki-page])))
          res)))
    res
-   (specy-files app-dir)))
+   (let [files (specy-files app-dir)] (map vector files (map second (wiki-pages files))))))
+
+(defn publish-wiki-pages
+  "Publishes the specification pages of `res` in the project wiki, cloned in `docs/wiki` by the `init` task: the
+  wiki is updated, the pages written, then committed with `message` and pushed when they changed. Without a wiki
+  clone, tells how to get one and goes on."
+  [{:keys [wiki-pages]
+    :as res}
+   {:keys [normalln uri-str]
+    :as printers}
+   app-dir
+   message]
+  (let [dir (str (fs/path app-dir wiki-dir))]
+    (cond
+      (or (not= :success (:status res)) (empty? wiki-pages)) res
+      (not (fs/exists? (fs/path dir ".git")))
+      (do (normalln "No wiki clone in"
+                    (uri-str wiki-dir)
+                    "- run `bb init` to publish the specifications in the wiki")
+          res)
+      :else (let [res (execute-if-success res
+                                          printers
+                                          dir
+                                          verbose
+                                          ["git" "pull" "--ff-only"]
+                                          "Update the wiki clone"
+                                          "Error when updating the wiki clone"
+                                          :wiki-pull)]
+              (when (= :success (:status res))
+                (doseq [[md-file page] wiki-pages]
+                  (fs/copy md-file (fs/path dir page) {:replace-existing true})))
+              (-> res
+                  (analyze-if-success printers
+                                      dir
+                                      verbose
+                                      ["git" "status" "--porcelain"]
+                                      "Specification pages written in the wiki"
+                                      "Error when reading the wiki status"
+                                      :wiki-status
+                                      (fn [{:keys [out-stream]}]
+                                        {:status :success
+                                         :changed? (boolean (seq (remove str/blank? out-stream)))}))
+                  (as-> res
+                    (if (get-in res [:wiki-status :changed?])
+                      (-> res
+                          (execute-if-success printers
+                                              dir
+                                              verbose
+                                              ["git" "add" "."]
+                                              "Add the wiki pages to index"
+                                              "Error when adding the wiki pages"
+                                              :wiki-add)
+                          (execute-if-success printers
+                                              dir
+                                              verbose
+                                              ["git" "commit" "-m" (build-cmd/quote-arg message)]
+                                              "Commit the wiki pages"
+                                              "Error when committing the wiki pages"
+                                              :wiki-commit)
+                          (execute-if-success printers
+                                              dir
+                                              verbose
+                                              ["git" "push"]
+                                              "Push the wiki"
+                                              "Error when pushing the wiki"
+                                              :wiki-push))
+                      res)))))))
 
 (defn docs*
   "Generate docs on branch `doc-branch`"
@@ -158,6 +245,7 @@
            (str "Documentation version " (uri-str version) " is created")
            (str "Error during creation of documentation version " pversion)
            :version-creation))
+        (publish-wiki-pages printers app-dir message)
         (execute-if-success printers
                             app-dir
                             verbose
@@ -204,7 +292,7 @@
         (execute-if-success printers
                             app-dir
                             verbose
-                            ["git" "commit" "-m" (build-cmd/parameterize message) "--allow-empty"]
+                            ["git" "commit" "-m" (build-cmd/quote-arg message) "--allow-empty"]
                             "Commit"
                             "Error during commit"
                             :git-commit)
