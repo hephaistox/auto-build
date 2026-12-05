@@ -35,8 +35,11 @@
                      [auto-build.echo :refer [level1-header]]]
           :task (-> (task-deploy/deploy level1-header "." "main" (current-task))
                     exit)}
-  deps {:doc "Update dependencies (clojure ones)"
-        :task (shell "clj -M:antq")}
+  deps {:doc "Upgrade dependencies: auto-build pin and clojure ones"
+        :requires [[auto-build.tasks.maintenance :as maintenance]
+                   [auto-build.echo :refer [level1-header]]]
+        :task (-> (maintenance/upgrade level1-header ".")
+                  exit)}
   docs {:doc "Docs"
         :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
         :task (->
