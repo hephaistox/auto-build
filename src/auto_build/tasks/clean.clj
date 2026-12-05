@@ -12,10 +12,7 @@
 
 (def cli-opts
   (-> []
-      (concat build-cli-opts/help-options
-              build-cli-opts/verbose-options
-              [["-t" "--tag TAG" "Tag name, e.g. 1.3.2"]
-               ["-m" "--message MESSAGE" "Message for tag"]])
+      (concat build-cli-opts/help-options build-cli-opts/verbose-options)
       build-cli-opts/parse-cli-args))
 
 (def verbose (get-in cli-opts [:options :verbose]))

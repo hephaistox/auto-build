@@ -286,7 +286,7 @@
     (merge
      previous-res
      {:status status
-      concept-kw res}
+      concept-kw (merge res updated-res)}
      (when-not (= (:status updated-res) :success) (errorln error-msg) {:status :cmd-failed}))))
 
 (defn analyze-if-success

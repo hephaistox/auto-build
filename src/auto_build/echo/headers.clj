@@ -67,14 +67,14 @@
   (swap! build-echo-base/echo-param assoc :section 1)
   (print build-text/font-red)
   (header-printing "!" texts)
-  (print build-text/font-default)
   (print build-text/font-default))
 
 (defn h1-valid
   [& texts]
   (swap! build-echo-base/echo-param assoc :section 1)
   (print build-text/font-green)
-  (header-printing ">" texts))
+  (header-printing ">" texts)
+  (print build-text/font-default))
 
 (defn h2
   [& texts]

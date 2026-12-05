@@ -21,3 +21,6 @@
           :errors ["Unknown option: \"-e\""]}
          (sut/parse-cli-args ["-e"] sut/help-options))
       "An unknown option is detected."))
+
+(deftest current-task-test
+  (is (string? (:name (sut/current-task))) "A name, even outside a bb task"))

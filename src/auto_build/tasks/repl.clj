@@ -1,6 +1,7 @@
 (ns auto-build.tasks.repl
   (:require
    [auto-build.os.cli-opts   :as build-cli-opts]
+   [auto-build.os.cmd        :as build-cmd]
    [auto-build.os.exit-codes :refer [ok]]
    [babashka.process         :as p]
    [clojure.string           :as str]))
@@ -35,10 +36,10 @@
 ;; ********************************************************************************
 
 (defn repl*
-  [app-dir repl-aliases repl-port]
+  [{:keys [normalln]} app-dir repl-aliases repl-port]
   (let [repl-alias ":repl"
         cmd ["clojure" (str "-M" (str/join "" repl-aliases) repl-alias) "--port" repl-port]]
-    (println "Execute" cmd)
+    (normalln "Execute" (build-cmd/to-str cmd))
     (-> (apply p/shell
                {:continue true
                 :dir app-dir}
@@ -47,7 +48,7 @@
 
 (defn repl
   [{:keys [title]
-    :as _printers}
+    :as printers}
    app-dir
    current-task
    repl-aliases
@@ -58,4 +59,4 @@
       (do (print-detailed-message) ok)
       (let [title-msg (str "Start clj repl - alias " repl-aliases)]
         (title title-msg)
-        (repl* app-dir repl-aliases repl-port)))))
+        (repl* printers app-dir repl-aliases repl-port)))))

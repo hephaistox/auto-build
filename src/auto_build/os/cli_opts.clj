@@ -80,6 +80,13 @@
 ;; ********************************************************************************
 
 ;; Definitions
+(defn current-task
+  "The running babashka task, as `babashka.tasks/current-task` returns it, or `{:name \"<task>\"}` outside a bb task
+  (e.g. in a JVM REPL). Lets a task parse its options without asking its caller for the current task."
+  []
+  (or (try ((requiring-resolve 'babashka.tasks/current-task)) (catch Exception _ nil))
+      {:name "<task>"}))
+
 (def help-options [["-h" "--help" "Print usage."]])
 
 (def verbose-options

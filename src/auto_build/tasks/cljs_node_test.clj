@@ -65,7 +65,7 @@
    {:keys [valid-args]
     :as _cli-opts}
    builds
-   _verbose]
+   verbose]
   (let [aliases valid-args
         text-aliases (->> aliases
                           (mapv uri-str)
@@ -74,7 +74,7 @@
               (execute-if-success res
                                   printers
                                   app-dir
-                                  true
+                                  verbose
                                   (run-cmd (get builds alias))
                                   (str "Run cljs tests of " (uri-str alias))
                                   (str "cljs tests of " (uri-str alias) " have failed")
@@ -82,7 +82,7 @@
             (execute-if-success {:status :success}
                                 printers
                                 app-dir
-                                true
+                                verbose
                                 (release-cmd aliases)
                                 (str "Build cljs release for aliases " text-aliases)
                                 (str "Build cljs release for aliases " text-aliases " has failed")

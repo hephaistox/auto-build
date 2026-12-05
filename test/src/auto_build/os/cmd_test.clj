@@ -14,3 +14,19 @@
       (is (not (sut/still-running? killed)))))
   (testing "A finished process is returned as is"
     (let [process (sut/muted ["true"] ".")] (is (= process (sut/kill process nil))))))
+
+(deftest analyze-res-test
+  (let [res (sut/analyze-res {:status :success}
+                             {:normalln println
+                              :errorln println}
+                             "."
+                             nil
+                             ["echo" "main"]
+                             nil
+                             "Wrong branch"
+                             :git-branch
+                             (fn [{:keys [out-stream]}]
+                               {:branch-name (first out-stream)
+                                :status :success}))]
+    (is (= :success (:status res)))
+    (is (= "main" (get-in res [:git-branch :branch-name])) "What the analysis adds is kept")))

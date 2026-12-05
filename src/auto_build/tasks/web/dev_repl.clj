@@ -19,9 +19,9 @@
 ;; ********************************************************************************
 
 (defn cljs-repl-watch*
-  "Generate cljs repl"
+  "Watch the clojurescript build `app-name`"
   [{:keys [uri-str normalln errorln]} app-dir app-name]
-  (normalln "Build " (uri-str app-name) " frontend in production mode")
+  (normalln "Watch" (uri-str app-name) "frontend in development mode")
   (printing ["npx" "shadow-cljs" "watch" app-name] app-dir normalln errorln 100))
 
 (defn cljs-repl-watch

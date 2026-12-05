@@ -1,6 +1,7 @@
 (ns auto-build.tasks.repl-fe
   (:require
    [auto-build.os.cli-opts :as build-cli-opts]
+   [auto-build.os.cmd      :as build-cmd]
    [babashka.process       :as p]))
 
 ;; ********************************************************************************
@@ -19,9 +20,9 @@
 ;; ********************************************************************************
 
 (defn repl-fe*
-  [app-dir repl-aliases]
+  [{:keys [normalln]} app-dir repl-aliases]
   (let [cmd (concat ["npx" "shadow-cljs" "watch"] repl-aliases)]
-    (println "Execute" cmd)
+    (normalln "Execute" (build-cmd/to-str cmd))
     (-> (apply p/shell
                {:continue true
                 :dir app-dir}
@@ -30,12 +31,12 @@
 
 (defn repl-fe
   [{:keys [title]
-    :as _printers}
+    :as printers}
    app-dir
    current-task
    repl-aliases]
   (if-let [exit-code (build-cli-opts/enter cli-opts current-task)]
     exit-code
-    (let [title-msg (str "Start clj repl - alias " repl-aliases)]
+    (let [title-msg (str "Start cljs repl - aliases " repl-aliases)]
       (title title-msg)
-      (repl-fe* app-dir repl-aliases))))
+      (repl-fe* printers app-dir repl-aliases))))
