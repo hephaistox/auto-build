@@ -2,10 +2,7 @@
 
 Écarts relevés entre le code et les spécifications, à corriger (issue #37).
 
-Chaque point décrit l'existant et sa source. Deux sections :
-
-- **E** : écart constaté (anomalie, incohérence ou code mort) ;
-- **D** : duplication.
+Chaque écart décrit l'existant et sa source.
 
 ## Écarts constatés
 
@@ -25,9 +22,3 @@ Chaque point décrit l'existant et sa source. Deux sections :
 | Id | Constat | Source | Exigence concernée |
 |----|---------|--------|--------------------|
 | E-21 | Docstrings copiées-collées : les tâches cljs-node-test et cljs-browser-test sont décrites par « Remove file from `filepaths`… ». `web/dev-repl` et `web/css` citent `uberjar-aliases`, qui n'est pas leur paramètre. `git-data` et `git-subdir-data` annoncent `:git-statuts`. `docs.clj` renvoie au dépôt `automaton-build`. | `src/auto_build/tasks/*.clj`, `src/auto_build/project/cfg_mgt.clj` | — |
-
-## Duplications
-
-| Id | Constat | Source |
-|----|---------|--------|
-| D-07 | Les workflows GitHub et `.zprintrc` (« V1 - For all projects ») sont communs aux projets. Le commit `34bc8f4` a retiré ce marqueur du workflow de validation. | `.github/workflows/*.yml`, `.zprintrc` (partagés par la tâche `copy`) |
