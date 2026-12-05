@@ -46,18 +46,12 @@
 )
 
 (defn local-repos
-  "List of project directories containing repos.
-
-  A local repo is a subdirectory, that contains a `.git` folder."
+  "Names of the subdirectories of `dir` containing a git repo (a `.git` folder), sorted."
   [dir]
   (->> (fs/list-dir dir)
-       (filter fs/directory?)
-       (map #(let [dir (-> %
-                           fs/components
-                           last
-                           str)]
-               dir))
-       (filter is-git-repo?)))
+       (filter #(and (fs/directory? %) (is-git-repo? (str %))))
+       (map fs/file-name)
+       sort))
 
 
 (comment

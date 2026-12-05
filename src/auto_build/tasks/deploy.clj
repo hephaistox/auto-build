@@ -48,7 +48,6 @@
       (re-find #"^completed\t(?!success)" line) (assoc :status :run-failed)
       (not (re-find #"^completed\t" line)) (assoc :status :wip))))
 
-(defn- msg-tokenize [s] (str "\"" s "" "\""))
 
 ;; ********************************************************************************
 ;; *** Task code
@@ -115,8 +114,8 @@
        app-dir
        verbose
        (if force?
-         ["git" "tag" "-f" "-a" tag "-m" (msg-tokenize message)]
-         ["git" "tag" "-a" tag "-m" (msg-tokenize message)])
+         ["git" "tag" "-f" "-a" tag "-m" (build-cmd/quote-arg message)]
+         ["git" "tag" "-a" tag "-m" (build-cmd/quote-arg message)])
        (str "Create tag " (uri-str tag) " locally")
        (str "Creation of tag " (uri-str tag) " has failed. Use `-f` option to force.")
        :create-tag
