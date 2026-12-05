@@ -40,12 +40,13 @@
             (subtitle "Copy from alias" alias "in dir" (uri-str app-dir))
             (doseq [file files]
               (let [src-filename (str app-dir "/" (if (string? file) file (first file)))
-                    dst-dir
-                    (if (string? file) (str (fs/parent file)) (str (fs/parent (second file))))
-                    dst-dir (if (= "" dst-dir) "." dst-dir)]
-                (if (= :success
-                       (-> (muted ["cp" "-fr" src-filename dst-dir] ".")
-                           :status))
-                  (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst-dir))
+                    dst (if (string? file) file (second file))]
+                (if (and (fs/exists? src-filename)
+                         (do (some-> (fs/parent dst)
+                                     fs/create-dirs)
+                             (= :success
+                                (-> (muted ["cp" "-fr" src-filename dst] ".")
+                                    :status))))
+                  (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst))
                   (errorln "Error when copying file" (uri-str src-filename)
-                           "into" (uri-str dst-dir)))))))))))
+                           "into" (uri-str dst)))))))))))

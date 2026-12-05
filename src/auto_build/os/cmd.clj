@@ -22,9 +22,11 @@
 
 (defn quote-arg
   "Quotes `s` so the command tokenizer passes it as one argument, unchanged, even with spaces, apostrophes or double
-  quotes (e.g. a commit message)."
+  quotes (e.g. a commit message). The tokenizer takes all between single quotes literally, and reads `\\\"` as a
+  double quote between double quotes: a backslash followed by a double quote, or ending `s`, is not supported
+  when `s` holds an apostrophe."
   [s]
-  (str "'" (str/replace s "'" "'\"'\"'") "'"))
+  (if (str/includes? s "'") (str "\"" (str/replace s "\"" "\\\"") "\"") (str "'" s "'")))
 
 (defn when-success?
   "Returns `printers` if `res` is successful, `nil` otherwise"
@@ -127,12 +129,12 @@
                                             :err nil
                                             :dir adir}
                                            cmd-str)]
-                    (future (watch-proc-stream out-lines bb-proc :out on-out delay)
-                            (when on-end (on-end)))
-                    (future (watch-proc-stream err-lines bb-proc :err on-err delay))
                     {:bb-proc bb-proc
                      :out-stream out-lines
-                     :err-stream err-lines})
+                     :err-stream err-lines
+                     :readers [(future (watch-proc-stream out-lines bb-proc :out on-out delay)
+                                       (when on-end (on-end)))
+                               (future (watch-proc-stream err-lines bb-proc :err on-err delay))]})
                   (catch Exception exception
                     (when cant-start (cant-start cmd))
                     {:exception exception
@@ -151,13 +153,17 @@
   Otherwise, the process is executed, if it is failing:
      * functions `out-print-ln` and `on-err` are called with `(on-out line)`. That functions could be `nil`.
 
-  Returns the `process` with `out-stream` and `err-stream` turned into vector of strings."
-  [{:keys [bb-proc cmd out-stream err-stream status]
+  Returns the `process` with `out-stream` and `err-stream` turned into vector of strings, once all the lines of
+  the process are read."
+  [{:keys [bb-proc cmd out-stream err-stream status readers]
     :as process}
    on-out
    on-err]
   (if (and (= :wip status) bb-proc)
-    (let [process (update process :bb-proc deref)
+    (let [process (-> process
+                      (update :bb-proc deref)
+                      (dissoc :readers))
+          _ (run! deref readers)
           exit (get-in process [:bb-proc :exit])
           status (if (= 0 exit) :success :fail)]
       (when (and on-err (not= :success status))
@@ -255,8 +261,8 @@
 
 (defn execute-whateverstatus
   "Executes `cmd` in `app-dir` whatever `previous-res` status, printing `subtitle-msg`, the command output only on
-  error unless `verbose`, and `error-msg` on failure. Returns `previous-res` with the process under `concept-kw`
-  and `:status` `:success` or `:cmd-failed`."
+  error unless `verbose`, and `error-msg` on failure. Returns `previous-res` with the process under `concept-kw`;
+  its `:status` stays the one of `previous-res` when it has failed, otherwise it is `:success` or `:cmd-failed`."
   [previous-res
    {:keys [normalln errorln subtitle]
     :as _printers}
@@ -271,11 +277,13 @@
   (let [res (if verbose
               (printing cmd app-dir normalln errorln 10)
               (print-on-error cmd app-dir normalln errorln 10 100 100))
-        {:keys [status]} res]
+        {:keys [status]} res
+        previous-status (:status previous-res)]
     (merge previous-res
            {:status status
             concept-kw res}
-           (when-not (= (:status res) :success) (errorln error-msg) {:status :cmd-failed}))))
+           (when-not (= status :success) (errorln error-msg) {:status :cmd-failed})
+           (when (and previous-status (not= :success previous-status)) {:status previous-status}))))
 
 (defn analyze-res
   "Executes `cmd` in `app-dir`, then analyzes its result with `stream-to-res-fn`, which returns a map with its own

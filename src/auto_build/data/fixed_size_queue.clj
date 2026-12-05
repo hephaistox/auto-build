@@ -1,40 +1,24 @@
 (ns auto-build.data.fixed-size-queue
-  "Naive implementation of fixed length queue.
-
-  A more efficient approach, if needed could be found in this [blog post](https://michaelrkytch.github.io/programming/clojure/2015/04/19/clj-buffer-efficiency.html) which is based on [clojure rrb](https://github.com/clojure/core.rrb-vector)."
+  "Fixed length queue: once full, enqueuing a value drops the oldest one."
   (:refer-clojure :exclude [pop enqueue peek]))
 
 (defn init
+  "An empty queue keeping at most `size` values."
   [size]
-  {:iqueue '()
+  {:iqueue clojure.lang.PersistentQueue/EMPTY
    :size size})
 
-(defn pop [queue] (update queue :iqueue butlast))
+(defn pop "Drops the oldest value of `queue`." [queue] (update queue :iqueue clojure.core/pop))
 
 (defn enqueue
+  "Adds `x` to `queue`, dropping its oldest value when it is full."
   [queue x]
-  (let [{:keys [size iqueue]} queue
-        queue (if (>= (count iqueue) size) (pop queue) queue)]
-    (cond-> queue
-      (pos? size) (update :iqueue conj x))))
+  (let [{:keys [size iqueue]} queue]
+    (if (pos? size)
+      (cond-> (update queue :iqueue conj x)
+        (>= (count iqueue) size) pop)
+      queue)))
 
-(defn peek
-  [queue]
-  (-> queue
-      :iqueue
-      last))
+(defn peek "The oldest value of `queue`." [queue] (clojure.core/peek (:iqueue queue)))
 
-(defn content
-  [queue]
-  (-> queue
-      :iqueue
-      vec))
-(comment
-  (-> (init 2)
-      (enqueue :a)
-      (enqueue :b)
-      (enqueue :c)
-      (enqueue :d)
-      peek)
-  ;
-)
+(defn content "The values of `queue`, from the oldest to the newest." [queue] (vec (:iqueue queue)))
