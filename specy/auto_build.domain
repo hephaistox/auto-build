@@ -493,6 +493,14 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
+      domain service MaintenanceDesDependances :: "Pin d'auto-build et mise à jour des dépendances (bb deps)" {
+        satisfies [REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005]
+        operations {
+          pinAJour(projet: Projet) : boolean { safe idempotent }
+          mettreAJour(projet: Projet) : Projet { unsafe }
+        }
+      }
+
       repository ProjetRepository for Projet {
         described-by FichiersDuProjet
         getById(repertoire: string) : Projet

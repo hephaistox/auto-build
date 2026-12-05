@@ -546,6 +546,38 @@ product "auto-build" {
       }
     }
   }
+  // Source : décision d'Anthony Caumond du 2026-12-05 ; tasks/maintenance, .github/dependabot.yml, .github/workflows/dependencies.yml
+  feature FEAT-011 "Dépendances tenues à jour" {
+    summary "Chaque projet reprend la dernière version d'auto-build avant de committer, et reçoit chaque semaine, ou dès qu'une faille est publiée, des mises à jour de dépendances vérifiées par la CI"
+    persona "Mainteneur d'une bibliothèque Hephaistox"
+    value-proposition "Des dépendances à jour sans y penser, et une correction d'auto-build qui atteint tous les projets"
+    priority must
+    status accepted
+    addresses "Retrouver le même environnement dans chaque projet"
+    advances "Une seule chaîne pour tous les projets"
+    non-goals {
+      "Mettre à jour les dépendances Hephaistox entre elles — elles restent épinglées par bb local et bb latest"
+      "Fusionner une mise à jour sans relecture"
+    }
+    stories {
+      US-021 "En tant que mainteneur, je veux que mon projet utilise toujours la dernière version d'auto-build, afin qu'une correction de la chaîne m'atteigne sans attendre." {
+        acceptance-criteria {
+          AC-021-01 "Le bb.edn de chaque projet épingle le dernier commit de la branche main d'auto-build"
+          AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
+          AC-021-03 "Si le dernier commit d'auto-build ne peut pas être lu, le contrôle échoue en le disant"
+        }
+      }
+      US-022 "En tant que mainteneur, je veux recevoir les mises à jour de mes dépendances déjà vérifiées, afin de n'avoir qu'à les relire et les fusionner." {
+        acceptance-criteria {
+          AC-022-01 "bb deps épingle auto-build sur son dernier commit et passe les autres dépendances Clojure à leur dernière version, sauf les dépendances Hephaistox"
+          AC-022-02 "Chaque semaine, la mise à jour est proposée dans une pull request, sur laquelle la validation des commits est lancée"
+          AC-022-03 "Une faille publiée sur une action GitHub ou un paquet npm donne lieu à une pull request de correction"
+          AC-022-04 "Une mise à jour dont la validation échoue n'est pas fusionnée"
+        }
+      }
+    }
+  }
+
 
   // ---------------------------------------------------------------------------
   // Parcours
@@ -741,6 +773,7 @@ product "auto-build" {
     depends-on "R0 — Existant"
     includes {
       "FEAT-004"
+      "FEAT-011"
     }
     exit-criteria {
       "Chaque exigence validée est couverte par un test ou par une issue d'écart ouverte"
