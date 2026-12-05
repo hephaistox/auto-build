@@ -61,7 +61,7 @@
     (is (= {:edn-filepath true
             :status :success
             :filedesc {:filepath true
-                       :raw-content "foo"
+                       :raw-content "foo\n"
                        :status :success}
             :formatting {:status :success}}
            (-> (sut/write-edn (build-file/create-temp-file) nil "foo")
@@ -72,7 +72,7 @@
         "File properly written")
     (is (= {:edn-filepath nil
             :status :file-writing-fail
-            :filedesc {:raw-content "foo"
+            :filedesc {:raw-content "foo\n"
                        :exception true
                        :status :file-writing-fail}}
            (-> (sut/write-edn nil nil "foo")
@@ -80,6 +80,11 @@
                (update-in [:filedesc :exception] some?)
                (dissoc :exception)))
         "An invalid filepath"))
+  (testing "REQ-PRJ-005 The file ends with a newline, after its formatting"
+    (let [filepath (build-file/create-temp-file)]
+      (sut/write-edn filepath nil {:deps {'a/b {:git/sha "x"}}})
+      (is (str/ends-with? (slurp filepath) "}\n"))
+      (is (= {:deps {'a/b {:git/sha "x"}}} (read-string (slurp filepath))))))
   (testing "What is printed"
     (is (= "tmp is updated\n"
            (->> (-> (build-file/create-temp-file)
