@@ -16,12 +16,12 @@ Uncovered test assertions:
     seules read-file et write-file sont reprises (REQ-PRJ-007, REQ-PRJ-008).
 
 ## Requirement Quality
-Total requirements: 105 (fonctionnelles : 98, non fonctionnelles : 7)
-With source traceability: 105/105 (100 %)
-With rationale (::): 105/105 (100 %)
+Total requirements: 107 (fonctionnelles : 100, non fonctionnelles : 7)
+With source traceability: 107/107 (100 %)
+With rationale (::): 107/107 (100 %)
 Rationale marquée « déduite » : 7 (REQ-CLI-003, 005, REQ-CMD-007, 008, REQ-LIV-001, 003, REQ-DEV-009)
 UNCLEAR markers: 0
-Priorités : must 79, should 15, could 11
+Priorités : must 79, should 17, could 11
 
 ## Potential Gaps
 - Exigences sans élément du domaine : REQ-NFR-001 (babashka et JVM) et REQ-NFR-006 (Unix). Elles relèvent de la

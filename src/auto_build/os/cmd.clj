@@ -15,7 +15,16 @@
    [clojure.java.io                  :as io]
    [clojure.string                   :as str]))
 
-(defn parameterize "Turns `cmd` to a cmd parameter" [cmd] (str "'\"" cmd "\"'"))
+(defn parameterize
+  "Turns `cmd` to an edn string parameter of a clojure command, e.g. `:version '\"1.0\"'`."
+  [cmd]
+  (str "'\"" cmd "\"'"))
+
+(defn quote-arg
+  "Quotes `s` so the command tokenizer passes it as one argument, unchanged, even with spaces, apostrophes or double
+  quotes (e.g. a commit message)."
+  [s]
+  (str "'" (str/replace s "'" "'\"'\"'") "'"))
 
 (defn when-success?
   "Returns `printers` if `res` is successful, `nil` otherwise"

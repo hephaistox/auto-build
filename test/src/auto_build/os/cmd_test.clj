@@ -30,3 +30,7 @@
                                 :status :success}))]
     (is (= :success (:status res)))
     (is (= "main" (get-in res [:git-branch :branch-name])) "What the analysis adds is kept")))
+
+(deftest quote-arg-test
+  (doseq [s ["Version 1.0" "l'aide \"citée\""]]
+    (is (= [s] (:out-stream (sut/as-string ["printf" "%s" (sut/quote-arg s)] "."))) s)))

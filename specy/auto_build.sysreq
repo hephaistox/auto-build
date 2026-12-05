@@ -667,6 +667,23 @@ requirements "Documentation d'API" scoped-to Publication {
     "Si un modèle Specy ne peut pas être converti, alors auto-build doit afficher le modèle concerné en demandant si specy
      est installé, et ne pas publier la documentation."
     priority must
+
+  REQ-DOC-008 "Spécifications dans le wiki" : event-driven
+    depends-on REQ-DOC-006
+    source "AC-013-06 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
+    :: "Lire les spécifications là où on cherche la documentation du projet, à jour à chaque version"
+    "Quand la documentation d'une version est générée et que le wiki du projet est cloné dans docs/wiki, auto-build doit
+     y écrire une page par modèle Specy (Fiche-produit, Exigences-système, Modèle-de-domaine, Architecture), et les
+     commiter avec le message de la version puis les pousser si elles ont changé."
+    priority should
+
+  REQ-DOC-009 "Wiki non cloné" : unwanted
+    depends-on REQ-DOC-008
+    source "AC-013-06 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
+    :: "Le wiki ne doit pas empêcher de publier la documentation d'API"
+    "Si le wiki du projet n'est pas cloné dans docs/wiki, alors auto-build doit indiquer de lancer bb init pour y
+     publier les spécifications, et poursuivre la publication de la documentation."
+    priority should
 }
 
 requirements "Livrables applicatifs" scoped-to Publication {
