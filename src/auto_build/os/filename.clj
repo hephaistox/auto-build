@@ -14,7 +14,7 @@
   [path]
   (if (nil? path)
     ""
-    (when [path (str/trim path)]
+    (let [path (str/trim path)]
       (if (= (str directory-separator) (str (last path)))
         (->> (dec (count path))
              (subs path 0)
