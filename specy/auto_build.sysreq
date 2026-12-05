@@ -841,7 +841,8 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     source "AC-008-02 ; code : .github/workflows/commit_validation.yml"
     :: "Toute branche poussée est vérifiée avec des versions d'outils fixées"
     "Quand un commit est poussé sur n'importe quelle branche du dépôt d'auto-build, la CI doit lancer le lint, vérifier
-     le format et lancer les tests, sur Ubuntu avec Java 21, babashka 1.12.209, clj-kondo 2025.10.23 et zprint 1.3.0."
+     le format et lancer les tests, sur Ubuntu avec Java 21 et les versions de babashka, clj-kondo et zprint
+     épinglées dans le workflow, que Dependabot tient à jour."
     priority must
 
   REQ-NFR-003 "Code poussé déjà formaté" : unwanted

@@ -1,6 +1,8 @@
 (ns auto-build.tasks.examples-test
   (:require
    [auto-build.tasks.examples :as sut]
+   [auto-build.test-helpers   :as th]
+   [babashka.fs]
    [clojure.test              :refer [deftest is testing]]))
 
 (deftest parse-blocks-test
@@ -42,3 +44,60 @@
   (testing "A differing line reports a diff" (is (some? (sut/drift ["a" "b"] ["a" "X"]))))
   (testing "An expected line containing ... is a wildcard"
     (is (nil? (sut/drift ["count : ..."] ["count : 42"])))))
+
+(defn- org-file
+  "A temporary org file holding `content`."
+  [content]
+  (let [f (str (babashka.fs/create-temp-file {:suffix ".org"}))]
+    (spit f content)
+    f))
+
+(defn- block
+  [code & expected]
+  (str "#+begin_src clojure\n" code
+       "\n#+end_src\n" (when (seq expected)
+                         (apply str "#+RESULTS:\n" (map #(str ": " % "\n") expected)))))
+
+(defn- run-examples
+  "Runs the examples of `org-files` with babashka, returns `[status printed]`."
+  [org-files]
+  (let [printed (atom [])]
+    [(:status (sut/examples* (th/recording-printers printed) "." org-files (fn [tmp] ["bb" tmp])))
+     printed]))
+
+(deftest examples*-test
+  (testing "REQ-EXM-001 The clojure blocks of each file are run in order, in one process"
+    (is (= :success
+           (first (run-examples [(org-file (str (block "(def x 41)")
+                                                "#+begin_src bash\nexit 1\n#+end_src\n"
+                                                (block "(println (inc x))" "42")))])))))
+  (testing
+    "REQ-EXM-002 The output is compared line by line, without trailing spaces nor blank lines around"
+    (is (= :success
+           (first (run-examples [(org-file (block "(println)(println \"a  \")(println)" "a"))])))))
+  (testing "REQ-EXM-003 An expected line with ... accepts any line"
+    (is (= :success
+           (first (run-examples [(org-file (block "(println \"count :\" (rand-int 9))"
+                                                  "count : ..."))])))))
+  (testing "REQ-EXM-004 A block without #+RESULTS: is run without comparing its output"
+    (let [marker (str (babashka.fs/path (th/temp-dir) "ran"))]
+      (is (= :success
+             (first (run-examples [(org-file (block
+                                              (str "(spit \"" marker "\" 1)(println :x)")))]))))
+      (is (babashka.fs/exists? marker))))
+  (testing
+    "REQ-EXM-005 An output drift prints the file, the block number and the drift, and stops on that file"
+    (let [f (org-file (str (block "(println 1)" "1") (block "(println 2)" "3")))
+          [status printed] (run-examples [f (org-file "no block")])]
+      (is (= :fail status))
+      (is (th/printed? printed :errorln (str "FAILED (output drift): " f " - block 2")))
+      (is (th/printed? printed :errorln "expected"))
+      (is (= 1 (count (th/printed-by printed :subtitle))) "The next file is not run")))
+  (testing "REQ-EXM-005 A block throwing an exception fails its file"
+    (let [f (org-file (block "(throw (ex-info \"boom\" {}))"))
+          [status printed] (run-examples [f])]
+      (is (= :fail status))
+      (is (th/printed? printed :errorln (str "FAILED (threw): " f)))))
+  (testing "REQ-EXM-006 No example file, or a file without a clojure block, fails"
+    (is (= :fail (first (run-examples []))))
+    (is (= :fail (first (run-examples [(org-file "* Only prose")]))))))

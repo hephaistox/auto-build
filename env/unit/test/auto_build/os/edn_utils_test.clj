@@ -7,7 +7,7 @@
    [clojure.test            :refer [deftest is testing]]))
 
 (deftest read-edn-test
-  (testing "Check returned data"
+  (testing "REQ-PRJ-006 REQ-PRJ-007 Check returned data"
     (is (= {:filedesc {:filepath "non-existing-file"
                        :exception true
                        :afilepath true
@@ -57,7 +57,7 @@
         "For a valid file")))
 
 (deftest write-edn-test
-  (testing "Returned data"
+  (testing "REQ-PRJ-005 Returned data, formatted with zprint"
     (is (= {:edn-filepath true
             :status :success
             :filedesc {:filepath true

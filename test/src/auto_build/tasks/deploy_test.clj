@@ -1,6 +1,8 @@
 (ns auto-build.tasks.deploy-test
   (:require
    [auto-build.tasks.deploy :as sut]
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
    [clojure.test            :refer [deftest is testing]]))
 
 (deftest gh-run-list-cmd-test
@@ -25,3 +27,89 @@
   (testing "No run on the branch"
     (is (= {:status :no-run} (sut/last-run-status nil)))
     (is (= {:status :no-run} (sut/last-run-status "")))))
+
+(def validated
+  "A `gh run list` line of a successful run."
+  ["printf" "'completed\\tsuccess\\tmsg\\tCommit validation\\tmain\\tpush\\t42\\n'"])
+
+(defn- deploy*
+  "Runs the version publication in `dir` with the `tag`, its `message` and `force?`, the last run of the
+  validation workflow being printed by `gh-cmd`. Returns `[res printed]`."
+  ([dir gh-cmd] (deploy* dir gh-cmd "v1" false))
+  ([dir gh-cmd tag force?]
+   (let [printed (atom [])]
+     (with-redefs [sut/tag tag
+                   sut/message "l'aide \"v1\""
+                   sut/force? force?
+                   sut/gh-run-list-cmd (constantly gh-cmd)]
+       [(#'sut/deploy* (th/recording-printers printed) "main" dir) printed]))))
+
+(defn- tags [dir] (th/git dir "tag" "-l"))
+
+(defn- remote-tags [dir] (th/git dir "ls-remote" "--tags" "origin"))
+
+(deftest deploy-test
+  (th/with-no-cli-args
+   [sut/cli-opts]
+   (testing
+     "REQ-PUB-001 Without tag or message, both are asked, the usage printed, and the task ends with 2"
+     (let [printed (atom [])]
+       (is
+        (= 2
+           (sut/deploy (th/recording-printers printed) (th/git-repo true) "main" {:name "deploy"})))
+       (is (th/printed? printed :errorln "Tag is mandatory"))
+       (is (th/printed? printed :errorln "Message is mandatory"))))
+   (testing
+     "REQ-PUB-002 Out of the target branch, the expected and found branches are printed, nothing published"
+     (let [dir (th/git-repo true)]
+       (th/git dir "switch" "-q" "-c" "other")
+       (let [[res printed] (deploy* dir validated)]
+         (is (not= :success (:status res)))
+         (is (th/printed? printed :normalln "Expect branch `main` found `other`"))
+         (is (empty? (tags dir))))))
+   (testing "REQ-PUB-003 A repo with uncommitted changes is not published"
+     (let [dir (th/git-repo true)]
+       (spit (str (fs/path dir "README.md")) "changed")
+       (is (not= :success (:status (first (deploy* dir validated)))))
+       (is (empty? (tags dir)))))
+   (testing "REQ-PUB-004 A branch not up to date with its remote is not published"
+     (let [dir (th/git-repo true)]
+       (th/git dir "commit" "-q" "--allow-empty" "-m" "not pushed")
+       (is (not= :success (:status (first (deploy* dir validated)))))
+       (is (empty? (tags dir)))))
+   (testing
+     "REQ-PUB-005 A branch whose last validation run is missing, not finished or failed is not published"
+     (doseq [gh-cmd [["true"]
+                     ["printf" "'in_progress\\t\\tmsg\\n'"]
+                     ["printf" "'completed\\tfailure\\tmsg\\n'"]]]
+       (let [dir (th/git-repo true)
+             [res printed] (deploy* dir gh-cmd)]
+         (is (not= :success (:status res)) gh-cmd)
+         (is (th/printed? printed :errorln "is not validated on github runners"))
+         (is (empty? (tags dir))))))
+   (let [dir (th/git-repo true)
+         [res _] (deploy* dir validated)]
+     (testing
+       "REQ-PUB-006 Once all checks pass, an annotated tag is created with the given name and message"
+       (is (= :success (:status res)))
+       (is (= ["v1"] (tags dir)))
+       (is (= ["tag"] (th/git dir "cat-file" "-t" "v1")))
+       (is (= ["l'aide \"v1\""] (th/git dir "tag" "-l" "--format=%(contents:subject)" "v1"))))
+     (testing "REQ-PUB-009 The tag is pushed to origin"
+       (is (= 1 (count (filter #(re-find #"refs/tags/v1$" %) (remote-tags dir))))))
+     (testing "REQ-PUB-008 An existing tag without force: the creation fails and -f is suggested"
+       (let [[res printed] (deploy* dir validated)]
+         (is (not= :success (:status res)))
+         (is (th/printed? printed
+                          :errorln
+                          "Creation of tag `v1` has failed. Use `-f` option to force."))))
+     (testing "REQ-PUB-007 With force, an existing tag is replaced, locally and on the remote"
+       (th/git dir "commit" "-q" "--allow-empty" "-m" "next")
+       (th/git dir "push" "-q")
+       (let [head (first (th/git dir "rev-parse" "HEAD"))
+             [res _] (deploy* dir validated "v1" true)]
+         (is (= :success (:status res)))
+         (is (= [head] (th/git dir "rev-list" "-n" "1" "v1")))
+         (is (some #(re-find (re-pattern (str "^" head ".*refs/tags/v1\\^\\{\\}$")) %)
+                   (th/git dir "ls-remote" "--tags" "origin"))
+             "The remote tag points to the new commit"))))))

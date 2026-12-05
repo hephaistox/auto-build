@@ -142,7 +142,7 @@
                (update :afilepath string?)))
         "Non existing file returns invalid?")
     (is (:exception (sut/read-file nil "non-existing-file")) "Non existing files contains errors"))
-  (testing "Printing"
+  (testing "REQ-PRJ-007 Printing"
     (is (= ""
            (-> (sut/read-file {:errorln println
                                :exception-msg (comp println ex-message)}
@@ -157,7 +157,7 @@
         "What an invalid file is printing")))
 
 (deftest write-file-test
-  (testing "Returned data"
+  (testing "REQ-PRJ-008 Returned data"
     (is (= {:filepath true
             :afilepath true
             :raw-content "foo"

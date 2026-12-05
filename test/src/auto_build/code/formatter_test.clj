@@ -38,7 +38,7 @@
                (update :zprintrc select-keys [:edn :status])))
         "Configuration file without `:search-config?`")
     (is (= :fail (:status (sut/formatter-setup nil (zprintrc nil)))) "Missing configuration file"))
-  (testing "What is printed"
+  (testing "REQ-QUA-002 REQ-QUA-003 What is printed"
     (is (= "" (with-out-str (sut/formatter-setup nil (zprintrc nil)))) "Nothing without printers")
     (let [filepath (zprintrc nil)]
       (is (= (str "zprint configuration is missing: " filepath "\n")
