@@ -9,28 +9,30 @@
    [auto-build.os.file                  :as build-file]))
 
 (defn formatter-setup
-  "Returns a map describing if zprint. "
-  [{:keys [errorln normalln uri-str]
-    :as _printers}]
-  (let [zprint-cfg-filepath (build-file/expand-home-str "~/.zprintrc")
-        home-setup-filedesc (->> zprint-cfg-filepath
-                                 (build-impl-edn-reader/read-edn nil))
-        {:keys [edn status]} home-setup-filedesc]
-    (if-not (= status :success)
-      (do (when normalln
-            (normalln "zprint configuration is missing:"
-                      ((if (fn? uri-str) uri-str identity) zprint-cfg-filepath)))
-          {:status :fail
-           :zprintrc home-setup-filedesc})
-      (if (get edn :search-config?)
-        {:status :success
-         :zprintrc home-setup-filedesc}
-        (do
-          (when errorln
-            (errorln
-             "zprint local configuration is wrong. Please add `:search-config? true` in your `~/.zprintc`"))
-          {:status :fail
-           :zprintrc home-setup-filedesc})))))
+  "Returns a map describing if zprint is set up: its configuration file, `~/.zprintrc` by default, must contain
+  `:search-config? true` for zprint to read the project `.zprintrc`."
+  ([printers] (formatter-setup printers (build-file/expand-home-str "~/.zprintrc")))
+  ([{:keys [errorln normalln uri-str]
+     :as _printers}
+    zprint-cfg-filepath]
+   (let [home-setup-filedesc (->> zprint-cfg-filepath
+                                  (build-impl-edn-reader/read-edn nil))
+         {:keys [edn status]} home-setup-filedesc]
+     (if-not (= status :success)
+       (do (when normalln
+             (normalln "zprint configuration is missing:"
+                       ((if (fn? uri-str) uri-str identity) zprint-cfg-filepath)))
+           {:status :fail
+            :zprintrc home-setup-filedesc})
+       (if (get edn :search-config?)
+         {:status :success
+          :zprintrc home-setup-filedesc}
+         (do
+           (when errorln
+             (errorln
+              "zprint local configuration is wrong. Please add `:search-config? true` in your `~/.zprintc`"))
+           {:status :fail
+            :zprintrc home-setup-filedesc}))))))
 
 (defn format-file-cmd
   "Command to format the `filepath` with zprint."

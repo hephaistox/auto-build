@@ -127,7 +127,8 @@
        vec))
 
 (defn flatten-deps
-  "Returns a map for each dependency. Its paths, dep-alias, dep-desc."
+  "Returns a map for each hephaistox dependency: its `:path`, `:dep-alias`, `:dep` and `:is-local?`, and its `:dir`,
+  read from `:hephaistox/dir` (plus `:hephaistox/root`) relative to `local-app-dir`, `nil` when it is not declared."
   [path-to-deps local-app-dir]
   (->> path-to-deps
        (mapcat (fn [[path dep-map]]
@@ -135,10 +136,11 @@
                          (when (is-hephaistox-project? dep-alias)
                            (let [{:hephaistox/keys [dir root]} dep]
                              {:is-local? (some? (:local/root dep))
-                              :dir (-> (str (format "%s/%s" local-app-dir dir)
-                                            (when root (str "/" root)))
-                                       fs/normalize
-                                       str)
+                              :dir (when dir
+                                     (-> (str (format "%s/%s" local-app-dir dir)
+                                              (when root (str "/" root)))
+                                         fs/normalize
+                                         str))
                               :dep dep
                               :path (conj path dep-alias)
                               :dep-alias dep-alias})))

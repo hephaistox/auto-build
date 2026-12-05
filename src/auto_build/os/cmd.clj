@@ -176,10 +176,11 @@
   [{:keys [bb-proc cmd-str]
     :as process}
    on-out]
-  (when (and still-running? process bb-proc)
-    (p/destroy-tree bb-proc)
-    (when (fn? on-out) (on-out "process `" cmd-str "is killed"))
-    (assoc process :killed? true :success? false)))
+  (if (still-running? process)
+    (do (p/destroy-tree bb-proc)
+        (when (fn? on-out) (on-out (str "process `" cmd-str "` is killed")))
+        (assoc process :killed? true :success? false))
+    process))
 
 (defn exec-cmd
   "Returns the string of the execution of a command `cmd`"
