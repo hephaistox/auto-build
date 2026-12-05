@@ -2,6 +2,7 @@
   (:require
    [auto-build.os.file     :as sut]
    [auto-build.os.filename :as build-filename]
+   [babashka.fs            :as fs]
    [clojure.java.io        :as io]
    [clojure.string         :as str]
    [clojure.test           :refer [deftest is testing]]))
@@ -127,7 +128,10 @@
 (deftest create-temp-dir-test
   (is (string? (sut/create-temp-dir "test")))
   (is (-> (sut/create-temp-dir "test")
-          sut/is-existing-dir?)))
+          sut/is-existing-dir?))
+  (is (= "test" (fs/file-name (sut/create-temp-dir "test")))
+      "A string is the name of one subdirectory")
+  (is (= ["a" "b"] (take-last 2 (map str (fs/components (sut/create-temp-dir ["a" "b"])))))))
 
 ;; ********************************************************************************
 ;; Modify file content
