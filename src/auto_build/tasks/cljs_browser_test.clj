@@ -50,7 +50,7 @@
    app-dir
    {:keys [valid-args]
     :as _cli-opts}
-   _verbose]
+   verbose]
   (let [aliases valid-args
         text-aliases (->> aliases
                           (mapv uri-str)
@@ -58,7 +58,8 @@
     (-> {:status :success}
         (execute-if-success printers
                             app-dir
-                            true
+                            ;; A watch never ends: its output is always shown, `-v` adds the command
+                            (or verbose 1)
                             ["npx" "shadow-cljs" "watch" (str/join ":" aliases)]
                             (str "Watch cljs test of aliases " text-aliases)
                             (str "Watch cljs test of aliases " text-aliases " has failed")

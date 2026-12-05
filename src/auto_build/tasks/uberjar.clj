@@ -15,10 +15,6 @@
 
 (def verbose (get-in cli-opts [:options :verbose]))
 
-(def tag (get-in cli-opts [:options :tag]))
-
-(def message (get-in cli-opts [:options :message]))
-
 ;; ********************************************************************************
 ;; *** Task code
 ;; ********************************************************************************
@@ -71,7 +67,9 @@
     :as printers}
    app-dir
    target-dir]
-  (let [title-msg "Production mode building"]
-    (title title-msg)
-    (-> (uberjar* printers app-dir target-dir)
-        (build-cmd/status-to-exit-code printers title-msg))))
+  (if-let [exit-code (build-cli-opts/enter cli-opts (build-cli-opts/current-task))]
+    exit-code
+    (let [title-msg "Production mode building"]
+      (title title-msg)
+      (-> (uberjar* printers app-dir target-dir)
+          (build-cmd/status-to-exit-code printers title-msg)))))

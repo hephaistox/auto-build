@@ -19,14 +19,11 @@
 ;; ********************************************************************************
 
 (defn css-repl-watch*
-  "Generate cljs repl"
+  "Watch `css-file` and rebuild the css in `target-dir` at each change"
   [{:keys [normalln errorln]} app-dir css-file target-dir]
-  (normalln "Build frontend in production mode")
+  (normalln "Watch css in development mode")
   (let [cmd ["npx" "@tailwindcss/cli" "-i" css-file "-o" target-dir "--watch"]]
-    (when verbose
-      (-> cmd
-          build-cmd/to-str
-          print))
+    (when verbose (normalln "Execute" (build-cmd/to-str cmd)))
     (printing cmd app-dir normalln errorln 100)))
 
 (defn css-repl-watch

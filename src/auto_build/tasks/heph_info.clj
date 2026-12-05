@@ -21,11 +21,11 @@
 (defn heph-info
   "Print project infos"
   [{:keys [title]} current-task dir]
-  (title "Heph info")
   (let [exit-code (build-cli-opts/enter cli-opts current-task)]
     (if exit-code
       exit-code
-      (do (-> {:versions {:java (-> ["java" "--version"]
+      (do (title "Heph info")
+          (-> {:versions {:java (-> ["java" "--version"]
                                     (as-string dir)
                                     :out-stream)
                           :clj-cli (-> ["clj" "--version"]

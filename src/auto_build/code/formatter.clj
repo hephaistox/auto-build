@@ -44,12 +44,12 @@
     :as printers}
    app-dir
    filepath]
-  (let [{:keys [message status]
+  (let [{:keys [status]
          :as formatter}
         (formatter-setup printers)]
     (if (= status :fail)
-      (do (errorln "Can't format file" (uri-str filepath) "as formatter is not setup properly:")
-          (normalln message)
+      ;; formatter-setup has already printed why
+      (do (errorln "Can't format file" (uri-str filepath) "as formatter is not setup properly")
           {:status :formatter-not-setup
            :config-file formatter})
       (-> filepath
