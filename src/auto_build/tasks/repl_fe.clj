@@ -1,8 +1,9 @@
 (ns auto-build.tasks.repl-fe
   (:require
-   [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as build-cmd]
-   [babashka.process       :as p]))
+   [auto-build.os.cli-opts    :as build-cli-opts]
+   [auto-build.os.cmd         :as build-cmd]
+   [auto-build.project.shadow :as build-shadow]
+   [babashka.process          :as p]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -21,7 +22,7 @@
 
 (defn repl-fe*
   [{:keys [normalln]} app-dir repl-aliases]
-  (let [cmd (concat ["npx" "shadow-cljs" "watch"] repl-aliases)]
+  (let [cmd (build-shadow/watch-cmd repl-aliases)]
     (normalln "Execute" (build-cmd/to-str cmd))
     (-> (apply p/shell
                {:continue true

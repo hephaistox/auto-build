@@ -1,10 +1,11 @@
 (ns auto-build.tasks.web.prod-build
   "Move the web app to production"
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.cmd        :as    build-cmd
-                             :refer [execute-if-success execute-whateverstatus]]
-   [auto-build.os.exit-codes :as build-exit-codes]))
+   [auto-build.os.cli-opts    :as build-cli-opts]
+   [auto-build.os.cmd         :as    build-cmd
+                              :refer [execute-if-success execute-whateverstatus]]
+   [auto-build.os.exit-codes  :as build-exit-codes]
+   [auto-build.tasks.delivery :as delivery]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -60,34 +61,7 @@
           "Build uberjar"
           "Error during uberjar creation"
           :create-uberjar)
-    true (execute-if-success printers
-                             target-dir
-                             verbose
-                             ["git" "init" "-b" "master"]
-                             "Creates a local repo"
-                             "Error during local repo creation"
-                             :init-repo)
-    true (execute-if-success printers
-                             target-dir
-                             verbose
-                             ["git" "remote" "add" "clever" repo-url]
-                             "Link to remote repo"
-                             "Error during remote repo linking"
-                             :remote-repo)
-    true (execute-if-success printers
-                             target-dir
-                             verbose
-                             ["git" "add" "."]
-                             "Add all to index"
-                             "Error during index creation"
-                             :create-stage)
-    true (execute-if-success printers
-                             target-dir
-                             verbose
-                             ["git" "commit" "-m" "\"auto\""]
-                             "Link to remote repo"
-                             "Error during remote repo linking"
-                             :commit)))
+    true (delivery/local-repo printers target-dir verbose repo-url)))
 
 (defn missing-repo-url
   "Tells the repository url is missing from the environment variable `env-varname`, without printing any url.
@@ -140,12 +114,6 @@
       (let [title-msg "Generate and push uberjar"]
         (title title-msg)
         (-> (build* printers app-dir uberjar-aliases fe-app-names repo-url target-dir)
-            (execute-if-success printers
-                                target-dir
-                                verbose
-                                ["git" "push" "--force" "clever" "master"]
-                                "Push to the production repository"
-                                "Error during push"
-                                :push)
+            (delivery/push printers target-dir verbose)
             (build-cmd/status-to-exit-code printers title-msg)))
       (missing-repo-url errorln env-varname))))

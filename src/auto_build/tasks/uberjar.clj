@@ -1,8 +1,9 @@
 (ns auto-build.tasks.uberjar
   (:require
-   [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as    build-cmd
-                           :refer [execute-if-success]]))
+   [auto-build.os.cli-opts    :as build-cli-opts]
+   [auto-build.os.cmd         :as    build-cmd
+                              :refer [execute-if-success]]
+   [auto-build.tasks.delivery :as delivery]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -36,27 +37,7 @@
                           "Build the uberjar"
                           "Error during uberjar creation"
                           :uberjar)
-      (execute-if-success printers
-                          target-dir
-                          verbose
-                          ["git" "init" "-b" "master"]
-                          "Creates a repo"
-                          "Error during repo creation"
-                          :create-repo)
-      (execute-if-success printers
-                          target-dir
-                          verbose
-                          ["git" "add" "."]
-                          "Add jar to index"
-                          "Error when adding jar to index"
-                          :add-jar-to-index)
-      (execute-if-success printers
-                          target-dir
-                          verbose
-                          ["git" "commit" "-m" "\"auto\""]
-                          "Commit"
-                          "Error during commit creation"
-                          :commit)))
+      (delivery/local-repo printers target-dir verbose nil)))
 
 ;; ********************************************************************************
 ;; *** Task

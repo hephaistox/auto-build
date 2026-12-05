@@ -11,13 +11,6 @@
 ; *** Task setup
 ; ********************************************************************************
 
-(defn cli-opts
-  [deps-test-alias aliases-in-deps-edn]
-  (-> []
-      (concat build-cli-opts/help-options build-cli-opts/verbose-options)
-      build-cli-opts/parse-cli-args
-      (build-cli-opts/parse-argument-list deps-test-alias aliases-in-deps-edn)))
-
 ; ********************************************************************************
 ; *** Private
 ; ********************************************************************************
@@ -72,7 +65,7 @@
    current-task
    test-definitions]
   (if-let [aliases-in-deps-edn (aliases-in-deps-edn printers app-dir)]
-    (let [cli-opts (cli-opts test-definitions aliases-in-deps-edn)
+    (let [cli-opts (build-cli-opts/parse-list-task-args test-definitions aliases-in-deps-edn)
           verbose (get-in cli-opts [:options :verbose])]
       (if-let [exit-code (build-cli-opts/enter-args-in-a-list cli-opts
                                                               current-task

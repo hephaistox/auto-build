@@ -21,6 +21,26 @@
        shadow-cljs-edn-filename
        (build-edn-utils/read-edn printers)))
 
+(defn watch-cmd
+  "Command watching the shadow-cljs `builds`, recompiling them at each change."
+  [builds]
+  (into ["npx" "shadow-cljs" "watch"] builds))
+
+(defn builds-of-target
+  "Returns the builds of `shadow-cljs.edn` in `app-dir` whose target is `target-type` (e.g. `:node-test`), as a map
+  from build name (a string) to its definition. Returns `nil` and prints an error if the file can't be read."
+  [{:keys [errorln uri-str]
+    :as printers}
+   app-dir
+   target-type]
+  (let [{:keys [status edn]} (read printers app-dir)]
+    (if-not (= :success status)
+      (do (errorln (uri-str (shadow-cljs-edn-filename app-dir)) "file is invalid") nil)
+      (->> (:builds edn)
+           (filter #(= target-type (:target (second %))))
+           (into {})
+           (#(update-keys % name))))))
+
 (defn write-edn
   "Returns
   * `:filepath` as given as a parameter

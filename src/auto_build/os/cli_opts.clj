@@ -109,6 +109,16 @@
   ([cli-options] (tools-cli/parse-opts *command-line-args* cli-options))
   ([cli-args cli-options] (tools-cli/parse-opts cli-args cli-options)))
 
+(declare parse-argument-list)
+
+(defn parse-list-task-args
+  "Parses the options and arguments of a task taking a list of arguments (e.g. test aliases): `arg-list` are the
+  arguments the task proposes, `defined-args` those the project defines."
+  [arg-list defined-args]
+  (-> (concat help-options verbose-options)
+      parse-cli-args
+      (parse-argument-list arg-list defined-args)))
+
 (defn- replace-all
   [{:keys [arguments]
     :as cli-opts}

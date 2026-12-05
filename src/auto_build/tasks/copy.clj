@@ -3,35 +3,12 @@
 
   Assume the repository is copied locally, at the right expected commit, under `..` directory."
   (:require
-   [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as    build-cmd
-                           :refer [muted]]
-   [babashka.fs            :as fs]
-   [clojure.edn            :as edn]
-   [clojure.string         :as str]))
-
-(defn extract-project
-  "Extract the project from the project symbol."
-  [app-symbol]
-  (->> app-symbol
-       str
-       (re-find #"(.*)/(.*)")
-       last))
-
-(comment
-  (extract-project 'com.github.hephaistox/auto-build)
-  ;
-)
-
-(defn project-dir
-  "Turn project name to project directory name."
-  [app-name]
-  (str/replace app-name #"-" "_"))
-
-(comment
-  (project-dir "auto-build")
-  ;
-)
+   [auto-build.os.cli-opts     :as build-cli-opts]
+   [auto-build.os.cmd          :as    build-cmd
+                               :refer [muted]]
+   [auto-build.project.cfg-mgt :refer [extract-project project-dir]]
+   [babashka.fs                :as fs]
+   [clojure.edn                :as edn]))
 
 (def cli-opts
   (-> build-cli-opts/help-options
