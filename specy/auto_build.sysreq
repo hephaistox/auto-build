@@ -174,7 +174,7 @@ requirements "Exécution des commandes" scoped-to Execution {
     priority should
 
   REQ-CMD-009 "Arrêt des commandes lancées" : ubiquitous
-    source "AC-003-09 ; code : src/auto_build/os/cmd.clj:create-process"
+    source "AC-003-09 ; code : src/auto_build/os/cmd.clj:create-process, kill"
     :: "Ne pas laisser de REPL ou de compilation orpheline après un Ctrl-C"
     "auto-build doit arrêter toute l'arborescence des processus qu'il a lancés quand la tâche se termine."
     priority should
@@ -460,10 +460,12 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
-  REQ-MNT-001 "auto-build à jour avant chaque commit" : ubiquitous
-    source "AC-021-01 ; décision d'Anthony Caumond du 2026-12-05"
-    :: "Une correction d'auto-build doit atteindre tous les projets : chacun reprend la dernière version avant de committer"
-    "Chaque projet Hephaistox doit épingler, dans son bb.edn, le dernier commit de la branche main d'auto-build."
+  REQ-MNT-001 "auto-build à jour avant chaque push" : ubiquitous
+    source "AC-021-01 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
+    :: "Une correction d'auto-build doit atteindre tous les projets : chacun reprend la dernière version avant de pousser.
+        Le contrôle a lieu avant le push (bb bp) et en CI, pas au commit, car un hook git n'est pas versionné"
+    "Chaque projet Hephaistox doit épingler, dans son bb.edn, le dernier commit de la branche main d'auto-build avant
+     chaque push."
     priority must
 
   REQ-MNT-002 "Contrôle du pin d'auto-build" : event-driven
@@ -512,7 +514,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-007 "Correctifs de sécurité proposés automatiquement" : event-driven
     source "AC-022-03 ; code : .github/dependabot.yml"
-    :: "Ne pas attendre qu'une personne lise l'alerte. Limite : Dependabot ne lit pas deps.edn (E-24)"
+    :: "Ne pas attendre qu'une personne lise l'alerte. Dependabot ne lit pas deps.edn : la mise à jour hebdomadaire couvre les dépendances Clojure"
     "Quand une vulnérabilité est publiée sur une action GitHub ou un paquet npm d'un projet, la chaîne CI doit proposer
      une pull request qui la passe à une version corrigée."
     priority must
@@ -699,7 +701,7 @@ requirements "Livrables applicatifs" scoped-to Publication {
     source "AC-014-04 ; code : src/auto_build/tasks/web/prod_build.clj:build"
     :: "L'adresse du dépôt de production donne accès au déploiement : elle ne doit pas être écrite dans le code"
     "Si la variable d'environnement qui doit contenir l'adresse du dépôt de production n'est pas définie, alors
-     auto-build doit afficher qu'elle doit l'être, avec son nom, et ne rien construire."
+     auto-build doit afficher qu'elle doit l'être, avec son nom, ne rien construire et terminer avec le code 3."
     priority should
 
   REQ-LIV-005 "Build de production web" : event-driven
@@ -853,8 +855,7 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
 
   REQ-NFR-007 "Secrets hors du code" : ubiquitous
     source "Constraint: Secrets hors du code ; code : src/auto_build/tasks/web/prod_build.clj:build"
-    :: "Adresse de production en variable d'environnement.
-        Écart : la variante avec envoi affiche l'adresse dans son message d'étape"
+    :: "Adresse de production en variable d'environnement, jamais affichée, même dans les messages d'étape"
     "auto-build doit lire les identifiants et adresses de déploiement dans l'environnement, jamais dans le code ni dans
      la configuration versionnée, et ne pas les afficher."
     priority must
