@@ -40,6 +40,7 @@
   (when filepath ["zprint" "-w" (if (string? filepath) filepath (.getFile filepath))]))
 
 (defn format-file
+  "Formats `filepath` with zprint, when zprint is set up. Returns the process map, with the setup in `:config-file`."
   [{:keys [normalln errorln uri-str]
     :as printers}
    app-dir

@@ -131,6 +131,9 @@
                           :tag-push)))
 
 (defn deploy
+  "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
+  `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. Returns an
+  exit code."
   [{:keys [errorln title uri-str]
     :as printers}
    app-dir

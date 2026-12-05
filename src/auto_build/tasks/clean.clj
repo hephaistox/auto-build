@@ -22,7 +22,7 @@
 ;; ********************************************************************************
 
 (defn clean*
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Removes the files `filepaths` and the directories `dirs` of `app-dir`."
   [{:keys [uri-str]
     :as printers}
    app-dir
@@ -51,7 +51,7 @@
                           :remove-dirs)))
 
 (defn clean
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Task removing the files `filepaths` and the directories `dirs` of `app-dir`. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

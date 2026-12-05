@@ -59,7 +59,8 @@
 
 
 (defn cljs-node-test
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Task compiling the shadow-cljs builds of target `:node-test` chosen on the command line among `test-definitions`,
+  then running their tests with node. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

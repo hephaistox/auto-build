@@ -55,6 +55,7 @@
     nil))
 
 (defn print-help-message
+  "Prints the usage of the task. Returns the exit code 0."
   [cli-opts current-task]
   (print-usage-msg cli-opts current-task)
   build-exit-codes/ok)
@@ -128,6 +129,8 @@
     (empty? arguments) (assoc :arguments arg-list)))
 
 (defn parse-argument-list
+  "Adds to `parsed-cli-opts` the arguments the task can take: `:valid-args` are those asked, proposed by the task
+  (`arg-list`) and defined by the project (`defined-args`); `all` or no argument asks for all of them."
   [parsed-cli-opts arg-list defined-args]
   (let [parsed-cli-opts (replace-all parsed-cli-opts arg-list)
         defined-args (set defined-args)

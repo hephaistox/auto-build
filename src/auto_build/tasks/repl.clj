@@ -22,7 +22,10 @@
    "        [\"-m\" \"nrepl.cmdline\" \"--middleware\""
    "         \"[cider.nrepl/cider-middleware,refactor-nrepl.middleware/wrap-refactor]\"]}}}"])
 
-(defn print-detailed-message [] (doseq [x detailed-message] (println x)))
+(defn print-detailed-message
+  "Prints the `:repl` alias to add to `~/.clojure/deps.edn`."
+  []
+  (doseq [x detailed-message] (println x)))
 
 (def cli-opts
   (-> [["-e" "--example" "Deps.edn example."]]
@@ -36,6 +39,7 @@
 ;; ********************************************************************************
 
 (defn repl*
+  "Starts a clojure nREPL on `repl-port` with the `repl-aliases` and the user alias `:repl`. Returns its exit code."
   [{:keys [normalln]} app-dir repl-aliases repl-port]
   (let [repl-alias ":repl"
         cmd ["clojure" (str "-M" (str/join "" repl-aliases) repl-alias) "--port" repl-port]]
@@ -47,6 +51,7 @@
         :exit)))
 
 (defn repl
+  "Task starting a clojure nREPL; with `-e`, prints the `:repl` alias it needs instead. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

@@ -6,11 +6,13 @@
    [auto-build.project.deps :as pd]))
 
 (defn read-bb
+  "The content of the `bb.edn` of `app-dir`."
   [printers app-dir]
   (-> (pb/read printers app-dir)
       :edn))
 
 (defn read-deps
+  "The content of the `deps.edn` of `app-dir`."
   [printers app-dir]
   (-> (pd/read printers app-dir)
       :edn))
@@ -26,6 +28,7 @@
       keys))
 
 (defn extract-deps-to-check
+  "The dependency maps of `bb.edn` and `deps.edn` (aliases included) of `app-dir`, with their path."
   [printers app-dir]
   (let [bb-content (read-bb printers app-dir)
         deps-content (read-deps printers app-dir)]

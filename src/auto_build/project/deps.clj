@@ -106,6 +106,7 @@
        vec))
 
 (defn is-hephaistox-project?
+  "Is `project-symbol` a `com.github.hephaistox` dependency?"
   [project-symbol]
   (re-find (re-pattern "com.github.hephaistox") (str project-symbol)))
 

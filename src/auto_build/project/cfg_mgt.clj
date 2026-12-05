@@ -79,7 +79,7 @@
        last))
 
 (defn project-dir
-  "Extract the project directory from the project symbol."
+  "The directory name of the project named `app-name`, e.g. `auto_web` for `auto-web`."
   [app-name]
   (str/replace app-name #"-" "_"))
 
