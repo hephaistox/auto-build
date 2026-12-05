@@ -339,7 +339,7 @@ product "auto-build" {
       US-007 "En tant que mainteneur, je veux lancer mes tests Clojure et ClojureScript par alias, afin de tester tout ou partie du projet." {
         acceptance-criteria {
           AC-007-01 "Les tests Clojure de chaque alias retenu sont lancés l'un après l'autre, jusqu'au premier en échec"
-          AC-007-02 "Les tests ClojureScript sous Node sont compilés et exécutés pour les builds de test Node retenus"
+          AC-007-02 "Les tests ClojureScript sous Node sont compilés et exécutés pour les builds de test Node retenus ; un test en échec fait échouer la tâche"
           AC-007-03 "Les tests ClojureScript dans le navigateur sont lancés en surveillance pour les builds de test navigateur retenus"
           AC-007-04 "Les alias possibles sont lus dans deps.edn pour Clojure et dans shadow-cljs.edn pour ClojureScript"
         }

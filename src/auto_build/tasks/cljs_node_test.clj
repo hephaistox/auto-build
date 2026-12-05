@@ -43,27 +43,51 @@
 ; *** Task code
 ; ********************************************************************************
 
+(defn release-cmd
+  "Compiles the test builds `aliases`. `:autorun` is switched off: the tests are run by `run-cmd`,
+  as shadow-cljs exits with 0 even when the tests it autoruns fail. The option is quoted for the command
+  tokenizer and keeps its space, so that npx quotes it in turn for the shell it runs shadow-cljs in."
+  [aliases]
+  ["npx" "shadow-cljs" "release" (str/join ":" aliases) "--config-merge" "'{:autorun false}'"])
+
+(defn run-cmd
+  "Runs the compiled tests of a build: node exits with a non zero code when a test fails."
+  [{:keys [output-to]
+    :as _build}]
+  ["node" output-to])
+
 (defn cljs-node-test*
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Compiles the test builds of `valid-args`, then runs each of them with node. `builds` maps a build
+  name to its shadow-cljs definition."
   [{:keys [uri-str]
     :as printers}
    app-dir
    {:keys [valid-args]
     :as _cli-opts}
+   builds
    _verbose]
   (let [aliases valid-args
         text-aliases (->> aliases
                           (mapv uri-str)
                           (str/join ", "))]
-    (-> {:status :success}
-        (execute-if-success printers
-                            app-dir
-                            true
-                            ["npx" "shadow-cljs" "release" (str/join ":" aliases)]
-                            ;;NOTE Compilation is enough as it `:autorun` parameter is true
-                            (str "Build cljs release for aliases " text-aliases)
-                            (str "Build cljs release for aliases " text-aliases " has failed")
-                            :build-cljs-aliases))))
+    (reduce (fn [res alias]
+              (execute-if-success res
+                                  printers
+                                  app-dir
+                                  true
+                                  (run-cmd (get builds alias))
+                                  (str "Run cljs tests of " (uri-str alias))
+                                  (str "cljs tests of " (uri-str alias) " have failed")
+                                  (keyword (str "run-" alias))))
+            (execute-if-success {:status :success}
+                                printers
+                                app-dir
+                                true
+                                (release-cmd aliases)
+                                (str "Build cljs release for aliases " text-aliases)
+                                (str "Build cljs release for aliases " text-aliases " has failed")
+                                :build-cljs-aliases)
+            aliases)))
 
 
 (defn cljs-node-test
@@ -83,6 +107,6 @@
         exit-code
         (let [title-msg "cljs-test of"]
           (title title-msg)
-          (-> (cljs-node-test* printers app-dir cli-opts verbose)
+          (-> (cljs-node-test* printers app-dir cli-opts aliases-in-deps-edn verbose)
               (build-cmd/status-to-exit-code printers title-msg)))))
     build-exit-codes/invalid-state))

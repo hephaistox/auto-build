@@ -280,9 +280,18 @@ requirements "Qualité du code" scoped-to Qualite {
   REQ-QUA-007 "Tests ClojureScript sous Node" : event-driven
     depends-on REQ-CLI-006
     source "AC-007-02 ; code : src/auto_build/tasks/cljs_node_test.clj:cljs-node-test*"
-    :: "Les tests s'exécutent d'eux-mêmes à la fin de la compilation (autorun)"
+    :: "L'exécution automatique de shadow-cljs (autorun) est désactivée : shadow-cljs se termine sans erreur même quand
+        les tests qu'il exécute échouent"
     "Quand un développeur lance les tests ClojureScript sous Node, auto-build doit compiler en mode release, avec
-     shadow-cljs, les builds retenus de cible node-test, ce qui exécute leurs tests."
+     shadow-cljs, les builds retenus de cible node-test, puis exécuter chacun d'eux avec Node."
+    priority must
+
+  REQ-QUA-011 "Test ClojureScript en échec" : unwanted
+    depends-on REQ-QUA-007
+    source "AC-007-02 ; code : src/auto_build/tasks/cljs_node_test.clj:cljs-node-test*"
+    :: "Un test en échec doit bloquer bp et la CI"
+    "Si un test ClojureScript exécuté sous Node échoue, alors auto-build doit afficher que les tests du build ont échoué
+     et terminer avec le code 1."
     priority must
 
   REQ-QUA-008 "Tests ClojureScript dans le navigateur" : event-driven
