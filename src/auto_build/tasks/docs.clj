@@ -74,6 +74,12 @@
        " (" (fs/file-name file)
        ")\n\n" (str/replace-first md #"(?s)\A---\n.*?\n---\n" "")))
 
+(defn copy-version-cmd
+  "Copies the content of `from-dir` into `to-dir`. The trailing `/.` copies the content, not the directory itself,
+  alike with GNU (Linux) and BSD (macOS) `cp`."
+  [from-dir to-dir]
+  ["cp" "-fR" (str (str/replace from-dir #"/+$" "") "/.") to-dir])
+
 (defn doc-files-arg
   "The codox `:doc-files` value listing `files`, quoted for the command tokenizer."
   [files]
@@ -169,7 +175,7 @@
         (execute-if-success printers
                             app-dir
                             verbose
-                            ["cp" "-fr" tmp-dir version-target-dir]
+                            (copy-version-cmd tmp-dir version-target-dir)
                             (str "Copy version " (uri-str tmp-dir)
                                  " to " (uri-str version-target-dir))
                             "Error during file copy"

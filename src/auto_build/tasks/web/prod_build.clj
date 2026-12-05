@@ -1,9 +1,10 @@
 (ns auto-build.tasks.web.prod-build
   "Move the web app to production"
   (:require
-   [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as    build-cmd
-                           :refer [execute-if-success execute-whateverstatus]]))
+   [auto-build.os.cli-opts   :as build-cli-opts]
+   [auto-build.os.cmd        :as    build-cmd
+                             :refer [execute-if-success execute-whateverstatus]]
+   [auto-build.os.exit-codes :as build-exit-codes]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -88,6 +89,16 @@
                              "Error during remote repo linking"
                              :commit)))
 
+(defn missing-repo-url
+  "Tells the repository url is missing from the environment variable `env-varname`, without printing any url.
+  Returns the exit code."
+  [errorln env-varname]
+  (errorln
+   (str "For security reasons, the repo url should be set as a system environment variable named `"
+        env-varname
+        "`"))
+  build-exit-codes/invalid-state)
+
 (defn build
   "Build the project in production mode, and deploy remotely
 
@@ -108,7 +119,7 @@
         (title title-msg)
         (-> (build* printers app-dir uberjar-aliases fe-app-names repo-url target-dir)
             (build-cmd/status-to-exit-code printers title-msg)))
-      (errorln "For security reasons, the repo url should be saved as a system environment"))))
+      (missing-repo-url errorln env-varname))))
 
 (defn build-and-push
   "Build the project in production mode, and deploy remotely
@@ -132,12 +143,9 @@
             (execute-if-success printers
                                 target-dir
                                 verbose
-                                ["git" "push" "--force"]
-                                (str "Push to `" repo-url "`")
+                                ["git" "push" "--force" "clever" "master"]
+                                "Push to the production repository"
                                 "Error during push"
                                 :push)
             (build-cmd/status-to-exit-code printers title-msg)))
-      (errorln
-       "For security reasons, the repo url should be set as a system environment variable named `"
-       env-varname
-       "`"))))
+      (missing-repo-url errorln env-varname))))

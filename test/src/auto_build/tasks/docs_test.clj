@@ -1,6 +1,9 @@
 (ns auto-build.tasks.docs-test
   (:require
+   [auto-build.os.cmd     :as build-cmd]
+   [auto-build.os.file    :as build-file]
    [auto-build.tasks.docs :as sut]
+   [babashka.fs           :as fs]
    [clojure.test          :refer [deftest is testing]]))
 
 (deftest specy-page-name-test
@@ -20,3 +23,13 @@
            (sut/specy-page "architecture" "specy/a.arch" "# system A\n")))))
 
 (deftest doc-files-arg-test (is (= "'[\"a.md\" \"b.md\"]'" (sut/doc-files-arg ["a.md" "b.md"]))))
+
+(deftest copy-version-cmd-test
+  (testing "The content is copied, not the directory, on Linux as on macOS"
+    (let [from (build-file/create-temp-dir "from")
+          to (str (build-file/create-temp-dir "to") "0.0.6")]
+      (spit (str from "index.html") "doc")
+      (fs/create-dirs to)
+      (is (= :success (:status (build-cmd/muted (sut/copy-version-cmd from to) "."))))
+      (is (fs/exists? (fs/path to "index.html")))
+      (is (= 1 (count (fs/list-dir to)))))))
