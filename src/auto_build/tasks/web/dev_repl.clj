@@ -1,8 +1,9 @@
 (ns auto-build.tasks.web.dev-repl
   (:require
-   [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as    build-cmd
-                           :refer [printing]]))
+   [auto-build.os.cli-opts    :as build-cli-opts]
+   [auto-build.os.cmd         :as    build-cmd
+                              :refer [printing]]
+   [auto-build.project.shadow :as build-shadow]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -22,7 +23,7 @@
   "Watch the clojurescript build `app-name`"
   [{:keys [uri-str normalln errorln]} app-dir app-name]
   (normalln "Watch" (uri-str app-name) "frontend in development mode")
-  (printing ["npx" "shadow-cljs" "watch" app-name] app-dir normalln errorln 100))
+  (printing (build-shadow/watch-cmd [app-name]) app-dir normalln errorln 100))
 
 (defn cljs-repl-watch
   "Build the project in production mode, and deploy remotely

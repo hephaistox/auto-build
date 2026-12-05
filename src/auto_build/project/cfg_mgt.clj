@@ -10,47 +10,28 @@
   [dir]
   (every? true? ((juxt fs/exists? fs/directory?) (fs/file dir ".git"))))
 
-(defn git-data
-  "Returns a map of `git` informations from the repo in `dir`:
-  - `:git-statuts`
-  - `:actual-branch`
-  - `actual-sha`"
-  [dir]
-  (let [pstatus (-> ["git" "status" "-s"]
-                    (as-string dir))
-        status (:out-stream pstatus)]
-    (when (and (fs/exists? dir) (fs/directory? dir) (is-git-repo? dir))
-      {:git-status status
-       :app-dir dir
-       :actual-branch (-> ["git" "rev-parse" "--abbrev-ref" "HEAD"]
-                          (as-string dir)
-                          :out-stream
-                          first)
-       :actual-sha (-> ["git" "rev-parse" "HEAD"]
-                       (as-string dir)
-                       :out-stream
-                       first)})))
-
 (defn git-subdir-data
-  "Returns a map of `git` informations from the repo in `dir`:
-  - `:git-statuts`
+  "Returns a map of `git` informations of `dir`, a directory of a git repo (its root or a subdirectory), `nil` if
+  `dir` is not an existing directory:
+  - `:git-status` the lines of `git status -s`
+  - `:app-dir`
   - `:actual-branch`
-  - `actual-sha`"
+  - `:actual-sha`"
   [dir]
-  (let [pstatus (-> ["git" "status" "-s"]
-                    (as-string dir))
-        status (:out-stream pstatus)]
-    (when (and (fs/exists? dir) (fs/directory? dir))
-      {:git-status status
-       :app-dir dir
-       :actual-branch (-> ["git" "rev-parse" "--abbrev-ref" "HEAD"]
+  (when (and (fs/exists? dir) (fs/directory? dir))
+    (let [first-line #(-> %
                           (as-string dir)
                           :out-stream
-                          first)
-       :actual-sha (-> ["git" "rev-parse" "HEAD"]
-                       (as-string dir)
-                       :out-stream
-                       first)})))
+                          first)]
+      {:git-status (:out-stream (as-string ["git" "status" "-s"] dir))
+       :app-dir dir
+       :actual-branch (first-line ["git" "rev-parse" "--abbrev-ref" "HEAD"])
+       :actual-sha (first-line ["git" "rev-parse" "HEAD"])})))
+
+(defn git-data
+  "Same as `git-subdir-data`, for `dir` the root of a git repo only: `nil` otherwise."
+  [dir]
+  (when (is-git-repo? dir) (git-subdir-data dir)))
 
 (comment
   (git-data "auto_build")
@@ -89,9 +70,11 @@
 ;; ********************************************************************************
 
 (defn extract-project
-  "Extract the project from the project symbol."
+  "Extract the project name from the project symbol (or string), e.g. `auto-web` for
+  `com.github.hephaistox/auto-web`."
   [app-symbol]
   (->> app-symbol
+       str
        (re-find #"(.*)/(.*)")
        last))
 

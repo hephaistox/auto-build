@@ -3,7 +3,8 @@
    [auto-build.os.cli-opts    :as build-cli-opts]
    [auto-build.os.cmd         :as    build-cmd
                               :refer [execute-if-success]]
-   [auto-build.project.shadow :as build-shadow]))
+   [auto-build.project.shadow :as build-shadow]
+   [auto-build.tasks.delivery :as delivery]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -61,34 +62,7 @@
                                 "Build the uberjar"
                                 "Error during uberjar creation"
                                 :uberjar)
-       repo-url (execute-if-success printers
-                                    target-dir
-                                    verbose
-                                    ["git" "init" "-b" "master"]
-                                    "Creates a repo"
-                                    "Error during repo creation"
-                                    :create-repo)
-       repo-url (execute-if-success printers
-                                    target-dir
-                                    verbose
-                                    ["git" "remote" "add" "clever" repo-url]
-                                    "Add clever remotes"
-                                    "Error when adding clever remotes"
-                                    :add-remote)
-       repo-url (execute-if-success printers
-                                    target-dir
-                                    verbose
-                                    ["git" "add" "."]
-                                    "Add jar to index"
-                                    "Error when adding jar to index"
-                                    :add-jar-to-index)
-       repo-url (execute-if-success printers
-                                    target-dir
-                                    verbose
-                                    ["git" "commit" "-m" "\"auto\""]
-                                    "Commit"
-                                    "Error during commit creation"
-                                    :commit)))))
+       repo-url (delivery/local-repo printers target-dir verbose repo-url)))))
 
 ;; ********************************************************************************
 ;; *** Task
@@ -106,19 +80,8 @@
     (let [title-msg "Deploy to production"]
       (title title-msg)
       (-> (uberjar* printers app-dir app-alias target-dir repo-url)
-          (build-cmd/execute-if-success printers
-                                        target-dir
-                                        verbose
-                                        ["git" "push" "--force" "-u" "clever" "master"]
-                                        "Push to clever"
-                                        "Pushing to clever has failed"
-                                        :push-to-clever)
+          (delivery/push printers target-dir verbose)
           (build-cmd/status-to-exit-code printers title-msg)))))
-
-(defn watch-cljs-cmd
-  "Command watching the clojurescript build `app-alias`."
-  [app-alias]
-  ["npx" "shadow-cljs" "watch" app-alias])
 
 (defn repl-cljs
   [{:keys [title]
@@ -133,7 +96,7 @@
           (build-cmd/execute-if-success printers
                                         app-dir
                                         verbose
-                                        (watch-cljs-cmd app-alias)
+                                        (build-shadow/watch-cmd [app-alias])
                                         "Watch clojurescript"
                                         "Watch of clojurescript has failed"
                                         :watch-cljs)
