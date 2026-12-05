@@ -1,6 +1,6 @@
 {:aliases
  {:antq {:deps {com.github.liquidz/antq {:mvn/version "2.11.1276"}
-                org.slf4j/slf4j-nop {:mvn/version "2.0.17"}}
+                org.slf4j/slf4j-nop {:mvn/version "2.0.20"}}
          :main-opts ["-m" "antq.core"]}
   :clj-test-runner {:exec-fn cognitect.test-runner.api/test
                     :extra-deps {com.cognitect/test-runner
@@ -15,12 +15,12 @@
           :exec-fn codox.main/generate-docs
           :extra-deps {codox/codox {:mvn/version "0.10.8"}}}
   :for-clj-repl {:doc "Dependencies necessary to use bb in clojure"
-                 :extra-deps {babashka/fs {:mvn/version "0.5.27"}
-                              babashka/process {:mvn/version "0.6.23"}}}
+                 :extra-deps {babashka/fs {:mvn/version "0.5.34"}
+                              babashka/process {:mvn/version "0.6.26"}}}
   :test-bb {:extra-paths ["test/src" "test/resources"]
             :main-opts ["-m" "cognitect.test-runner" "-r" ".*-test.*" "-d" "test/src"]}
   :test-unit {:extra-paths ["env/unit/test/" "env/unit/resources"]
               :main-opts ["-m" "cognitect.test-runner" "-r" ".*-test.*" "-d" "env/unit/test/"]}}
- :deps {nrepl/nrepl {:mvn/version "1.5.1"}
-        org.clojure/tools.cli {:mvn/version "1.2.245"}}
+ :deps {nrepl/nrepl {:mvn/version "1.8.0"}
+        org.clojure/tools.cli {:mvn/version "1.4.256"}}
  :paths ["src"]}
