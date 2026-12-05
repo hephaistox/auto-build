@@ -5,6 +5,7 @@
    [auto-build.os.filename  :as build-filename]))
 
 (defn shadow-cljs-edn-filename
+  "The path of `shadow-cljs.edn` in `app-dir`."
   [app-dir]
   (build-filename/create-file-path app-dir "shadow-cljs.edn"))
 

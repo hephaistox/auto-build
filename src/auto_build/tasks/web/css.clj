@@ -27,10 +27,8 @@
     (printing cmd app-dir normalln errorln 100)))
 
 (defn css-repl-watch
-  "Build the css file in dev mode, and deploy remotely
-
-  `uberjar-aliases` is a string of keywords that should be assembled to build the jar (called with -T)
-  `app-name` if the name as found in `shadow-cljs.edn`"
+  "Task watching the tailwind `css-file` and rebuilding the css in `target-dir` at each change. Returns an exit
+  code."
   [{:keys [title _errorln]
     :as printers}
    app-dir

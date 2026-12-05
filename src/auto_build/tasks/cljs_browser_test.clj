@@ -12,7 +12,7 @@
 ; ********************************************************************************
 
 (defn cljs-browser-test*
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Watches the browser test builds of `valid-args` with shadow-cljs, their tests being run in the browser."
   [{:keys [uri-str]
     :as printers}
    app-dir
@@ -35,7 +35,8 @@
 
 
 (defn cljs-browser-test
-  "Remove file from `filepaths` and directories from `dirs`"
+  "Task watching the shadow-cljs builds of target `:browser-test` chosen on the command line among
+  `test-definitions`. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

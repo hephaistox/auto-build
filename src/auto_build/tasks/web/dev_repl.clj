@@ -26,10 +26,8 @@
   (printing (build-shadow/watch-cmd [app-name]) app-dir normalln errorln 100))
 
 (defn cljs-repl-watch
-  "Build the project in production mode, and deploy remotely
-
-  `uberjar-aliases` is a string of keywords that should be assembled to build the jar (called with -T)
-  `app-name` if the name as found in `shadow-cljs.edn`"
+  "Task watching the clojurescript build `app-name` of `shadow-cljs.edn`, recompiling it at each change.
+  Returns an exit code."
   [{:keys [title _errorln]
     :as printers}
    app-dir

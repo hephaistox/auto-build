@@ -21,6 +21,7 @@
 ;; ********************************************************************************
 
 (defn repl-fe*
+  "Watches the shadow-cljs builds `repl-aliases`. Returns the exit code."
   [{:keys [normalln]} app-dir repl-aliases]
   (let [cmd (build-shadow/watch-cmd repl-aliases)]
     (normalln "Execute" (build-cmd/to-str cmd))
@@ -31,6 +32,7 @@
         :exit)))
 
 (defn repl-fe
+  "Task watching the shadow-cljs builds `repl-aliases`, for a clojurescript repl. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

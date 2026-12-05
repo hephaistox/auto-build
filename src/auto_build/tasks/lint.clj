@@ -31,6 +31,7 @@
         vec)))
 
 (defn lint*
+  "Lints the `subdirs` of `app-dir` with clj-kondo."
   [{:keys [uri-str]
     :as printers}
    app-dir

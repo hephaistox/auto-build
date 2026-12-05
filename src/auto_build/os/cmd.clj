@@ -247,12 +247,16 @@
       (wait-for on-out on-err)))
 
 (defn print-verbosely
+  "Prints the whole execution of `cmd` when `verbose`, only its errors otherwise."
   [verbose cmd dir on-out on-err delay max-out-lines max-err-lines]
   (if verbose
     (printing cmd dir on-out on-err delay)
     (print-on-error cmd dir on-out on-err delay max-out-lines max-err-lines)))
 
 (defn execute-whateverstatus
+  "Executes `cmd` in `app-dir` whatever `previous-res` status, printing `subtitle-msg`, the command output only on
+  error unless `verbose`, and `error-msg` on failure. Returns `previous-res` with the process under `concept-kw`
+  and `:status` `:success` or `:cmd-failed`."
   [previous-res
    {:keys [normalln errorln subtitle]
     :as _printers}
@@ -274,6 +278,8 @@
            (when-not (= (:status res) :success) (errorln error-msg) {:status :cmd-failed}))))
 
 (defn analyze-res
+  "Executes `cmd` in `app-dir`, then analyzes its result with `stream-to-res-fn`, which returns a map with its own
+  `:status` and any data. Returns `previous-res` with the merged result under `concept-kw`."
   [previous-res
    {:keys [normalln errorln subtitle]
     :as _printers}
@@ -299,6 +305,7 @@
      (when-not (= (:status updated-res) :success) (errorln error-msg) {:status :cmd-failed}))))
 
 (defn analyze-if-success
+  "As `analyze-res` when `previous-res` is successful; otherwise prints that the step is skipped."
   [{previous-status :status
     :as previous-res}
    {:keys [subtitle]
@@ -323,6 +330,8 @@
     (do (subtitle "Skip:" subtitle-msg) (assoc previous-res concept-kw :skipped))))
 
 (defn execute-if-success
+  "As `execute-whateverstatus` when `previous-res` is successful; otherwise prints that the step is skipped and
+  marks `concept-kw` as `:skipped`."
   [{previous-status :status
     :as previous-res}
    {:keys [subtitle]
@@ -345,6 +354,7 @@
     (do (subtitle "Skip:" subtitle-msg) (assoc previous-res concept-kw :skipped))))
 
 (defn status-to-exit-code
+  "Prints whether the task titled `message` succeeded or failed, and returns the matching exit code (0 or 1)."
   [{:keys [status]
     :as _previous-res}
    {:keys [title-valid title-error]

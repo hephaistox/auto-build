@@ -22,7 +22,8 @@
 ;; ********************************************************************************
 
 (defn build*
-  "Generate jar"
+  "Builds the web application: frontend release of `fe-app-names` (when given), uberjar built with the
+  `uberjar-aliases` (called with -T) in `target-dir`, committed in a local repo whose remote is `repo-url`."
   [{:keys [uri-str]
     :as printers}
    app-dir
@@ -74,10 +75,11 @@
   build-exit-codes/invalid-state)
 
 (defn build
-  "Build the project in production mode, and deploy remotely
+  "Task building the web application in production mode, ready to be pushed, without pushing it.
 
-  `uberjar-aliases` is a string of keywords that should be assembled to build the jar (called with -T)
-  `fe-app-names` if the name as found in `shadow-cljs.edn`"
+  `uberjar-aliases` is a string of keywords assembled to build the jar (called with -T), `fe-app-names` the
+  frontend builds of `shadow-cljs.edn`, `env-varname` the environment variable holding the production repository
+  url. Returns an exit code."
   [{:keys [title errorln]
     :as printers}
    app-dir
@@ -96,10 +98,8 @@
       (missing-repo-url errorln env-varname))))
 
 (defn build-and-push
-  "Build the project in production mode, and deploy remotely
-
-  `uberjar-aliases` is a string of keywords that should be assembled to build the jar (called with -T)
-  `fe-app-names` if the name as found in `shadow-cljs.edn`"
+  "Task building the web application in production mode, as `build`, then pushing it to the production
+  repository. Returns an exit code."
   [{:keys [title errorln]
     :as printers}
    app-dir

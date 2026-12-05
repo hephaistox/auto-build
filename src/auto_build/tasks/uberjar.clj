@@ -21,6 +21,7 @@
 ;; ********************************************************************************
 
 (defn uberjar*
+  "Builds the uberjar in `target-dir` with `clojure -T:build compile-jar`, committed in a local repo."
   [printers app-dir target-dir]
   (-> {:status :success}
       (execute-if-success printers
@@ -44,6 +45,7 @@
 ;; ********************************************************************************
 
 (defn uberjar
+  "Task building the uberjar in `target-dir`, committed in a local repo, ready to be pushed. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

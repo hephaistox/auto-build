@@ -22,6 +22,8 @@
 ;; ********************************************************************************
 
 (defn uberjar*
+  "Builds the uberjar of the web application in `target-dir`: npm packages, release of the shadow-cljs build
+  `app-alias`, `clojure -T:uberjar`. With `repo-url`, commits it in a local repo whose remote is `repo-url`."
   ([printers app-dir app-alias target-dir] (uberjar* printers app-dir app-alias target-dir nil))
   ([printers app-dir app-alias target-dir repo-url]
    (let [shadow-cljs (build-shadow/read printers app-dir)
@@ -69,6 +71,7 @@
 ;; ********************************************************************************
 
 (defn deploy
+  "Task building the uberjar of the web application and pushing it to `repo-url`. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir
@@ -84,6 +87,7 @@
           (build-cmd/status-to-exit-code printers title-msg)))))
 
 (defn repl-cljs
+  "Task watching the shadow-cljs build `app-alias`. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir
@@ -103,7 +107,7 @@
           (build-cmd/status-to-exit-code printers title-msg)))))
 
 (defn uberjar
-  "Creates an uberjar in the `target-dir`, leave this jar locally"
+  "Task building the uberjar of the web application in `target-dir`, left locally. Returns an exit code."
   [{:keys [title]
     :as printers}
    app-dir

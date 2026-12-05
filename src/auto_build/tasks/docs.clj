@@ -1,5 +1,6 @@
 (ns auto-build.tasks.docs
-  "See docs: https://github.com/hephaistox/automaton-build/blob/main/src/bb/automaton_build/tasks/docs.clj"
+  "Publishes the documentation of a version: codox API documentation and specy pages, on GitHub Pages and in
+  the project wiki."
   (:refer-clojure :exclude [format])
   (:require
    [auto-build.os.cli-opts   :as build-cli-opts]
@@ -200,7 +201,8 @@
                       res)))))))
 
 (defn docs*
-  "Generate docs on branch `doc-branch`"
+  "Publishes the documentation of the version given with `--tag`: specy pages, codox API documentation, wiki
+  pages, then the version directory on the branch `doc-branch`, which `index.html` points to."
   [{:keys [uri-str]
     :as printers}
    app-dir
