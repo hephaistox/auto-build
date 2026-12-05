@@ -280,7 +280,7 @@
         (execute-if-success printers
                             app-dir
                             verbose
-                            ["ln" "-s" "-F" version "index.html"]
+                            ["ln" "-s" version "index.html"]
                             (str "Update latest to version " (uri-str version))
                             (str "Error when updating latest to version " (uri-str version))
                             :git-latest-updated)
