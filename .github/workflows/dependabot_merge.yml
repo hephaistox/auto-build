@@ -1,0 +1,29 @@
+name: Dependabot merge
+# A Dependabot pull request, security fix or weekly version update, is merged on main as soon as
+# « Commit validation » succeeds on its head commit (REQ-MNT-007, REQ-MNT-009). Dependabot's pushes run
+# « Commit validation » like any push; this workflow runs afterwards, with a token that can merge.
+on:
+  workflow_run:
+    workflows: ['Commit validation']
+    types: [completed]
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the validated Dependabot pull request on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --author 'app/dependabot' --state open \
+                 --json number,headRefOid -q ".[] | select(.headRefOid == \"$SHA\") | .number")
+          if [ -z "$pr" ]; then echo "No open Dependabot pull request on $BRANCH at $SHA"; exit 0; fi
+          gh pr merge "$pr" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
