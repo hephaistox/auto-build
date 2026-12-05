@@ -29,4 +29,4 @@
   * `:raw-content`
   * `:exception` (only if `:status` is `:fail`)"
   [printers app-dir content]
-  (build-edn-utils/write-edn printers (shadow-cljs-edn-filename app-dir) content))
+  (build-edn-utils/write-edn (shadow-cljs-edn-filename app-dir) printers content))

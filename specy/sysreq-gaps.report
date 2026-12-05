@@ -4,33 +4,31 @@ Rapport de couverture de specy/auto_build.sysreq (issue #34).
 Base : main.
 
 ## Coverage
-Handlers covered: 22/23 (96 %)
+Handlers covered: 23/23 (100 %)
   Handler = fonction publique de tâche appelée depuis un bb.edn : clean, clj-test, cljs-node-test, cljs-browser-test,
   copy/run, deploy, deps/task, docs, format, frontend/deploy, frontend/uberjar, frontend/repl-cljs, heph-info, init/run,
   lint, repl, repl-fe, uberjar, web/css, web/dev-repl, web/prod-build build et build-and-push, examples.
 Test assertions covered: 9/11 fichiers de test (82 %)
-Uncovered handlers:
-  - src/auto_build/tasks/frontend.clj:repl-cljs : appel à execute-if-success avec les arguments dans le désordre,
-    la fonction ne peut pas marcher (ecarts.md, E-03). Aucune exigence n'en est tirée.
+Uncovered handlers: aucun
 Uncovered test assertions:
   - test/src/auto_build/os/filename_test.clj : manipulation de chemins, détail d'implémentation.
   - env/unit/test/auto_build/os/file_test.clj (répertoires temporaires, copie, recherche) : détail d'implémentation ;
     seules read-file et write-file sont reprises (REQ-PRJ-007, REQ-PRJ-008).
 
 ## Requirement Quality
-Total requirements: 104 (fonctionnelles : 97, non fonctionnelles : 7)
-With source traceability: 104/104 (100 %)
-With rationale (::): 104/104 (100 %)
+Total requirements: 105 (fonctionnelles : 98, non fonctionnelles : 7)
+With source traceability: 105/105 (100 %)
+With rationale (::): 105/105 (100 %)
 Rationale marquée « déduite » : 7 (REQ-CLI-003, 005, REQ-CMD-007, 008, REQ-LIV-001, 003, REQ-DEV-009)
 UNCLEAR markers: 0
-Priorités : must 79, should 15, could 10
+Priorités : must 79, should 15, could 11
 
 ## Potential Gaps
 - Exigences sans élément du domaine : REQ-NFR-001 (babashka et JVM) et REQ-NFR-006 (Unix). Elles relèvent de la
   plateforme, sous le domaine : le système AutoBuild de auto_build.arch les porte. REQ-MNT-006 à 009 relèvent
   de la chaîne CI de chaque projet et de sa relecture, pas d'auto-build : aucun élément du domaine ne les reprend.
 - Tâches que n'appelle aucun projet du monorepo (E-01) : exigences gardées en priorité could (REQ-LIV-001 à 005,
-  REQ-DEV-003 à 005).
+  REQ-DEV-003 à 005, REQ-DEV-012).
 - Tests jamais lancés (E-10) : REQ-PRJ-001 à 003 sont testées en apparence, mais ces tests ne tournent pas.
 - Tâche deps du bb.edn (antq) : configuration du dépôt, sans code d'auto-build ; aucune exigence n'en est tirée.
 - Écarts détaillés : ecarts.md.

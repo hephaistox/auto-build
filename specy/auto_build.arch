@@ -199,7 +199,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009,
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005,
                      REQ-LIV-001, REQ-LIV-002, REQ-LIV-003, REQ-LIV-004, REQ-LIV-005, REQ-NFR-007,
-                     REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008,
+                     REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
                      REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012]
           realizes module Taches, module Verifications, module Versions, module PosteDeDeveloppement {
         provides LancementDesTaches
