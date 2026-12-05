@@ -1,7 +1,10 @@
 // auto-build — Fiche produit (issue #35)
-// Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), docstrings, description du dépôt
+// Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), ADR du wiki hephaistox, docstrings, description du dépôt
 // GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
-// de l'issue #34 (auto_build.sysreq, decisions.md, ecarts-et-questions.md).
+// de l'issue #34 (auto_build.sysreq, ecarts-et-questions.md).
+// Les ADR des wikis (adr.org d'auto-build, design/adr.org d'hephaistox) sont reprises ici, en contraintes et
+// en preuves ; ces pages ont été retirées le 2026-12-05. Le registre decisions.md aussi : chacune de ses
+// décisions est portée par les exigences qu'il citait, par les contraintes ci-dessous ou par auto_build.arch.
 // Ce qui vient d'une source la cite en commentaire « Source : … ». Ce qui est proposé pour la relecture (issue #36)
 // porte la mention « proposé », dans le texte ou en commentaire.
 // Les fonctionnalités décrivent l'existant (main 1116cf9) : leur statut est delivered, sauf FEAT-004 (branche init-task).
@@ -40,7 +43,7 @@ product "auto-build" {
     summary "auto-build est créé pour être utilisé par tous les autres projets et offrir REPL, tests, lint,
              documentation d'API, mise à jour des dépendances, build de jar et d'uberjar, et déploiement.
              Les gabarits et les contraintes sur les projets sont écartés."
-    source-reference "Wiki auto-build, adr.org, ADR-002 (statut Accepted)"
+    source-reference "Wiki auto-build, adr.org, ADR-002 (statut Accepted ; page retirée le 2026-12-05, reprise dans cette fiche)"
     date 2025-12-28
     confidence strong
     supports "Une seule chaîne pour tous les projets"
@@ -708,6 +711,44 @@ product "auto-build" {
     statement "auto-build est distribué sous licence Creative Commons Attribution-NonCommercial 4.0"
     source contractual
     constrains "FEAT-006"
+  }
+
+  // Source : wiki hephaistox, design/adr.org, ADR 001 « Domain code is in cljc » (statut Implemented), citée
+  // par ADR-002 comme son origine
+  constraint "Code de domaine en cljc" {
+    statement "Tout code qui ne dépend pas d'une technologie est écrit en cljc, disponible sur toutes les plateformes ;
+               chaque technologie est enveloppée dans un espace de noms dédié, les applications clientes ne dépendent
+               d'aucune technologie directement, et les automates rassemblent les technologies. auto-build vérifie,
+               teste et documente donc du clj, du cljc et du cljs"
+    source organizational
+    constrains "FEAT-003", "FEAT-007", "FEAT-009"
+  }
+
+  // Source : wiki hephaistox, design/adr.org, ADR 002 « Documentation should be as close as possible from the usage »
+  // (statut Implemented)
+  constraint "Aide au plus près de l'usage" {
+    statement "Quand une tâche échoue ou soupçonne un problème, elle affiche ce qui ne va pas et comment le corriger, au
+               lieu de renvoyer à une documentation séparée, plus coûteuse à lire et vite désalignée"
+    source organizational
+    constrains "FEAT-001", "FEAT-002"
+  }
+
+  // Source : wiki hephaistox, design/adr.org, ADR 003 « Projects define their own CICD tasks » (statut Implemented) ;
+  // bb.edn des projets ; auto_build.arch (connecteur depuis les :task du bb.edn). Question liée : Q-02
+  constraint "Tâches assemblées par chaque projet" {
+    statement "Chaque projet assemble ses tâches dans son bb.edn et y fixe ses paramètres (répertoires, alias, ports,
+               branches) ; auto-build fournit des fonctions de haut niveau pour les écrire, pas des tâches toutes faites,
+               car les technologies des automates à venir ne sont pas connues d'avance"
+    source organizational
+    constrains "FEAT-001", "FEAT-003", "FEAT-005", "FEAT-010"
+  }
+
+  // Source : wiki auto-build, adr.org, ADR-003 « REPL code has minimal footprint » (statut Accepted)
+  constraint "REPL indépendant du reste du code" {
+    statement "Les points d'entrée du REPL ne dépendent pas du reste de leur espace de noms, pour que le REPL démarre
+               même quand des dépendances sont cassées, que du code ne compile pas ou qu'une erreur survient au chargement"
+    source technical
+    constrains "FEAT-009"
   }
 
   // Questions : reprises d'ecarts-et-questions.md ; propriétaire et échéance proposés (relecture, issue #36)
