@@ -255,3 +255,20 @@
                           #(sut/check (th/recording-printers (atom []))
                                       (project {:local/root "../auto_build"} {})
                                       "main")))))))
+
+(deftest update-pins-keeps-the-file-test
+  (testing "REQ-MNT-005 Only the sha changes: the comments and the order of the file are kept"
+    (let
+      [dir (project {:git/sha latest} {})
+       deps-edn
+       (str
+        ";; why this pin\n{:deps {;; the library\n        com.github.hephaistox/auto-core {:git/sha \""
+        pinned
+        "\" :git/url \""
+        core-url
+        "\"}\n        z/z {:mvn/version \"1\"}\n        a/a {:mvn/version \"1\"}}}\n")]
+      (spit (str (fs/path dir "deps.edn")) deps-edn)
+      (with-latest {sut/auto-build-url latest
+                    core-url latest}
+                   #(is (nil? (sut/update-pins (th/recording-printers (atom [])) dir))))
+      (is (= (str/replace deps-edn pinned latest) (slurp (str (fs/path dir "deps.edn"))))))))
