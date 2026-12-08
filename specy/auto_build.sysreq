@@ -461,47 +461,54 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
-  REQ-MNT-001 "auto-build à jour avant chaque push" : ubiquitous
-    source "AC-021-01 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
-    :: "Une correction d'auto-build doit atteindre tous les projets : chacun reprend la dernière version avant de pousser.
-        Le contrôle a lieu avant le push (bb bp) et en CI, pas au commit, car un hook git n'est pas versionné"
-    "Chaque projet Hephaistox doit épingler, dans son bb.edn, le dernier commit de la branche main d'auto-build avant
-     chaque push."
+  REQ-MNT-001 "Dépendances Hephaistox à jour avant chaque push" : ubiquitous
+    source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05 et du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
+    :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
+        reprend lui-même la dernière version de ce dont il dépend avant de pousser, aucun projet ne pousse ses
+        modifications chez les autres. Le contrôle a lieu avant le push (bb bp) et en CI, pas au commit, car un hook git
+        n'est pas versionné"
+    "Chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses dépendances
+     Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets, avant chaque
+     push."
     priority must
 
-  REQ-MNT-002 "Contrôle du pin d'auto-build" : event-driven
+  REQ-MNT-002 "Contrôle des pins Hephaistox" : event-driven
     depends-on REQ-MNT-001, REQ-PRJ-011
-    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
-    :: "Rattraper un projet resté sur une ancienne version"
-    "Quand le contrôle du pin d'auto-build est lancé sur un projet, auto-build doit comparer le sha épinglé dans son
-     bb.edn au dernier commit de la branche main d'auto-build, et ne rien contrôler si le projet n'épingle pas auto-build
-     ou le prend en local."
+    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
+    :: "Rattraper un projet resté sur une ancienne version. Un sous-projet est un :local/root à l'intérieur du projet ;
+        un dépôt voisin n'en est pas un"
+    "Quand le contrôle des dépendances est lancé sur un projet, auto-build doit comparer chaque sha Hephaistox épinglé
+     dans son bb.edn, son deps.edn et ceux de ses sous-projets au dernier commit de la branche main de son dépôt, et ne
+     pas contrôler une dépendance prise en local."
     priority must
 
-  REQ-MNT-003 "Pin d'auto-build en retard" : unwanted
+  REQ-MNT-003 "Pin Hephaistox en retard" : unwanted
     depends-on REQ-MNT-002
-    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
+    source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Dire quoi faire, pas seulement que c'est faux"
-    "Si le sha épinglé n'est pas le dernier commit de la branche main d'auto-build, alors auto-build doit afficher
-     les deux sha et la commande de mise à jour, puis terminer avec le code 1."
+    "Si un sha épinglé n'est pas le dernier commit de la branche main de son dépôt, alors auto-build doit afficher
+     la dépendance, le fichier, les deux sha et la commande de mise à jour, puis terminer avec le code 1."
     priority must
 
-  REQ-MNT-004 "Dernier commit d'auto-build illisible" : unwanted
+  REQ-MNT-004 "Dernier commit illisible" : unwanted
     depends-on REQ-MNT-002
-    source "AC-021-03 ; code : src/auto_build/tasks/maintenance.clj:check-auto-build"
-    :: "Ne pas déclarer à jour un pin qu'on n'a pas pu comparer"
-    "Si le dernier commit de la branche main d'auto-build ne peut pas être lu, alors auto-build doit afficher l'adresse
-     du dépôt qu'il n'a pas pu lire et terminer avec le code 1."
+    source "AC-021-03 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
+    :: "Ne pas déclarer à jour un pin qu'on n'a pas pu comparer. Le dépôt est :hephaistox/url, sinon :git/url, sinon
+        celui qui porte le nom de l'artefact"
+    "Si le dernier commit de la branche main du dépôt d'une dépendance Hephaistox ne peut pas être lu, alors auto-build
+     doit afficher l'adresse du dépôt qu'il n'a pas pu lire et terminer avec le code 1."
     priority must
 
   REQ-MNT-005 "Mise à jour des dépendances" : event-driven
     depends-on REQ-PRJ-012
-    source "AC-022-01 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
-    :: "Les dépendances Hephaistox restent épinglées par les tâches local et latest du monorepo ; les actions GitHub
-        sont confiées à Dependabot"
-    "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler auto-build sur
-     le dernier commit de sa branche main, puis passer chaque autre dépendance Clojure du deps.edn et du bb.edn
-     à sa dernière version publiée, sauf les dépendances Hephaistox."
+    source "AC-022-01 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
+    :: "Le projet tient lui-même toutes ses dépendances à jour, celles d'Automaton comprises : elles suivent la branche
+        main de leur dépôt, pas une version publiée. Les tâches local et latest du monorepo restent pour le développement
+        entre dépôts ; les actions GitHub sont confiées à Dependabot"
+    "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler chaque dépendance
+     Hephaistox du bb.edn, du deps.edn et de ceux des sous-projets sur le dernier commit de la branche main de son
+     dépôt, puis passer chaque autre dépendance Clojure à sa dernière version publiée, puis aligner le paquet npm
+     shadow-cljs sur la version de son jar."
     priority must
 
   REQ-MNT-006 "Mises à jour proposées chaque semaine" : event-driven
@@ -534,6 +541,16 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         une mise à jour fusionnée reste visible et réversible (risque « Mise à jour défaillante fusionnée sans relecture »)"
     "Quand la validation des commits réussit sur une mise à jour proposée automatiquement, la chaîne CI doit la fusionner
      sur la branche main sans intervention."
+    priority must
+
+  REQ-MNT-010 "shadow-cljs identique en npm et en Clojure" : unwanted
+    depends-on REQ-MNT-005
+    source "décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-shadow-cljs"
+    :: "shadow-cljs prévient, et peut échouer, quand son paquet npm et son jar n'ont pas la même version. Dependabot
+        ne doit donc pas monter le paquet npm seul"
+    "Si la version du paquet shadow-cljs du package.json d'un projet diffère de celle du jar thheller/shadow-cljs de
+     son deps.edn, alors le contrôle des dépendances doit afficher les deux versions et la commande de mise à jour, puis
+     terminer avec le code 1."
     priority must
 }
 

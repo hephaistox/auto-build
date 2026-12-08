@@ -5,6 +5,7 @@
    [auto-build.test-helpers      :as th]
    [babashka.fs                  :as fs]
    [clojure.edn                  :as edn]
+   [clojure.string               :as str]
    [clojure.test                 :refer [deftest is testing]]))
 
 (deftest parse-ls-remote-test
@@ -75,22 +76,135 @@
       (is (= 1 exit-code))
       (is (th/printed? printed :errorln sut/auto-build-url)))))
 
+(def core-url "https://github.com/hephaistox/auto-core")
+
+(defn- sub-project
+  "Writes `deps-edn` as the `deps.edn` of `dir`/`sub`."
+  [dir sub deps-edn]
+  (fs/create-dirs (fs/path dir sub))
+  (spit (str (fs/path dir sub "deps.edn")) (pr-str deps-edn)))
+
+(defn- read-edn [& path] (edn/read-string (slurp (str (apply fs/path path)))))
+
+(deftest project-dirs-test
+  (testing "The sub-projects are the :local/root inside the project, followed transitively"
+    (let [dir (project nil
+                       {:deps {'a/clj {:local/root "clj"}}
+                        :aliases {:dev {:extra-deps {'a/cljs {:local/root "cljs"}}}}})]
+      (sub-project dir "clj" {:deps {'a/cljc {:local/root "../cljc"}}})
+      (sub-project dir "cljc" {})
+      (sub-project dir "cljs" {:deps {'x/sibling {:local/root "../../elsewhere"}}})
+      (is (= #{"" "clj" "cljs" "cljc"}
+             (set (map #(str (fs/relativize (fs/canonicalize dir) (fs/canonicalize %)))
+                       (sut/project-dirs (th/recording-printers (atom [])) dir))))
+          "a sibling repository is not a sub-project"))))
+
+(deftest hephaistox-pins-test
+  (let [dir (project {:git/sha pinned}
+                     {:deps {'a/clj {:local/root "clj"}
+                             'metosin/malli {:mvn/version "1"}}})]
+    (sub-project dir
+                 "clj"
+                 {:deps {'com.github.hephaistox/auto-core {:git/sha pinned
+                                                           :git/url core-url}
+                         'com.github.hephaistox/auto-opti {:local/root "../../auto_opti"}}})
+    (is (= #{[:bb [:deps sut/auto-build-alias :git/sha]]
+             [:deps [:deps 'com.github.hephaistox/auto-core :git/sha]]}
+           (set (map (juxt :file :path)
+                     (sut/hephaistox-pins (th/recording-printers (atom [])) dir))))
+        "the pins of bb.edn and of the sub-projects, not the local ones nor the others")))
+
+(deftest dep-url-test
+  (is (= "u"
+         (sut/dep-url 'com.github.hephaistox/auto-core
+                      {:hephaistox/url "u"
+                       :git/url "g"})))
+  (is (= "g" (sut/dep-url 'com.github.hephaistox/auto-core {:git/url "g"})))
+  (is (= "https://github.com/hephaistox/auto-build.git" (sut/dep-url sut/auto-build-alias {}))))
+
+(defn- with-latest
+  "Runs `f` with each repository's latest sha read from `shas`, a map url -> sha."
+  [shas f]
+  (with-redefs [sut/latest-sha (fn [url _] (get shas url))] (f)))
+
+(deftest check-pins-test
+  (let [dir (project {:git/sha latest} {:deps {'a/clj {:local/root "clj"}}})]
+    (sub-project dir
+                 "clj"
+                 {:deps {'com.github.hephaistox/auto-core {:git/sha pinned
+                                                           :git/url core-url}}})
+    (testing
+      "Every hephaistox pin, sub-projects included, is compared to the main of its repository"
+      (is (nil? (with-latest {sut/auto-build-url latest
+                              core-url pinned}
+                             #(sut/check-pins (th/recording-printers (atom [])) dir)))))
+    (testing "An outdated pin prints both shas and the update command, and ends with 1"
+      (let [printed (atom [])]
+        (is (= 1
+               (with-latest {sut/auto-build-url latest
+                             core-url latest}
+                            #(sut/check-pins (th/recording-printers printed) dir))))
+        (is (th/printed? printed :errorln "auto-core"))
+        (is (th/printed? printed :errorln pinned))
+        (is (th/printed? printed :errorln "`bb deps`"))))
+    (testing "A repository that can't be read fails the check"
+      (let [printed (atom [])]
+        (is (= 1
+               (with-latest {sut/auto-build-url latest}
+                            #(sut/check-pins (th/recording-printers printed) dir))))
+        (is (th/printed? printed :errorln core-url))))))
+
+(defn- package
+  [dir version]
+  (spit
+   (str (fs/path dir "package.json"))
+   (str "{\n    \"devDependencies\": {\n        \"shadow-cljs\": \"^" version "\"\n    }\n}\n")))
+
+(deftest shadow-cljs-test
+  (let [dir (project nil
+                     {:aliases {:cljs {:extra-deps {sut/shadow-cljs-alias {:mvn/version
+                                                                           "3.5.15"}}}}})
+        printers (th/recording-printers (atom []))]
+    (package dir "3.5.15")
+    (is (= "3.5.15" (sut/shadow-cljs-jar-version printers dir)))
+    (is (= "3.5.15" (sut/shadow-cljs-npm-version dir)))
+    (is (nil? (sut/check-shadow-cljs printers dir)) "the same version")
+    (package dir "3.4.12")
+    (is (= 1 (sut/check-shadow-cljs printers dir)) "two versions")
+    (testing "aligned on the jar, range prefix and layout kept, lock updated"
+      (let [cmds (atom [])]
+        (with-redefs [build-cmd/printing (fn [cmd & _] (swap! cmds conj cmd) {:status :success})]
+          (is (nil? (sut/align-shadow-cljs printers dir))))
+        (is (str/includes? (slurp (str (fs/path dir "package.json")))
+                           "        \"shadow-cljs\": \"^3.5.15\""))
+        (is (= [["npm" "install" "--package-lock-only" "--ignore-scripts"]] @cmds))))
+    (testing "nothing to check without package.json"
+      (is (nil? (sut/check-shadow-cljs printers (project nil {})))))))
+
 (deftest upgrade-test
   (testing
-    "REQ-MNT-005 auto-build is pinned on its latest commit, then the other deps upgraded, but hephaistox ones"
-    (let [dir (project {:git/sha pinned}
-                       {:deps {'com.github.hephaistox/auto-core {:git/sha pinned}}})
+    "REQ-MNT-005 The hephaistox pins follow their main, then the other deps are upgraded, but hephaistox ones"
+    (let [dir (project {:git/sha pinned} {:deps {'a/clj {:local/root "clj"}}})
           steps (atom [])]
-      (with-redefs [sut/latest-auto-build-sha (constantly latest)
-                    build-cmd/printing (fn [cmd & _]
-                                         (swap! steps conj
-                                           [(get-in (edn/read-string (slurp
-                                                                      (str (fs/path dir "bb.edn"))))
-                                                    [:deps sut/auto-build-alias :git/sha])
-                                            cmd])
-                                         {:status :success})]
+      (sub-project dir
+                   "clj"
+                   {:deps {'com.github.hephaistox/auto-core {:git/sha pinned
+                                                             :git/url core-url}}})
+      (with-redefs [sut/latest-sha (fn [url _]
+                                     (get {sut/auto-build-url latest
+                                           core-url latest}
+                                          url))
+                    build-cmd/printing
+                    (fn [cmd & _]
+                      (swap! steps conj
+                        [(get-in (read-edn dir "bb.edn") [:deps sut/auto-build-alias :git/sha])
+                         (get-in (read-edn dir "clj" "deps.edn")
+                                 [:deps 'com.github.hephaistox/auto-core :git/sha])
+                         cmd])
+                      {:status :success})]
         (is (= 0 (sut/upgrade (th/recording-printers (atom [])) dir))))
       (is (= [[latest
+               latest
                ["clojure"
                 "-M:antq"
                 "--upgrade"
@@ -99,4 +213,4 @@
                 "--exclude=com.github.hephaistox/auto-build"
                 "--exclude=com.github.hephaistox/auto-core"]]]
              @steps)
-          "antq runs once auto-build is pinned"))))
+          "antq runs once every hephaistox dependency is pinned, and leaves them alone"))))
