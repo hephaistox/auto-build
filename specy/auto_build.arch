@@ -6,6 +6,8 @@
 // Couches du code : tasks/ (une tâche par espace de noms) → project/ (fichiers du projet) → os/, code/, data/ (système)
 // et echo/ (affichage). Aucune couche basse n'appelle une couche haute.
 // Les bibliothèques et les versions des outils sont dans stack-binding.yaml.
+// Convention de données : une chaîne ne sert qu'à l'affichage ; toute autre valeur énumérable est un mot-clé, jamais
+// une chaîne.
 
 architecture AutoBuildArchitecture :: "Construire, vérifier et publier les projets Hephaistox avec les mêmes tâches" {
   domain-source "auto_build.domain"
