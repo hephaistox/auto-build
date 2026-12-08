@@ -305,7 +305,8 @@ requirements "Qualité du code" scoped-to Qualite {
     source "AC-008-01 ; code : bb.edn:bp"
     :: "Échouer vite en local plutôt qu'en CI. Défini dans le bb.edn d'auto-build et repris par les projets"
     "Quand un développeur lance la vérification avant push, auto-build doit exécuter dans l'ordre le formatage,
-     le lint, le contrôle des dépendances locales et tous les tests Clojure, en s'arrêtant au premier échec."
+     le lint, le contrôle des dépendances (bloquant seulement vers main, REQ-MNT-011) et tous les tests Clojure, en
+     s'arrêtant au premier échec."
     priority should
 }
 
@@ -461,15 +462,14 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
-  REQ-MNT-001 "Dépendances Hephaistox à jour avant chaque push" : ubiquitous
+  REQ-MNT-001 "Dépendances Hephaistox à jour sur main" : ubiquitous
     source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05 et du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
-        reprend lui-même la dernière version de ce dont il dépend avant de pousser, aucun projet ne pousse ses
-        modifications chez les autres. Le contrôle a lieu avant le push (bb bp) et en CI, pas au commit, car un hook git
-        n'est pas versionné"
-    "Chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses dépendances
-     Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets, avant chaque
-     push."
+        reprend lui-même la dernière version de ce dont il dépend, aucun projet ne pousse ses modifications chez les
+        autres. La branche main pointe sur les branches main ; une branche de travail reste libre d'épingler un commit
+        donné ou un répertoire local (REQ-MNT-011)"
+    "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
+     dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets."
     priority must
 
   REQ-MNT-002 "Contrôle des pins Hephaistox" : event-driven
@@ -551,6 +551,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     "Si la version du paquet shadow-cljs du package.json d'un projet diffère de celle du jar thheller/shadow-cljs de
      son deps.edn, alors le contrôle des dépendances doit afficher les deux versions et la commande de mise à jour, puis
      terminer avec le code 1."
+    priority must
+
+  REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
+    depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
+    source "décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
+    :: "On travaille sur une branche à soi, épinglée sur un commit ou en local, sans être bloqué ; c'est l'arrivée sur
+        main qui exige des dépendances à jour. La branche visée est la base de la pull request en CI, sinon la branche
+        courante. Le contrôle tourne sur chaque pull request vers main et sur main ; le dépôt étant sur l'offre gratuite
+        de GitHub, il signale sans pouvoir interdire la fusion"
+    "Tant que la branche visée n'est pas main, le contrôle des dépendances doit signaler un pin Hephaistox en retard,
+     une dépendance Hephaistox locale ou un écart de version de shadow-cljs sans échouer ; vers main, il doit terminer
+     avec le code 1."
     priority must
 }
 

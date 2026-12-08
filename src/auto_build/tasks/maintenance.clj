@@ -318,13 +318,91 @@
           (errorln "npm failed to update the lock")
           auto-build.os.exit-codes/general-errors)))))
 
-(defn check
-  "Returns `nil` if the dependencies of `app-dir` are up to date as `upgrade` leaves them (hephaistox pins
-  and shadow-cljs), an exit code otherwise."
+(defn local-hephaistox-deps
+  "The hephaistox dependencies `app-dir` takes from a directory outside of it (`bb local`): in its
+  `bb.edn`, and in the `deps.edn` of the project and of its sub-projects. Each is a map with `:file`,
+  `:dep-alias` and `:local/root`."
   [printers app-dir]
-  (let [pins (check-pins printers app-dir)
-        shadow (check-shadow-cljs printers app-dir)]
-    (or pins shadow)))
+  (let [root (str (fs/canonicalize app-dir))
+        outside? (fn [dir local-root]
+                   (let [c (str (fs/canonicalize (fs/path dir local-root)))]
+                     (not (or (= c root) (str/starts-with? c (str root "/"))))))]
+    (concat (for [[dep-alias dep] (:deps (:edn (pd/read-bb printers app-dir)))
+                  :let [local-root (:local/root dep)]
+                  :when (and (hephaistox-dep? dep-alias) local-root (outside? app-dir local-root))]
+              {:file (str (fs/path app-dir "bb.edn"))
+               :dep-alias dep-alias
+               :local/root local-root})
+            (for [dir (project-dirs printers app-dir)
+                  [_ deps] (deps-maps (:edn (pd/read printers dir)))
+                  [dep-alias dep] deps
+                  :let [local-root (:local/root dep)]
+                  :when (and (hephaistox-dep? dep-alias) local-root (outside? dir local-root))]
+              {:file (str (fs/path dir "deps.edn"))
+               :dep-alias dep-alias
+               :local/root local-root}))))
+
+(defn check-local-deps
+  "Returns `nil` if no hephaistox dependency of `app-dir` is taken from a local directory, an exit code
+  otherwise."
+  [{:keys [errorln normalln subtitle uri-str]
+    :as printers}
+   app-dir]
+  (subtitle "Check no hephaistox dependency is taken from a local directory")
+  (if-let [locals (seq (local-hephaistox-deps printers app-dir))]
+    (do (doseq [{:keys [file dep-alias]
+                 :as l}
+                locals]
+          (errorln (uri-str dep-alias)
+                   "is taken from"
+                   (uri-str (:local/root l))
+                   "in"
+                   (uri-str file)
+                   "- run `bb latest` from the monorepo"))
+        auto-build.os.exit-codes/general-errors)
+    (do (normalln "No local hephaistox dependency") nil)))
+
+(def enforced-branch
+  "The branch the dependencies must be up to date for: `main` points at the `main` of its dependencies."
+  "main")
+
+(defn target-branch
+  "The branch the work of `app-dir` goes to: the base branch of a pull request in CI (`GITHUB_BASE_REF`),
+  else the branch CI runs on (`GITHUB_REF_NAME`), else the current git branch. `env` defaults to the
+  process environment."
+  ([app-dir] (target-branch app-dir (System/getenv)))
+  ([app-dir env]
+   (or (not-empty (get env "GITHUB_BASE_REF"))
+       (not-empty (get env "GITHUB_REF_NAME"))
+       (let [{:keys [status out-stream]}
+             (build-cmd/as-string ["git" "rev-parse" "--abbrev-ref" "HEAD"] app-dir)]
+         (when (= :success status)
+           (some-> out-stream
+                   first
+                   str/trim
+                   not-empty))))))
+
+(defn check
+  "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`,
+  none taken from a local directory, shadow-cljs the same in npm and in clojure. Towards `main`
+  (`target-branch`), a gap ends with an exit code; on another branch it is only told, so a work branch
+  can pin a given commit or a local directory."
+  ([printers app-dir] (check printers app-dir (target-branch app-dir)))
+  ([{:keys [normalln uri-str]
+     :as printers}
+    app-dir
+    branch]
+   (let [results [(check-pins printers app-dir)
+                  (check-local-deps printers app-dir)
+                  (check-shadow-cljs printers app-dir)]
+         failed (some identity results)]
+     (cond
+       (not failed) nil
+       (= enforced-branch branch) failed
+       :else (do (normalln "Not blocking: the target branch is" (uri-str branch)
+                           "- the dependencies must be up to date only to go to" (uri-str
+                                                                                  enforced-branch))
+                 nil)))))
 
 (defn upgrade-clojure-deps
   "Upgrades the clojure dependencies of `app-dir` with antq. Returns `nil` on success, an exit

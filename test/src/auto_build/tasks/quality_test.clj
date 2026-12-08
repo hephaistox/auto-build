@@ -153,9 +153,9 @@
 
 (deftest bp-test
   (testing
-    "REQ-QUA-010 Before pushing: format, lint, local deps check, then all Clojure tests, until the first failure"
+    "REQ-QUA-010 Before pushing: format, lint, dependencies check, then all Clojure tests, until the first failure"
     (let [task (str (get-in (edn/read-string (slurp "bb.edn")) [:tasks 'bp :task]))
-          steps ["format)" "lint)" "(td/task" "clj-test)"]]
+          steps ["format)" "lint)" "deps-check)" "clj-test)"]]
       (is (every? #(str/includes? task %) steps) task)
       (is (apply < (map #(str/index-of task %) steps)))
       (is (str/includes? task "(or ") "The steps stop at the first non zero exit code")

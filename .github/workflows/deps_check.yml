@@ -1,0 +1,32 @@
+name: Dependencies up to date
+# Shared by the hephaistox projects, copied from auto-build by `bb copy`.
+# `main` points at the `main` of its dependencies (REQ-MNT-001, REQ-MNT-011): before a pull request is
+# merged on main, and on main itself, `bb deps-check` fails when a hephaistox pin is behind the main of
+# its repository, a hephaistox dependency is local, or shadow-cljs differs between npm and clojure.
+# A work branch is free to pin a given commit or a local directory: it is not checked here.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  deps-check:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install babashka
+        # Same pin as « Commit validation »
+        uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 #v13.7.0
+        with:
+          cli: 1.12.8.1686
+          bb: 1.13.230
+      - name: Dependencies up to date for main
+        run: bb deps-check
