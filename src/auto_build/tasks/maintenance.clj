@@ -193,6 +193,13 @@
 
 (defn- pin-file [{:keys [file dir]}] (str (fs/path dir (if (= :bb file) "bb.edn" "deps.edn"))))
 
+(defn replace-sha
+  "Replaces `old-sha` by `new-sha` in the text of `file`. Only the sha changes: the comments, the order
+  and the layout of the file are kept, which rewriting the edn would lose."
+  [file old-sha new-sha]
+  (let [content (slurp file)]
+    (when (str/includes? content old-sha) (spit file (str/replace content old-sha new-sha)))))
+
 (defn check-pins
   "Returns `nil` if every hephaistox dependency of `app-dir` is pinned on the latest commit of the `main`
   of its repository, an exit code otherwise."
@@ -232,20 +239,18 @@
    app-dir]
   (subtitle "Pin the hephaistox dependencies on the latest commit of their main")
   (let [failures (->> (pins-with-latest (hephaistox-pins printers app-dir) app-dir)
-                      (keep (fn [{:keys [file dir path dep-alias url latest]
-                                  :as pin}]
-                              (case (pin-status pin latest)
-                                :unknown-latest (do (errorln "Can't read the latest commit of"
-                                                             (uri-str url))
-                                                    :failed)
-                                :outdated (do (if (= :bb file)
-                                                (pd/update-bb-edn printers dir path latest)
-                                                (pd/update-deps-edn printers dir path latest))
-                                              (normalln (uri-str dep-alias)
-                                                        "is now pinned on" (uri-str latest)
-                                                        "in" (uri-str (pin-file pin)))
-                                              nil)
-                                nil)))
+                      (keep
+                       (fn [{:keys [dep-alias url latest]
+                             :as pin}]
+                         (case (pin-status pin latest)
+                           :unknown-latest
+                           (do (errorln "Can't read the latest commit of" (uri-str url)) :failed)
+                           :outdated (do (replace-sha (pin-file pin) (:git/sha (:dep pin)) latest)
+                                         (normalln (uri-str dep-alias)
+                                                   "is now pinned on" (uri-str latest)
+                                                   "in" (uri-str (pin-file pin)))
+                                         nil)
+                           nil)))
                       doall)]
     (when (seq failures) auto-build.os.exit-codes/general-errors)))
 
