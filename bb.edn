@@ -3,11 +3,11 @@
  :tasks
  {:requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
   bp {:doc "To fail fast before git pushing a version"
-      :requires [[auto-build.echo :refer [level1-header]] [auto-build.tasks.deps :as td]]
+      :requires [[auto-build.echo :refer [level1-header]]]
       :task (binding [exit (fn [exit-code & _] (when-not (zero? exit-code) exit-code))]
               (-> (or (run 'format)
                       (run 'lint)
-                      (td/task level1-header ".")
+                      (run 'deps-check)
                       (binding [*command-line-args* (conj *command-line-args* "all")]
                         (run 'clj-test))
                       auto-build.os.exit-codes/ok)
@@ -35,11 +35,18 @@
                      [auto-build.echo :refer [level1-header]]]
           :task (-> (task-deploy/deploy level1-header "." "main" (current-task))
                     exit)}
-  deps {:doc "Upgrade dependencies: auto-build pin and clojure ones"
-        :requires [[auto-build.tasks.maintenance :as maintenance]
-                   [auto-build.echo :refer [level1-header]]]
-        :task (-> (maintenance/upgrade level1-header ".")
-                  exit)}
+  deps
+  {:doc
+   "Upgrade dependencies: hephaistox pins on their main, clojure ones, shadow-cljs npm on its jar"
+   :requires [[auto-build.tasks.maintenance :as maintenance]
+              [auto-build.echo :refer [level1-header]]]
+   :task (-> (maintenance/upgrade level1-header ".")
+             exit)}
+  deps-check {:doc "Dependencies up to date for main: hephaistox pins, no local one, shadow-cljs"
+              :requires [[auto-build.tasks.maintenance :as maintenance]
+                         [auto-build.echo :refer [level1-header]]]
+              :task (-> (or (maintenance/check level1-header ".") 0)
+                        exit)}
   docs {:doc "Docs"
         :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
         :task (->

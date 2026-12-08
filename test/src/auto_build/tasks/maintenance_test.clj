@@ -214,3 +214,44 @@
                 "--exclude=com.github.hephaistox/auto-core"]]]
              @steps)
           "antq runs once every hephaistox dependency is pinned, and leaves them alone"))))
+
+(deftest local-hephaistox-deps-test
+  (let [dir (project {:local/root "../auto_build"}
+                     {:deps {'a/clj {:local/root "clj"}
+                             'com.github.hephaistox/auto-web-cljc {:local/root "clj"}}})]
+    (sub-project dir
+                 "clj"
+                 {:deps {'com.github.hephaistox/auto-core {:local/root "../../auto_core"}}})
+    (is (= #{sut/auto-build-alias 'com.github.hephaistox/auto-core}
+           (set (map :dep-alias (sut/local-hephaistox-deps (th/recording-printers (atom [])) dir))))
+        "a sub-project of the repository is not a local dependency, a sibling one is")))
+
+(deftest target-branch-test
+  (is (= "main"
+         (sut/target-branch "."
+                            {"GITHUB_BASE_REF" "main"
+                             "GITHUB_REF_NAME" "27/merge"}))
+      "a pull request goes to its base branch")
+  (is (= "main"
+         (sut/target-branch "."
+                            {"GITHUB_BASE_REF" ""
+                             "GITHUB_REF_NAME" "main"}))
+      "a push in CI goes to its own branch"))
+
+(deftest check-test
+  (let [dir (project {:git/sha pinned} {})]
+    (with-latest {sut/auto-build-url latest}
+                 (fn []
+                   (testing "REQ-MNT-011 Towards main, a gap ends with 1"
+                     (is (= 1 (sut/check (th/recording-printers (atom [])) dir "main"))))
+                   (testing "REQ-MNT-011 On a work branch, a gap is told without failing"
+                     (let [printed (atom [])]
+                       (is (nil? (sut/check (th/recording-printers printed) dir "feature")))
+                       (is (th/printed? printed :errorln pinned))
+                       (is (th/printed? printed :normalln "Not blocking"))))))
+    (testing "REQ-MNT-011 A local hephaistox dependency fails towards main"
+      (is (= 1
+             (with-latest {}
+                          #(sut/check (th/recording-printers (atom []))
+                                      (project {:local/root "../auto_build"} {})
+                                      "main")))))))
