@@ -134,7 +134,7 @@
                  {:deps {'com.github.hephaistox/auto-core {:git/sha pinned
                                                            :git/url core-url}}})
     (testing
-      "Every hephaistox pin, sub-projects included, is compared to the main of its repository"
+      "REQ-MNT-002 Every hephaistox pin, sub-projects included, is compared to the main of its repository"
       (is (nil? (with-latest {sut/auto-build-url latest
                               core-url pinned}
                              #(sut/check-pins (th/recording-printers (atom [])) dir)))))
@@ -147,7 +147,7 @@
         (is (th/printed? printed :errorln "auto-core"))
         (is (th/printed? printed :errorln pinned))
         (is (th/printed? printed :errorln "`bb deps`"))))
-    (testing "A repository that can't be read fails the check"
+    (testing "REQ-MNT-004 A repository that can't be read fails the check"
       (let [printed (atom [])]
         (is (= 1
                (with-latest {sut/auto-build-url latest}
@@ -168,9 +168,9 @@
     (package dir "3.5.15")
     (is (= "3.5.15" (sut/shadow-cljs-jar-version printers dir)))
     (is (= "3.5.15" (sut/shadow-cljs-npm-version dir)))
-    (is (nil? (sut/check-shadow-cljs printers dir)) "the same version")
+    (is (nil? (sut/check-shadow-cljs printers dir)) "REQ-MNT-010 the same version")
     (package dir "3.4.12")
-    (is (= 1 (sut/check-shadow-cljs printers dir)) "two versions")
+    (is (= 1 (sut/check-shadow-cljs printers dir)) "REQ-MNT-010 two versions fail the check")
     (testing "aligned on the jar, range prefix and layout kept, lock updated"
       (let [cmds (atom [])]
         (with-redefs [build-cmd/printing (fn [cmd & _] (swap! cmds conj cmd) {:status :success})]
