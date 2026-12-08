@@ -30,6 +30,6 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - For cli user interaction, execute commands with feedbacks on the cli, as a sequence of tasks organized as a tree
 
 * LICENCE
-See license information in [[LICENSE.md][Attribution-NonCommercial 4.0 International]]
+See the license in [[LICENSE.md]].
 
 Copyright © 2020-2025 Hephaistox
