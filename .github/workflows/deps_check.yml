@@ -28,6 +28,6 @@ jobs:
         uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 #v13.7.0
         with:
           cli: 1.12.8.1686
-          bb: 1.13.230
+          bb: 1.13.231
       - name: Dependencies up to date for main
         run: bb deps-check
