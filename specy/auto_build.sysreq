@@ -553,6 +553,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      terminer avec le code 1."
     priority must
 
+  REQ-MNT-012 "Versions des outils de la chaîne à jour" : event-driven
+    depends-on REQ-MNT-005
+    source "AC-022-06 ; socle REQ-CHD-012, REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-09 ; code : src/auto_build/tasks/tool_versions.clj"
+    :: "Le socle veut des outils à version fixée, et des versions qui suivent les mises à jour : ni Dependabot ni antq
+        ne lisent ces numéros. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa
+        seule version majeure, ou le passage à une autre version majeure, relève d'une décision ; une dernière version
+        illisible est signalée sans arrêter les autres mises à jour"
+    "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
+     version publiée chaque version fixée d'un outil de la chaîne dans les workflows GitHub et les scripts shell du
+     projet : CLI Clojure, babashka, clj-kondo et zprint, et Java dans sa version majeure."
+    priority must
+
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
     source "décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
