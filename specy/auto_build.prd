@@ -573,6 +573,7 @@ product "auto-build" {
           AC-022-03 "Une faille publiée sur une action GitHub ou un paquet npm donne lieu à une pull request de correction"
           AC-022-04 "Une mise à jour dont la validation échoue n'est pas fusionnée"
           AC-022-05 "Une mise à jour dont la validation réussit est fusionnée sur main sans intervention"
+          AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
         }
       }
     }

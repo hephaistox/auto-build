@@ -2,13 +2,15 @@
   "Keeps a project's dependencies up to date, by the project itself: each hephaistox dependency it pins
   (`auto-build` in its `bb.edn`, `auto-core`, `auto-web`... in its `deps.edn` and the ones of its
   sub-projects) follows the `main` branch of its repository, its other clojure dependencies are upgraded
-  with antq, and the `shadow-cljs` npm package follows the `thheller/shadow-cljs` jar."
+  with antq, the `shadow-cljs` npm package follows the `thheller/shadow-cljs` jar, and the tools of its chain
+  follow their latest version (`auto-build.tasks.tool-versions`)."
   (:require
-   [auto-build.os.cmd       :as build-cmd]
+   [auto-build.os.cmd              :as build-cmd]
    [auto-build.os.exit-codes]
-   [auto-build.project.deps :as pd]
-   [babashka.fs             :as fs]
-   [clojure.string          :as str]))
+   [auto-build.project.deps        :as pd]
+   [auto-build.tasks.tool-versions :as tool-versions]
+   [babashka.fs                    :as fs]
+   [clojure.string                 :as str]))
 
 (def auto-build-url "https://github.com/hephaistox/auto-build.git")
 
@@ -427,9 +429,10 @@
 
 (defn upgrade
   "Upgrades the dependencies of `app-dir`: the hephaistox pins (`auto-build` included), then the other
-  clojure dependencies, then the `shadow-cljs` npm package. Returns an exit code."
+  clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain. Returns an exit code."
   [printers app-dir]
   (or (update-pins printers app-dir)
       (upgrade-clojure-deps printers app-dir)
       (align-shadow-cljs printers app-dir)
+      (tool-versions/update-tool-versions printers app-dir)
       auto-build.os.exit-codes/ok))
