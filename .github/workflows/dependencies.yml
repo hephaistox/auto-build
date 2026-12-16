@@ -1,6 +1,8 @@
 name: Dependencies
-# Once a week, `bb deps` pins auto-build on its latest commit and upgrades the clojure dependencies
-# with antq; GitHub actions and npm are left to Dependabot (.github/dependabot.yml). The changes are
+# Once a week, `bb deps` pins each hephaistox dependency on the latest commit of its main, upgrades the
+# other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
+# latest version (REQ-MNT-005, REQ-MNT-012); GitHub actions and npm are left to Dependabot
+# (.github/dependabot.yml). The changes are
 # proposed on the `deps/weekly` branch with a pull request, « Commit validation » is run on that branch
 # (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
 # on main when it succeeds (REQ-MNT-006, REQ-MNT-009).
