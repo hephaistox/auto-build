@@ -1,6 +1,7 @@
 (ns auto-build.ci-test
   "The CI chain of auto-build, whose workflows are copied in every hephaistox project."
   (:require
+   [auto-build.tasks.docs]
    [clojure.edn    :as edn]
    [clojure.string :as str]
    [clojure.test   :refer [deftest is testing]]))
@@ -49,7 +50,21 @@
       (is (str/includes? (workflow "dependabot_merge.yml") "gh pr merge")))))
 
 (def ^:private workflows
-  ["commit_validation.yml" "dependencies.yml" "dependabot_merge.yml" "deps_check.yml"])
+  ["commit_validation.yml" "dependencies.yml" "dependabot_merge.yml" "deps_check.yml" "docs.yml"])
+
+(deftest docs-test
+  (let [wf (workflow "docs.yml")]
+    (testing
+      "REQ-DOC-010 A pushed tag publishes the documentation of its version, in gh-pages and in the wiki"
+      (is (includes-all? wf
+                         ["tags: ['*']"
+                          "contents: write"
+                          ".wiki.git\" docs/wiki"
+                          "SPECY_REF="
+                          "bb docs -t \"$TAG\" -m \"$message\""]))
+      (is (< (str/index-of wf "Clone the wiki") (str/index-of wf "bb docs -t"))))
+    (testing "REQ-DOC-006 The models are read in specs/, as in every hephaistox project"
+      (is (= "specs" auto-build.tasks.docs/specy-dir)))))
 
 (deftest fixed-versions-test
   (doseq [file workflows

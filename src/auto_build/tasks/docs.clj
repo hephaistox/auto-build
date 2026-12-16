@@ -41,7 +41,7 @@
   "Markdown pages written by hand, as declared in the `:doc-paths` of the codox alias of every project."
   "docs/codox")
 
-(def specy-dir "Specy models of the project." "specy")
+(def specy-dir "Specy models of the project, in every hephaistox project." "specs")
 
 (def specy-kinds
   "Specy model extensions, in reading order, with the title of their page."

@@ -8,20 +8,20 @@
    [clojure.test            :refer [deftest is testing]]))
 
 (deftest specy-page-name-test
-  (is (= "auto_build-prd.md" (sut/specy-page-name "specy/auto_build.prd"))
+  (is (= "auto_build-prd.md" (sut/specy-page-name "specs/auto_build.prd"))
       "A single dot, as codox reads the format after the first one"))
 
 (deftest specy-md-cmd-test
-  (is (= ["specy" "convert" "--strict" "-t" "md" "-o" "out.md" "specy/a.prd"]
-         (sut/specy-md-cmd "specy/a.prd" "out.md"))))
+  (is (= ["specy" "convert" "--strict" "-t" "md" "-o" "out.md" "specs/a.prd"]
+         (sut/specy-md-cmd "specs/a.prd" "out.md"))))
 
 (deftest specy-page-test
   (testing "The front matter is replaced by a title naming the model"
     (is (= "# Spécification : fiche produit (a.prd)\n\n# product a\n"
-           (sut/specy-page "fiche produit" "specy/a.prd" "---\nspecy: prd\n---\n# product a\n"))))
+           (sut/specy-page "fiche produit" "specs/a.prd" "---\nspecy: prd\n---\n# product a\n"))))
   (testing "A markdown with no front matter is kept"
     (is (= "# Spécification : architecture (a.arch)\n\n# system A\n"
-           (sut/specy-page "architecture" "specy/a.arch" "# system A\n")))))
+           (sut/specy-page "architecture" "specs/a.arch" "# system A\n")))))
 
 (deftest doc-files-arg-test (is (= "'[\"a.md\" \"b.md\"]'" (sut/doc-files-arg ["a.md" "b.md"]))))
 
@@ -36,10 +36,10 @@
       (is (= 1 (count (fs/list-dir to)))))))
 
 (deftest wiki-pages-test
-  (is (= [["specy/a.prd" "Fiche-produit.md"] ["specy/a.arch" "Architecture.md"]]
-         (sut/wiki-pages [["specy/a.prd" "fiche produit"] ["specy/a.arch" "architecture"]])))
-  (is (= [["specy/a.arch" "Architecture-a.md"] ["specy/b.arch" "Architecture-b.md"]]
-         (sut/wiki-pages [["specy/a.arch" "architecture"] ["specy/b.arch" "architecture"]]))
+  (is (= [["specs/a.prd" "Fiche-produit.md"] ["specs/a.arch" "Architecture.md"]]
+         (sut/wiki-pages [["specs/a.prd" "fiche produit"] ["specs/a.arch" "architecture"]])))
+  (is (= [["specs/a.arch" "Architecture-a.md"] ["specs/b.arch" "Architecture-b.md"]]
+         (sut/wiki-pages [["specs/a.arch" "architecture"] ["specs/b.arch" "architecture"]]))
       "The model name tells apart the models sharing a title"))
 
 (def silent-printers
@@ -95,8 +95,8 @@
   "A temporary project with the specy models `models`."
   [models]
   (let [dir (th/temp-dir)]
-    (fs/create-dirs (fs/path dir "specy"))
-    (doseq [m models] (spit (str (fs/path dir "specy" m)) (str "---\nfront: matter\n---\n" m)))
+    (fs/create-dirs (fs/path dir "specs"))
+    (doseq [m models] (spit (str (fs/path dir "specs" m)) (str "---\nfront: matter\n---\n" m)))
     dir))
 
 (deftest specy-pages-test

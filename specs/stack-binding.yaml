@@ -73,6 +73,13 @@ chaineCI:
   - { etape: tests,           outil: "bb gha (clj-test test-unit test-bb)",  bloque: oui, exigences: "REQ-NFR-002" }
   - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
 
+# Publication de la documentation (« Documentation », docs.yml, à chaque tag poussé ou à la demande pour un tag)
+chaineDocumentation:
+  - { etape: specy,           outil: "specy-ai/skills au commit 0b1f039 (specy 1.7.0), construit avec node 26.15.0, repris après 30 puis 60 s", exigences: "REQ-DOC-010, REQ-NFR-008, REQ-NFR-009" }
+  - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", exigences: "REQ-NFR-009" }
+  - { etape: wiki,            outil: "git clone <dépôt>.wiki.git docs/wiki, avec le jeton du workflow (contents: write)", exigences: "REQ-DOC-008, REQ-DOC-009" }
+  - { etape: documentation,   outil: "bb docs -t <tag> -m <sujet du tag> : gh-pages puis wiki", exigences: "REQ-DOC-003 à 008, REQ-DOC-010" }
+
 actionsGitHub:
   checkout:        { action: actions/checkout, version: "v7.0.1 (3d3c42e5aac5ba805825da76410c181273ba90b1)" }
   java:            { action: actions/setup-java, version: "v6.3.0 (d1374f8ac74474200d16ef8ecee22c7ae7a51880)", java: "21.0.13" }
@@ -80,6 +87,7 @@ actionsGitHub:
   cache:           { action: actions/cache, version: "v6.1.0 (55cc8345863c7cc4c66a329aec7e433d2d1c52a9)", exigences: "REQ-NFR-009" }
   statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4 (145c6862ec36429d009388546d022b5ae4d0ebae)" }
   pullRequest:     { action: peter-evans/create-pull-request, version: "v8.1.4 (197560e40247a4a511e4a792e6dbcfbcabd37b03)" }
+  node:            { action: actions/setup-node, version: "v7.2.0 (8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce)", node: "26.15.0", exigences: "REQ-DOC-010" }
 
 outilsCI:
   image:           { version: "ubuntu-24.04" }

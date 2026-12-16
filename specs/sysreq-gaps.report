@@ -1,6 +1,6 @@
 # System Requirements Distillation Report — 2026-12-16
 
-Rapport de couverture de specy/auto_build.sysreq, tenu à jour avec lui.
+Rapport de couverture de specs/auto_build.sysreq, tenu à jour avec lui.
 Base : main.
 
 ## Coverage
@@ -9,21 +9,22 @@ Handlers covered: 23/23 (100 %)
   copy/run, deploy, deps/task, docs, format, frontend/deploy, frontend/uberjar, frontend/repl-cljs, heph-info, init/run,
   lint, repl, repl-fe, uberjar, web/css, web/dev-repl, web/prod-build build et build-and-push, examples.
 Uncovered handlers: aucun
-Exigences couvertes par un test automatique : 109/112 (97 %). Chaque test nomme les exigences qu'il vérifie ;
+Exigences couvertes par un test automatique : 110/113 (97 %). Chaque test nomme les exigences qu'il vérifie ;
   test/src/auto_build/requirements_test.clj échoue si une exigence n'est ni nommée par un test ni listée
   ci-dessous (issue #47).
 Tests sans exigence : filename_test, file_test (répertoires temporaires, copie, recherche) et fixed_size_queue_test
   testent des détails d'implémentation.
 
 ## Requirement Quality
-Total requirements: 112 (fonctionnelles : 103, non fonctionnelles : 9)
-With source traceability: 112/112 (100 %)
-With rationale (::): 112/112 (100 %)
+Total requirements: 113 (fonctionnelles : 104, non fonctionnelles : 9)
+With source traceability: 113/113 (100 %)
+With rationale (::): 113/113 (100 %)
 Rationale marquée « déduite » : 1 (REQ-LIV-003 : l'hébergeur « clever » du code est Clever Cloud)
 UNCLEAR markers: 0
-Priorités : must 84, should 17, could 11
+Priorités : must 85, should 17, could 11
 Ajoutées depuis le premier relevé : REQ-MNT-010 à 012 (shadow-cljs, contrôle bloquant vers main, versions des
-  outils de la chaîne, fd compris) et REQ-NFR-008, 009 (outils de la CI à version fixée, téléchargements repris).
+  outils de la chaîne, fd compris), REQ-NFR-008, 009 (outils de la CI à version fixée, téléchargements repris) et
+  REQ-DOC-010 (documentation et wiki publiés par la CI à chaque tag, 2026-12-16).
 
 ## Potential Gaps
 - Exigences sans élément du domaine : REQ-NFR-001 (babashka et JVM) et REQ-NFR-006 (Unix). Elles relèvent de la

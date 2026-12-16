@@ -1,0 +1,111 @@
+name: Documentation
+# Shared by the hephaistox projects, copied from auto-build by `bb copy`.
+# When a version is tagged (`bb deploy` pushes its tag), its documentation is published by `bb docs`: the codox
+# API documentation and the Specy models of `specs/` on GitHub Pages (branch gh-pages), and the Specy models in
+# the project wiki (REQ-DOC-010). It can be run again for a tag from the Actions tab.
+on:
+  push:
+    tags: ['*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag whose documentation is published
+        type: string
+        required: true
+concurrency:
+  # Two publications never push gh-pages or the wiki at the same time
+  group: documentation
+  cancel-in-progress: false
+jobs:
+  docs:
+    permissions:
+      # gh-pages and the wiki are pushed with the token of the workflow
+      contents: write
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          # every branch, gh-pages included, and the annotated tag
+          fetch-depth: 0
+      - name: Cache clojure dependencies
+        # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
+        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-
+      - name: Install java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
+          java-version: '21.0.13'
+      - name: Install clojure tools
+        # Same pin as « Commit validation »
+        uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 #v13.7.0
+        with:
+          cli: 1.12.8.1686
+          bb: 1.13.231
+      - name: Install node
+        # specy runs on node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+      - name: Install specy
+        # At a fixed commit of its public repository (REQ-NFR-008); a refused download is tried again 30 then
+        # 60 s later (REQ-NFR-009)
+        run: |
+          SPECY_REF=0b1f039402518243a1fdd3ae14b85c6b05875e66
+          dir="$RUNNER_TEMP/specy"
+          for attempt in 1 2 3; do
+            rm -rf "$dir"
+            git clone -q https://github.com/specy-ai/skills.git "$dir" && git -C "$dir" checkout -q "$SPECY_REF" \
+              && (cd "$dir/src/langium/specy-domain" && npm ci --no-audit --no-fund) && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::specy could not be downloaded, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          cd "$dir/src/langium/specy-domain"
+          npx langium generate
+          node scripts/embed-schemas.mjs
+          npx tsc
+          mkdir -p ~/.local/bin
+          printf '#!/usr/bin/env bash\nexec node "%s" "$@"\n' "$PWD/out/cli/specy.js" > ~/.local/bin/specy
+          chmod +x ~/.local/bin/specy
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Dependencies of bb
+        # The first bb call fetches what bb.edn declares (auto-build in a project): a source that refuses it
+        # is tried again 30 then 60 s later (REQ-NFR-009, socle REQ-CHD-011)
+        run: |
+          for attempt in 1 2 3; do
+            bb prepare && exit 0
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::The dependencies of bb could not be fetched, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+      - name: Clone the wiki
+        # `bb docs` writes the Specy pages in the clone of docs/wiki, then pushes it. A project whose wiki has
+        # no page yet has no wiki repository: its API documentation is published all the same (REQ-DOC-009)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "docs/wiki" >> .git/info/exclude
+          git clone -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" docs/wiki \
+            || echo "::warning::No wiki to clone: create its first page on GitHub to publish the specifications there"
+      - name: Publish the documentation of the version
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          message="$(git tag -l --format='%(contents:subject)' "$TAG")"
+          [ -n "$message" ] || message="Version $TAG"
+          # A branch to come back to once gh-pages is pushed
+          git switch -q -c "docs/$TAG"
+          bb docs -t "$TAG" -m "$message"

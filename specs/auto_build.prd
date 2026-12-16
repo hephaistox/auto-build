@@ -458,6 +458,7 @@ product "auto-build" {
           AC-013-04 "Le mainteneur retrouve sa branche de travail à la fin, même en cas d'échec"
           AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation de la version"
           AC-013-06 "Les modèles Specy du projet sont publiés comme pages du wiki, à chaque version"
+          AC-013-07 "Pousser le tag d'une version (bb deploy) publie sa documentation et son wiki, sans autre commande"
         }
       }
     }
