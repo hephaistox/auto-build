@@ -637,8 +637,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         describes Codox
         generer(version: string, alias: string, repertoire: string)
       }
-      infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées ; outils à version fixée, téléchargements repris ; sa dernière exécution sur la branche cible valide une version" {
-        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-MNT-006, REQ-MNT-007, REQ-MNT-008, REQ-MNT-009]
+      infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées, documentation de chaque version taguée ; outils à version fixée, téléchargements repris ; sa dernière exécution sur la branche cible valide une version" {
+        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-MNT-006, REQ-MNT-007, REQ-MNT-008, REQ-MNT-009, REQ-DOC-010]
         described-by CI
         operations { derniereExecutionReussie() : boolean }
       }

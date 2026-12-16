@@ -210,7 +210,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-EXM-001, REQ-EXM-002, REQ-EXM-003, REQ-EXM-004, REQ-EXM-005, REQ-EXM-006,
                      REQ-PRJ-001, REQ-PRJ-002,
                      REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009,
-                     REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005,
+                     REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005, REQ-DOC-006, REQ-DOC-007, REQ-DOC-008, REQ-DOC-009,
                      REQ-LIV-001, REQ-LIV-002, REQ-LIV-003, REQ-LIV-004, REQ-LIV-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
                      REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012,
@@ -280,6 +280,10 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       component MisesAJourDesActions :: "dependabot.yml : actions GitHub à jour, correctifs de sécurité dès leur publication"
           satisfies [REQ-MNT-007] {
       }
+      component PublicationDeLaDocumentation :: "docs.yml : à chaque tag poussé, specy installé à un commit fixé, wiki cloné, puis bb docs"
+          satisfies [REQ-DOC-010, REQ-NFR-008, REQ-NFR-009] {
+        requires LancementDesTaches
+      }
       component FusionDesMisesAJour :: "dependabot_merge.yml : une mise à jour fusionnée sur main une fois sa validation réussie, jamais avant"
           satisfies [REQ-MNT-008, REQ-MNT-009] {
       }
@@ -293,6 +297,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     connect ValidationDesCommits.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync
     connect ControleDesDependances.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync :: "bb deps-check"
     connect MiseAJourHebdomadaire.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync :: "bb deps"
+    connect PublicationDeLaDocumentation.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync :: "bb docs -t <tag> -m <message du tag>"
 
     connect Taches.AnalyseDeLaLigneDeCommande -> LigneDeCommande.AnalyseDeLaLigneDeCommande over "Appel de fonction" sync
     connect Taches.ExecutionDesEtapes          -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync
