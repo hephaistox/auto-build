@@ -493,11 +493,11 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      domain service MaintenanceDesDependances :: "Pin d'auto-build et mise à jour des dépendances (bb deps)" {
-        satisfies [REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005]
+      domain service MaintenanceDesDependances :: "Dépendances Hephaistox sur le main de leur dépôt, autres dépendances et outils de la chaîne à jour (bb deps, bb deps-check)" {
+        satisfies [REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
         operations {
-          pinAJour(projet: Projet) : boolean { safe idempotent }
-          mettreAJour(projet: Projet) : Projet { unsafe }
+          controler(projet: Projet, brancheVisee: string) : boolean :: "Pins Hephaistox, dépendances locales et shadow-cljs ; un écart n'échoue que si la branche visée est main" { safe idempotent }
+          mettreAJour(projet: Projet) : Projet :: "Pins Hephaistox, autres dépendances Clojure, paquet npm shadow-cljs, versions des outils de la chaîne (avec le SHA-256 de fd)" { unsafe }
         }
       }
 
@@ -637,8 +637,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         describes Codox
         generer(version: string, alias: string, repertoire: string)
       }
-      infrastructure service GitHubActions :: "Validation de chaque push ; sa dernière exécution sur la branche cible valide une version" {
-        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003]
+      infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées ; outils à version fixée, téléchargements repris ; sa dernière exécution sur la branche cible valide une version" {
+        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-MNT-006, REQ-MNT-007, REQ-MNT-008, REQ-MNT-009]
         described-by CI
         operations { derniereExecutionReussie() : boolean }
       }

@@ -1,6 +1,5 @@
-# Liaison technique de auto_build.arch : bibliothèques et outils effectivement utilisés (issue #34).
-# Relevé sur main 1116cf9 : deps.edn, bb.edn, pom.xml, .github/workflows. Aucune version n'est proposée ici :
-# ce sont celles du dépôt, à confirmer ou mettre à jour à la relecture (issue #36).
+# Liaison technique de auto_build.arch : bibliothèques et outils effectivement utilisés.
+# Relevée sur deps.edn, bb.edn et .github/workflows : ce sont les versions du dépôt, que bb deps tient à jour.
 stack: clojure
 
 conventions:
@@ -17,7 +16,7 @@ conventions:
     donnees: auto-build.data.fixed-size-queue
   distribution:
     consommation: "git :git/sha dans le bb.edn de chaque projet (com.github.hephaistox/auto-build)"
-    licence: "CC BY-NC 4.0 (LICENSE.md)"
+    licence: "EPL-2.0 (LICENSE.md)"
 
 types:
   string: string
@@ -36,24 +35,25 @@ protocols:
 
 # Composant ou usage → bibliothèque (deps.edn)
 libraries:
-  langage:            { lib: org.clojure/clojure, version: "fournie par babashka 1.12.209 ou la CLI 1.12.3.1577" }
-  lignesDeCommande:   { lib: org.clojure/tools.cli, version: "1.2.245" }          # LigneDeCommande
-  repl:               { lib: nrepl/nrepl, version: "1.5.1" }
-  fichiers:           { lib: babashka/fs, version: "0.5.27", portee: "alias :for-clj-repl (intégrée à babashka)" }
-  processus:          { lib: babashka/process, version: "0.6.23", portee: "alias :for-clj-repl (intégrée à babashka)" }
+  langage:            { lib: org.clojure/clojure, version: "fournie par babashka 1.13.231 ou la CLI 1.12.8.1686" }
+  lignesDeCommande:   { lib: org.clojure/tools.cli, version: "1.4.256" }          # LigneDeCommande
+  repl:               { lib: nrepl/nrepl, version: "1.8.0" }
+  fichiers:           { lib: babashka/fs, version: "0.5.34", portee: "alias :for-clj-repl (intégrée à babashka)" }
+  processus:          { lib: babashka/process, version: "0.6.26", portee: "alias :for-clj-repl (intégrée à babashka)" }
   lanceurDeTests:     { lib: com.cognitect/test-runner, version: "git 3f288f1f16d167723ad87cc35b1dfee3c1681e10", portee: test }
   documentation:      { lib: codox/codox, version: "0.10.8", portee: "alias :codox" }
   miseAJourDesDeps:   { lib: com.github.liquidz/antq, version: "2.11.1276", portee: "alias :antq" }
-  journauxAntq:       { lib: org.slf4j/slf4j-nop, version: "2.0.17", portee: "alias :antq" }
+  journauxAntq:       { lib: org.slf4j/slf4j-nop, version: "2.0.20", portee: "alias :antq" }
 
-# Outils appelés comme processus (versions fixées en CI dans commit_validation.yml ; libres sur le poste)
+# Outils appelés comme processus (versions fixées en CI dans les workflows et tenues à jour par bb deps,
+# REQ-MNT-012 ; libres sur le poste)
 outils:
-  babashka:     { version: "1.12.209" }
-  clojureCli:   { version: "1.12.3.1577" }
-  java:         { version: "21 (Temurin)" }
+  babashka:     { version: "1.13.231" }
+  clojureCli:   { version: "1.12.8.1686" }
+  java:         { version: "21.0.13 (Temurin)" }
   zprint:       { version: "1.3.0", configuration: "~/.zprintrc avec :search-config? true, puis .zprintrc du projet" }
-  cljKondo:     { version: "2025.10.23" }
-  fd:           { version: "paquet fd-find d'Ubuntu, lien fd" }
+  cljKondo:     { version: "2026.12.07" }
+  fd:           { version: "10.5.2 en CI (voir outilsCI)" }
   git:          { version: "non fixée" }
   gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
   npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs, npx @tailwindcss/cli" }
@@ -62,11 +62,12 @@ outils:
 # Alias :repl que la tâche repl propose d'ajouter à ~/.clojure/deps.edn (repl -e)
 replPropose:
   cider-nrepl:    { version: "0.55.7" }
-  nrepl:          { version: "1.1.1" }                 # écart avec nrepl 1.5.1 du deps.edn
+  nrepl:          { version: "1.1.1" }                 # écart avec nrepl 1.8.0 du deps.edn
   refactor-nrepl: { version: "3.10.0" }
 
 # Chaîne de validation et de publication (GitHub Actions), dans l'ordre
 chaineCI:
+  - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", bloque: oui, exigences: "REQ-NFR-009" }
   - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-NFR-002" }
   - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "REQ-NFR-003" }
   - { etape: tests,           outil: "bb gha (clj-test test-unit test-bb)",  bloque: oui, exigences: "REQ-NFR-002" }
@@ -82,5 +83,5 @@ actionsGitHub:
 
 outilsCI:
   image:           { version: "ubuntu-24.04" }
-  fd:              { version: "10.5.2", installe: "binaire publié, contrôlé par son SHA-256", exigences: "REQ-NFR-008" }
+  fd:              { version: "10.5.2", installe: "binaire publié, contrôlé par son SHA-256 (FD_VERSION, FD_SHA256), téléchargement repris après 30 puis 60 s", exigences: "REQ-NFR-008, REQ-NFR-009, REQ-MNT-012" }
   mavenCentral:    { miroir: "https://maven-central.storage-download.googleapis.com/maven2/", secours: "https://repo1.maven.org/maven2/", exigences: "REQ-NFR-009" }

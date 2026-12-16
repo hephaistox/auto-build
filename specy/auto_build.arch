@@ -21,7 +21,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   externalSystem ProjetHephaistox :: "Projet consommateur (auto-core, auto-opti, auto-js, auto-web, auto-sim, landing, applications clientes) ; déclare ses tâches dans son bb.edn" {
     consumes LancementDesTaches
   }
-  externalSystem OutilsClojure :: "CLI Clojure (clojure, clj) avec tools.deps : lanceur de tests, codox, uberjar, REPL nREPL" {
+  externalSystem OutilsClojure :: "CLI Clojure (clojure, clj) avec tools.deps : lanceur de tests, codox, uberjar, REPL nREPL, antq (versions de Maven Central et Clojars)" {
     provides ExecutionClojure
   }
   externalSystem OutilsQualite :: "zprint, fd et clj-kondo installés sur le poste et en CI" {
@@ -33,8 +33,11 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   externalSystem Git :: "git en ligne de commande, sur le dépôt du projet" {
     provides GestionDeVersion
   }
-  externalSystem GitHub :: "Dépôts distants, gh run list, GitHub Actions et GitHub Pages (branche gh-pages)" {
+  externalSystem GitHub :: "Dépôts distants (dernier commit de main par git ls-remote), gh run list, GitHub Actions, Dependabot et GitHub Pages (branche gh-pages)" {
     provides ValidationDistante
+  }
+  externalSystem PublicationsDesOutils :: "Versions publiées des outils de la chaîne : releases GitHub (babashka, clj-kondo, zprint, fd, et l'archive de fd pour son SHA-256), download.clojure.org (CLI Clojure), api.adoptium.net (Java Temurin)" {
+    provides VersionsPubliees
   }
   externalSystem HebergeurClever :: "Hébergeur des applications web, déployées par git push --force" {
     provides DeploiementParGit
@@ -106,7 +109,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     // -------------------------------------------------------------------------
     interface LancementDesTaches :: "Une fonction publique par tâche ; chacune rend un code de sortie"
         satisfies [REQ-CLI-010, REQ-QUA-001, REQ-QUA-004, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-EXM-001,
-                   REQ-PRJ-001, REQ-PUB-006, REQ-DOC-003, REQ-LIV-001, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011]
+                   REQ-PRJ-001, REQ-PUB-006, REQ-DOC-003, REQ-LIV-001, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011,
+                   REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
         realizes interface LancementDesTaches {
       format(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
       lint(1: required Printers printers, 2: required list<string> repertoires, 3: required string appDir) returns CodeDeSortie
@@ -114,7 +118,10 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       cljsNodeTest(1: required Printers printers, 2: required string appDir, 3: required list<string> builds) returns CodeDeSortie
       cljsBrowserTest(1: required Printers printers, 2: required string appDir, 3: required list<string> builds) returns CodeDeSortie
       examples(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiersOrg) returns CodeDeSortie
-      safe deps(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
+      deps(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
+        :: "Réécrit les pins Hephaistox, les autres dépendances, le paquet npm shadow-cljs et les versions des outils"
+      safe depsCheck(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
+        :: "Pins Hephaistox, dépendances locales et shadow-cljs ; bloquant seulement vers main"
       deploy(1: required Printers printers, 2: required string appDir, 3: required string brancheCible) returns CodeDeSortie
       docs(1: required Printers printers, 2: required string appDir, 3: required string brancheDeDoc, 4: required string aliasCodox) returns CodeDeSortie
       uberjar(1: required Printers printers, 2: required Livrable livrable) returns CodeDeSortie
@@ -183,6 +190,10 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     interface ValidationDistante {
       safe ghRunList(1: required string repertoire) returns Processus
     }
+    interface VersionsPubliees {
+      safe derniereVersion(1: required string outil) returns string
+      safe sha256(1: required string adresse) returns string
+    }
     interface DeploiementParGit {
       pousser(1: required Livrable livrable, 2: required string adresse) returns void
     }
@@ -202,7 +213,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005,
                      REQ-LIV-001, REQ-LIV-002, REQ-LIV-003, REQ-LIV-004, REQ-LIV-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
-                     REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012]
+                     REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012,
+                     REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
           realizes module Taches, module Verifications, module Versions, module PosteDeDeveloppement {
         provides LancementDesTaches
         requires AnalyseDeLaLigneDeCommande
@@ -211,6 +223,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         requires ConfigurationDesProjets
         requires LectureEcritureDeFichiers
         requires Formatage
+        requires VersionsPubliees
       }
       component LigneDeCommande :: "os/cli-opts : proxy de tools.cli ; aide, verbosité, arguments en liste"
           satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004, REQ-CLI-005, REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009] {
@@ -256,6 +269,20 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
           satisfies [REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-QUA-010] {
         requires LancementDesTaches
       }
+      component ControleDesDependances :: "deps_check.yml : bb deps-check sur chaque pull request vers main et sur main"
+          satisfies [REQ-MNT-002, REQ-MNT-011, REQ-NFR-008, REQ-NFR-009] {
+        requires LancementDesTaches
+      }
+      component MiseAJourHebdomadaire :: "dependencies.yml : bb deps chaque semaine, proposé dans une pull request validée par commit_validation.yml"
+          satisfies [REQ-MNT-005, REQ-MNT-006, REQ-MNT-012, REQ-NFR-008, REQ-NFR-009] {
+        requires LancementDesTaches
+      }
+      component MisesAJourDesActions :: "dependabot.yml : actions GitHub à jour, correctifs de sécurité dès leur publication"
+          satisfies [REQ-MNT-007] {
+      }
+      component FusionDesMisesAJour :: "dependabot_merge.yml : une mise à jour fusionnée sur main une fois sa validation réussie, jamais avant"
+          satisfies [REQ-MNT-008, REQ-MNT-009] {
+      }
     }
 
     // =========================================================================
@@ -264,6 +291,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     connect Developpeur      -> Taches over "Commande bb" sync
     connect ProjetHephaistox -> Taches.LancementDesTaches over "Appel de fonction" sync :: "Depuis les :task du bb.edn du projet"
     connect ValidationDesCommits.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync
+    connect ControleDesDependances.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync :: "bb deps-check"
+    connect MiseAJourHebdomadaire.LancementDesTaches -> Taches.LancementDesTaches over "Commande bb" sync :: "bb deps"
 
     connect Taches.AnalyseDeLaLigneDeCommande -> LigneDeCommande.AnalyseDeLaLigneDeCommande over "Appel de fonction" sync
     connect Taches.ExecutionDesEtapes          -> Commandes.ExecutionDesEtapes over "Appel de fonction" sync
@@ -281,7 +310,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     connect Commandes -> OutilsQualite.FormatageEtLint over "Processus" sync
     connect Commandes -> OutilsFront.CompilationDuFront over "Processus" sync
     connect Commandes -> Git.GestionDeVersion over "Processus" sync
-    connect Commandes -> GitHub.ValidationDistante over "Processus" sync :: "gh run list"
+    connect Commandes -> GitHub.ValidationDistante over "Processus" sync :: "gh run list ; git ls-remote pour le dernier commit de main"
+    connect Taches.VersionsPubliees -> PublicationsDesOutils.VersionsPubliees over "HTTPS" sync :: "Mise à jour des versions des outils"
     connect Commandes -> HebergeurClever.DeploiementParGit over "Processus" sync :: "git push --force vers le distant clever"
 
     // =========================================================================
