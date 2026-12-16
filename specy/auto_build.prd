@@ -36,7 +36,7 @@ product "auto-build" {
     "Partager un socle commun avec auto-core — les couches système et affichage restent propres à chaque projet"
     "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
     "Fonctionner sous Windows — hors périmètre"
-    "Servir des projets hors Hephaistox — la licence CC BY-NC 4.0 en exclut l'usage commercial (proposé)"
+    "Servir des projets hors Hephaistox — la licence EPL-2.0 le permet, mais la chaîne suit les conventions du monorepo et rien n'y est fait pour d'autres projets"
   }
 
   evidence "Décision d'architecture ADR-002" {
@@ -94,12 +94,12 @@ product "auto-build" {
     weight secondary
   }
 
-  // Proposé : explicite la licence non commerciale
+  // Proposé : la chaîne est faite pour les conventions du monorepo
   persona "Projet extérieur à Hephaistox" {
     role "Équipe qui voudrait réutiliser auto-build pour ses propres projets"
     goals { "Disposer d'une chaîne de build Clojure prête à l'emploi" }
     frustrations { "Des conventions propres à Hephaistox (alias, branches, coordonnées)" }
-    context "Hors cible : licence CC BY-NC 4.0, conventions du monorepo"
+    context "Hors cible : conventions du monorepo (alias, branches, coordonnées)"
     weight excluded
   }
 
@@ -547,7 +547,7 @@ product "auto-build" {
   }
   // Source : décision d'Anthony Caumond du 2026-12-05 ; tasks/maintenance, .github/dependabot.yml, .github/workflows/dependencies.yml
   feature FEAT-011 "Dépendances tenues à jour" {
-    summary "Chaque projet reprend la dernière version d'auto-build avant de pousser, et reçoit chaque semaine, ou dès qu'une faille est publiée, des mises à jour de dépendances vérifiées par la CI"
+    summary "Chaque projet reprend la dernière version d'auto-build et de ses autres dépendances Hephaistox avant d'arriver sur main, et reçoit chaque semaine, ou dès qu'une faille est publiée, des mises à jour de dépendances vérifiées par la CI"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Des dépendances à jour sans y penser, et une correction d'auto-build qui atteint tous les projets"
     priority must
@@ -555,25 +555,26 @@ product "auto-build" {
     addresses "Retrouver le même environnement dans chaque projet"
     advances "Une seule chaîne pour tous les projets"
     non-goals {
-      "Mettre à jour les dépendances Hephaistox entre elles — elles restent épinglées par bb local et bb latest"
+      "Pousser une mise à jour chez les projets qui dépendent d'une bibliothèque — chacun reprend lui-même la dernière version de ce dont il dépend ; bb local et bb latest du monorepo restent pour le développement entre dépôts"
       "Relire chaque mise à jour — une mise à jour validée par la CI est fusionnée sans intervention"
     }
     stories {
-      US-021 "En tant que mainteneur, je veux que mon projet utilise toujours la dernière version d'auto-build, afin qu'une correction de la chaîne m'atteigne sans attendre." {
+      US-021 "En tant que mainteneur, je veux que la branche main de mon projet utilise toujours la dernière version d'auto-build et de mes autres dépendances Hephaistox, afin qu'une correction m'atteigne sans attendre." {
         acceptance-criteria {
-          AC-021-01 "Le bb.edn de chaque projet épingle le dernier commit de la branche main d'auto-build, contrôlé avant chaque push et en CI"
+          AC-021-01 "La branche main de chaque projet épingle le dernier commit de la branche main de chaque dépendance Hephaistox : auto-build dans son bb.edn, les autres dans son deps.edn et ceux de ses sous-projets ; contrôlé avant chaque push et en CI"
           AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
-          AC-021-03 "Si le dernier commit d'auto-build ne peut pas être lu, le contrôle échoue en le disant"
+          AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
+          AC-021-04 "Sur une branche qui ne vise pas main, un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
         }
       }
       US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {
         acceptance-criteria {
-          AC-022-01 "bb deps épingle auto-build sur son dernier commit et passe les autres dépendances Clojure à leur dernière version, sauf les dépendances Hephaistox"
+          AC-022-01 "bb deps épingle chaque dépendance Hephaistox sur le dernier commit de la branche main de son dépôt, passe les autres dépendances Clojure à leur dernière version et aligne le paquet npm shadow-cljs sur son jar"
           AC-022-02 "Chaque semaine, la mise à jour est proposée dans une pull request, sur laquelle la validation des commits est lancée"
           AC-022-03 "Une faille publiée sur une action GitHub ou un paquet npm donne lieu à une pull request de correction"
           AC-022-04 "Une mise à jour dont la validation échoue n'est pas fusionnée"
           AC-022-05 "Une mise à jour dont la validation réussit est fusionnée sur main sans intervention"
-          AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
+          AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
         }
       }
     }
@@ -684,9 +685,18 @@ product "auto-build" {
     constrains "FEAT-006", "FEAT-008"
   }
 
-  // Source : LICENSE.md, pom.xml
-  constraint "Licence CC BY-NC 4.0" {
-    statement "auto-build est distribué sous licence Creative Commons Attribution-NonCommercial 4.0"
+  // Source : socle REQ-CHD-011 et REQ-CHD-012 ; .github/workflows
+  constraint "Chaîne CI reproductible" {
+    statement "Les workflows appellent chaque action à un commit donné, sur une image Ubuntu nommée par sa version, avec
+               Java et chaque autre outil à une version fixée dans le dépôt et tenue à jour ; un refus passager d'une
+               source de dépendances est repris au lieu de faire échouer la chaîne"
+    source organizational
+    constrains "FEAT-003", "FEAT-011"
+  }
+
+  // Source : LICENSE.md
+  constraint "Licence EPL-2.0" {
+    statement "auto-build est distribué sous la licence Eclipse Public License 2.0, décrite dans LICENSE.md"
     source contractual
     constrains "FEAT-006"
   }

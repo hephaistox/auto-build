@@ -1,5 +1,5 @@
 // auto-build — Exigences système rétro-spécifiées depuis le code (issue #34)
-// Base analysée : branche main, commit 1116cf9 « init task », plus la tâche examples (commit 352489c, sur main).
+// Rétro-spécifiées sur le commit 1116cf9 « init task », puis tenues à jour avec le code de la branche main.
 // Chaque exigence cite le critère d'acceptation (AC) ou la contrainte du PRD qu'elle satisfait, puis le code qui la démontre
 // (« code : fichier:fonction »). Les raisons marquées « déduite » ne sont
 // pas écrites dans le code ni dans la documentation : elles sont à confirmer à la relecture (issue #36).
@@ -562,12 +562,13 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         illisible est signalée sans arrêter les autres mises à jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
      version publiée chaque version fixée d'un outil de la chaîne dans les workflows GitHub et les scripts shell du
-     projet : CLI Clojure, babashka, clj-kondo et zprint, et Java dans sa version majeure."
+     projet : CLI Clojure, babashka, clj-kondo, zprint et fd, avec le SHA-256 de l'archive de sa nouvelle version, et
+     Java dans sa version majeure."
     priority must
 
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
-    source "décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
+    source "AC-021-04 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
     :: "On travaille sur une branche à soi, épinglée sur un commit ou en local, sans être bloqué ; c'est l'arrivée sur
         main qui exige des dépendances à jour. La branche visée est la base de la pull request en CI, sinon la branche
         courante. Le contrôle tourne sur chaque pull request vers main et sur main ; le dépôt étant sur l'offre gratuite

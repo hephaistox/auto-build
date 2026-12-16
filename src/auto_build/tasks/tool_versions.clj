@@ -1,7 +1,7 @@
 (ns auto-build.tasks.tool-versions
   "Keeps the tools of a project's chain at their latest version: the Clojure CLI, babashka, clj-kondo and zprint
-  installed by its GitHub workflows, the Clojure CLI its scripts install (`CLOJURE_VERSION=`), and Java within
-  its major version. Each version is a fixed number in the project's files; only the number changes, the files
+  installed by its GitHub workflows, the Clojure CLI its scripts install (`CLOJURE_VERSION=`), fd
+  (`FD_VERSION=`, with the SHA-256 of its archive, `FD_SHA256=`), and Java within its major version. Each version is a fixed number in the project's files; only the number changes, the files
   are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
   (:require
@@ -23,9 +23,18 @@
    {:tool :zprint
     :name "zprint"
     :patterns [#"(?m)^(\s*zprint:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+   {:tool :fd
+    :name "fd"
+    :patterns [#"(?m)^(\s*FD_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :java
     :name "Java"
     :patterns [#"(?m)^(\s*java-version:\s*['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}])
+
+(def checksums
+  "Each tool whose download is checked: where the SHA-256 of its archive is written, as a regex whose groups 1
+  and 3 surround it (group 2). It follows the version of the tool written in the same file."
+  [{:tool :fd
+    :pattern #"(?m)^(\s*FD_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
 
 (defn version-files
   "The files of `app-dir` that may hold a tool version: its GitHub workflows and its shell scripts, outside of
@@ -64,6 +73,19 @@
           text
           tools))
 
+(defn replace-checksums
+  "`text` with the SHA-256 of each checked tool set to `(checksum tool version)` of the version of that tool
+  written in `text`, `nil` leaving it as it is."
+  [text checksum]
+  (reduce (fn [text {:keys [tool pattern]}]
+            (if-let [sum (some->> (occurrences text)
+                                  (some #(when (= tool (:tool %)) (:version %)))
+                                  (checksum tool))]
+              (str/replace text pattern (fn [[_ before _ after]] (str before sum after)))
+              text))
+          text
+          checksums))
+
 ;; ********************************************************************************
 ;; Latest versions
 ;; ********************************************************************************
@@ -88,6 +110,33 @@
           :location (.orElse (.firstValue (.headers resp) "location") nil)
           :body (when (= 200 (.statusCode resp)) (.body resp))})
        (catch Exception _ nil)))
+
+(defn- sha256-of-url
+  "The SHA-256, in hexadecimal, of what `url` serves, redirects followed; `nil` when it can't be read."
+  [url]
+  (try (let [client (-> (java.net.http.HttpClient/newBuilder)
+                        (.followRedirects java.net.http.HttpClient$Redirect/NORMAL)
+                        (.connectTimeout (java.time.Duration/ofSeconds 10))
+                        .build)
+             req (-> (java.net.http.HttpRequest/newBuilder (java.net.URI. url))
+                     (.timeout (java.time.Duration/ofSeconds 60))
+                     (.header "User-Agent" "auto-build")
+                     .build)
+             resp (.send client req (java.net.http.HttpResponse$BodyHandlers/ofByteArray))]
+         (when (= 200 (.statusCode resp))
+           (->> (.digest (java.security.MessageDigest/getInstance "SHA-256") (.body resp))
+                (map #(format "%02x" (bit-and 0xff %)))
+                (apply str))))
+       (catch Exception _ nil)))
+
+(defn fd-url
+  "The archive of fd `version` the workflows install."
+  [version]
+  (str "https://github.com/sharkdp/fd/releases/download/v"
+       version
+       "/fd-v"
+       version
+       "-x86_64-unknown-linux-musl.tar.gz"))
 
 (defn github-latest-tag
   "The tag of the latest release of the GitHub repository `owner/repo`, without its leading `v`; `nil` when it
@@ -129,7 +178,15 @@
                :babashka (github-latest-tag "babashka/babashka")
                :clj-kondo (github-latest-tag "clj-kondo/clj-kondo")
                :zprint (github-latest-tag "kkinnear/zprint")
+               :fd (github-latest-tag "sharkdp/fd")
                :java (latest-java (java-major version))))))
+
+(defn checksum-fetcher
+  "A `(checksum tool version)` that reads each SHA-256 once."
+  []
+  (memoize (fn [tool version]
+             (case tool
+               :fd (sha256-of-url (fd-url version))))))
 
 ;; ********************************************************************************
 ;; Update
@@ -137,20 +194,32 @@
 
 (defn update-tool-versions
   "Sets each tool version written in the files of `app-dir` to the latest one, with `latest` (the published
-  versions by default). A latest version that can't be read is reported and left as it is: it does not stop
-  the other upgrades. Returns `nil`."
-  ([printers app-dir] (update-tool-versions printers app-dir (latest-fetcher)))
-  ([{:keys [errorln normalln subtitle uri-str]} app-dir latest]
+  versions by default), and the SHA-256 of a checked tool to the one of its new version, with `checksum`. A
+  latest version that can't be read, or whose SHA-256 can't be, is reported and left as it is: it does not
+  stop the other upgrades. Returns `nil`."
+  ([printers app-dir] (update-tool-versions printers app-dir (latest-fetcher) (checksum-fetcher)))
+  ([printers app-dir latest] (update-tool-versions printers app-dir latest (constantly nil)))
+  ([{:keys [errorln normalln subtitle uri-str]} app-dir latest checksum]
    (subtitle "Upgrade the versions of the tools of the chain")
    (let [unknown (atom #{})
-         latest* (fn [tool version]
-                   (let [v (latest tool version)]
-                     (when-not v (swap! unknown conj tool))
-                     v))]
+         checked (set (map :tool checksums))
+         latest*
+         (fn [tool version]
+           (let [v (latest tool version)
+                 v (if (and v (checked tool) (not= v version) (nil? (checksum tool v))) nil v)]
+             (when-not v (swap! unknown conj tool))
+             v))]
      (doseq [f (version-files app-dir)
              :let [text (slurp f)]
              :when (seq (occurrences text))
-             :let [new-text (replace-versions text latest*)]
+             :let [new-text (-> text
+                                (replace-versions latest*)
+                                (replace-checksums (fn [tool version]
+                                                     (when (not= (some #(when (= tool (:tool %))
+                                                                          (:version %))
+                                                                       (occurrences text))
+                                                                 version)
+                                                       (checksum tool version)))))]
              :when (not= text new-text)]
        (spit f new-text)
        (doseq [[{:keys [tool version]} {new-version :version}]

@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (socle REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -35,7 +35,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          # A fixed version, as every tool of the chain (socle REQ-CHD-012)
+          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
           java-version: '21.0.13'
       - name: Install clojure tools
         # Same pin as « Commit validation »
@@ -47,16 +47,23 @@ jobs:
       - name: Setup zprint
         run: echo "{:search-config? true}" >> ~/.zprintrc
       - name: Install fd
-        # at a fixed version, checked against its SHA-256 (socle REQ-CHD-012); a refused download is tried
-        # again (REQ-CHD-011)
+        # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (REQ-NFR-008,
+        # REQ-MNT-012, socle REQ-CHD-012); a refused download is tried again 30 then 60 s later (REQ-NFR-009,
+        # socle REQ-CHD-011)
         run: |
-          v=10.5.2
-          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/fd.tgz" \
-            "https://github.com/sharkdp/fd/releases/download/v$v/fd-v$v-x86_64-unknown-linux-musl.tar.gz"
-          echo "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694  $RUNNER_TEMP/fd.tgz" | sha256sum -c --quiet -
+          FD_VERSION=10.5.2
+          FD_SHA256=7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694
+          for attempt in 1 2 3; do
+            curl -fsSL -o "$RUNNER_TEMP/fd.tgz" \
+              "https://github.com/sharkdp/fd/releases/download/v$FD_VERSION/fd-v$FD_VERSION-x86_64-unknown-linux-musl.tar.gz" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::fd could not be downloaded, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          echo "$FD_SHA256  $RUNNER_TEMP/fd.tgz" | sha256sum -c --quiet -
           tar xzf "$RUNNER_TEMP/fd.tgz" -C "$RUNNER_TEMP"
           mkdir -p ~/.local/bin
-          cp "$RUNNER_TEMP/fd-v$v-x86_64-unknown-linux-musl/fd" ~/.local/bin/fd
+          cp "$RUNNER_TEMP/fd-v$FD_VERSION-x86_64-unknown-linux-musl/fd" ~/.local/bin/fd
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: Upgrade dependencies
         run: |

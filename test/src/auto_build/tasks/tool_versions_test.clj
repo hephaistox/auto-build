@@ -63,6 +63,47 @@
   (testing "a latest version that is unknown leaves the version as it is"
     (is (= workflow (sut/replace-versions workflow (constantly nil))))))
 
+(def fd-step
+  "        run: |
+          FD_VERSION=10.5.2
+          FD_SHA256=7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694
+")
+
+(def new-sum (apply str (repeat 64 "a")))
+
+(deftest fd-and-its-checksum-test
+  (testing "REQ-MNT-012 fd follows its latest version, and its SHA-256 the one of that version"
+    (is (= [{:tool :fd
+             :version "10.5.2"}]
+           (sut/occurrences fd-step)))
+    (is (= (-> fd-step
+               (str/replace "10.5.2" "10.6.0")
+               (str/replace #"[0-9a-f]{64}" new-sum))
+           (sut/replace-checksums (sut/replace-versions fd-step (constantly "10.6.0"))
+                                  (fn [tool version]
+                                    (when (= [:fd "10.6.0"] [tool version]) new-sum))))))
+  (let [dir (fs/create-temp-dir)
+        wf (fs/path dir ".github" "workflows" "ci.yml")
+        printed (atom [])]
+    (fs/create-dirs (fs/parent wf))
+    (spit (str wf) fd-step)
+    (testing "a new version whose SHA-256 can't be read is left as it is, and told"
+      (sut/update-tool-versions (th/recording-printers printed)
+                                (str dir)
+                                (constantly "10.6.0")
+                                (constantly nil))
+      (is (= fd-step (slurp (str wf))))
+      (is (some #(re-find #"fd" %) (th/printed-by printed :errorln))))
+    (testing "else both change together"
+      (sut/update-tool-versions (th/recording-printers printed)
+                                (str dir)
+                                (constantly "10.6.0")
+                                (constantly new-sum))
+      (is (= (-> fd-step
+                 (str/replace "10.5.2" "10.6.0")
+                 (str/replace #"[0-9a-f]{64}" new-sum))
+             (slurp (str wf)))))))
+
 (deftest update-tool-versions-test
   (let [dir (fs/create-temp-dir)
         wf (fs/path dir ".github" "workflows" "ci.yml")
