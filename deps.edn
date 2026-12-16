@@ -23,4 +23,6 @@
               :main-opts ["-m" "cognitect.test-runner" "-r" ".*-test.*" "-d" "env/unit/test/"]}}
  :deps {nrepl/nrepl {:mvn/version "1.8.0"}
         org.clojure/tools.cli {:mvn/version "1.4.256"}}
+ :mvn/repos {"central" {:url "https://maven-central.storage-download.googleapis.com/maven2/"}
+             "maven-central" {:url "https://repo1.maven.org/maven2/"}}
  :paths ["src"]}
