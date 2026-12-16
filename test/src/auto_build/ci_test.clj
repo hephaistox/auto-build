@@ -23,8 +23,8 @@
       (is (includes-all? wf
                          ["push:"
                           "branches: '**'"
-                          "ubuntu-latest"
-                          "java-version: '21'"
+                          "ubuntu-24.04"
+                          "java-version: '21."
                           "bb lint"
                           "bb format"
                           "bb gha"])))
@@ -47,6 +47,40 @@
     (testing "REQ-MNT-009 A validated upgrade is merged on main without intervention"
       (is (str/includes? wf "gh pr merge"))
       (is (str/includes? (workflow "dependabot_merge.yml") "gh pr merge")))))
+
+(def ^:private workflows
+  ["commit_validation.yml" "dependencies.yml" "dependabot_merge.yml" "deps_check.yml"])
+
+(deftest fixed-versions-test
+  (doseq [file workflows
+          :let [wf (workflow file)]]
+    (testing (str "REQ-NFR-008 "
+                  file
+                  ": each action at a commit, a fixed image, Java at a full version")
+      (is (every? #(re-matches #"(?:[\w.-]+/[\w.-]+@[0-9a-f]{40}|\./.*)" %)
+                  (map second (re-seq #"uses:\s*(\S+)" wf))))
+      (is (not (str/includes? wf "ubuntu-latest")))
+      (is (every? #(re-matches #"'\d+\.\d+\.\d+'" %)
+                  (map second (re-seq #"java-version:\s*(\S+)" wf))))
+      (is (not (str/includes? wf "apt-get install"))
+          "no tool at the version the image happens to have"))))
+
+(deftest downloads-tried-again-test
+  (testing "REQ-NFR-009 Maven Central through a mirror, Central itself as a fallback"
+    (is (= ["https://maven-central.storage-download.googleapis.com/maven2/"
+            "https://repo1.maven.org/maven2/"]
+           (map :url (vals (sort (:mvn/repos (edn/read-string (slurp "deps.edn")))))))))
+  (doseq [[file command] [["commit_validation.yml" "bb gha"]
+                          ["dependencies.yml" "bb deps"]
+                          ["deps_check.yml" "bb deps-check"]]
+          :let [wf (workflow file)]]
+    (testing (str "REQ-NFR-009 "
+                  file
+                  ": the dependencies cached before any bb call, a refusal tried again")
+      (is (< (str/index-of wf "actions/cache@")
+             (apply min (keep #(str/index-of wf %) ["run: bb" "if bb"]))))
+      (is (str/includes? wf (str "for attempt in 1 2 3; do\n            if " command " 2>&1")))
+      (is (str/includes? wf "status code: 429")))))
 
 (deftest dependabot-test
   (testing "REQ-MNT-007 Dependabot proposes the fixes of the GitHub actions"

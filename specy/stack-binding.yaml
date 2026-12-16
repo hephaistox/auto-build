@@ -73,8 +73,14 @@ chaineCI:
   - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
 
 actionsGitHub:
-  checkout:        { action: actions/checkout, version: "v5" }
-  java:            { action: actions/setup-java, version: "v5" }
-  clojure:         { action: DeLaGuardo/setup-clojure, version: "v13.2 (3fe9b3ae632c6758d0b7757b0838606ef4287b08)" }
-  cache:           { action: actions/cache, version: "v4" }
-  statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4 (d75bdbea704869e2a3b01111b4a82c49e9bd348d)" }
+  checkout:        { action: actions/checkout, version: "v7.0.1 (3d3c42e5aac5ba805825da76410c181273ba90b1)" }
+  java:            { action: actions/setup-java, version: "v6.3.0 (d1374f8ac74474200d16ef8ecee22c7ae7a51880)", java: "21.0.13" }
+  clojure:         { action: DeLaGuardo/setup-clojure, version: "v13.7.0 (6d46099eae24853c33c0482f2bb54edf4f1a4c74)" }
+  cache:           { action: actions/cache, version: "v6.1.0 (55cc8345863c7cc4c66a329aec7e433d2d1c52a9)", exigences: "REQ-NFR-009" }
+  statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4 (145c6862ec36429d009388546d022b5ae4d0ebae)" }
+  pullRequest:     { action: peter-evans/create-pull-request, version: "v8.1.4 (197560e40247a4a511e4a792e6dbcfbcabd37b03)" }
+
+outilsCI:
+  image:           { version: "ubuntu-24.04" }
+  fd:              { version: "10.5.2", installe: "binaire publié, contrôlé par son SHA-256", exigences: "REQ-NFR-008" }
+  mavenCentral:    { miroir: "https://maven-central.storage-download.googleapis.com/maven2/", secours: "https://repo1.maven.org/maven2/", exigences: "REQ-NFR-009" }

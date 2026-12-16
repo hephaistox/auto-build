@@ -884,7 +884,7 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     :: "Toute branche poussée est vérifiée avec des versions d'outils fixées"
     "Quand un commit est poussé sur n'importe quelle branche du dépôt d'auto-build, la CI doit lancer le lint, vérifier
      le format et lancer les tests, sur Ubuntu avec Java 21 et les versions de babashka, clj-kondo et zprint
-     épinglées dans le workflow, que Dependabot tient à jour."
+     épinglées dans le workflow."
     priority must
 
   REQ-NFR-003 "Code poussé déjà formaté" : unwanted
@@ -918,5 +918,27 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     :: "Adresse de production en variable d'environnement, jamais affichée, même dans les messages d'étape"
     "auto-build doit lire les identifiants et adresses de déploiement dans l'environnement, jamais dans le code ni dans
      la configuration versionnée, et ne pas les afficher."
+    priority must
+
+  REQ-NFR-008 "Outils de la chaîne CI à version fixée" : ubiquitous
+    depends-on REQ-NFR-002
+    source "Constraint: Chaîne CI reproductible ; code : .github/workflows"
+    :: "Une « dernière version » prise à chaque exécution peut casser la chaîne sans qu'aucun commit ne l'explique.
+        Les workflows sont copiés dans les projets : ils y portent les mêmes versions. Dependabot met à jour les
+        actions, la mise à jour des dépendances les autres outils (REQ-MNT-012)"
+    "Les workflows GitHub d'auto-build doivent appeler chaque action à un commit donné, tourner sur une image Ubuntu
+     nommée par sa version, installer Java à une version complète et chaque autre outil à une version fixée dans le
+     dépôt."
+    priority must
+
+  REQ-NFR-009 "Téléchargements de la chaîne CI repris" : unwanted
+    depends-on REQ-NFR-002, REQ-MNT-002
+    source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
+    :: "Maven Central et GitHub freinent les robots (429) ou tombent un moment : un seul refus ne doit pas faire échouer
+        une validation, ni le contrôle des dépendances que tous les projets copient. Un test qui échoue ou un pin en
+        retard n'est pas repris"
+    "Si une source de dépendances refuse un téléchargement ou ne répond pas, alors la chaîne CI d'auto-build doit
+     réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
+     exécution à l'autre et en passant par un miroir de Maven Central, Maven Central restant en secours."
     priority must
 }

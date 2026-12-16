@@ -249,11 +249,11 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       }
     }
 
-    container ChaineCI :: "Workflows GitHub Actions du dépôt d'auto-build"
-        technology "GitHub Actions, Ubuntu, Java 21"
-        satisfies [REQ-NFR-002, REQ-NFR-003] {
+    container ChaineCI :: "Workflows GitHub Actions du dépôt d'auto-build, copiés dans les projets : actions à un commit, versions d'outils fixées, dépendances en cache, téléchargement refusé repris après 30 puis 60 s"
+        technology "GitHub Actions, Ubuntu 24.04, Java 21"
+        satisfies [REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009] {
       component ValidationDesCommits :: "commit_validation.yml : lint, format vérifié, tests, sur chaque push"
-          satisfies [REQ-NFR-002, REQ-NFR-003, REQ-QUA-010] {
+          satisfies [REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-QUA-010] {
         requires LancementDesTaches
       }
     }
@@ -293,7 +293,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       }
     }
     environment integrationContinue {
-      node runnerGitHub :: "ubuntu-latest, versions d'outils fixées dans commit_validation.yml" {
+      node runnerGitHub :: "ubuntu-24.04, versions d'outils fixées dans les workflows" {
         deploy BibliothequeDeTaches replicas 1
         deploy ChaineCI replicas 1
       }
