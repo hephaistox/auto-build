@@ -467,7 +467,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
         reprend lui-même la dernière version de ce dont il dépend, aucun projet ne pousse ses modifications chez les
         autres. La branche main pointe sur les branches main ; une branche de travail reste libre d'épingler un commit
-        donné ou un répertoire local (REQ-MNT-011)"
+        donné ou un répertoire local (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé
+        (REQ-MNT-002 à 004), et son appel avant chaque push se lit dans le bb.edn et la CI de chaque projet"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
      dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets."
     priority must
@@ -914,13 +915,15 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
 
   REQ-NFR-005 "Lecture des sorties sans attente active" : ubiquitous
     source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:watch-proc-stream"
-    :: "Ne pas consommer un cœur pendant qu'une commande longue tourne"
+    :: "Ne pas consommer un cœur pendant qu'une commande longue tourne. Vérifiée hors test : relecture du code
+        (l'attente de 10 ms entre deux lectures d'un flux vide est invisible de l'extérieur)"
     "auto-build doit attendre au moins 10 millisecondes avant de relire un flux de commande vide."
     priority could
 
   REQ-NFR-006 "Systèmes de type Unix" : ubiquitous
     source "Constraint: Linux et macOS ; code : src/auto_build/tasks/clean.clj:clean*"
-    :: "Les tâches appellent rm, cp, ln, fd ; Windows est hors périmètre"
+    :: "Les tâches appellent rm, cp, ln, fd ; Windows est hors périmètre. Vérifiée hors test : Linux par la CI
+        (Ubuntu), macOS par le développement quotidien"
     "auto-build doit fonctionner sous Linux et macOS."
     priority must
 

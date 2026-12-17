@@ -1,7 +1,7 @@
 // auto-build — Fiche produit (issue #35)
 // Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), ADR du wiki hephaistox, docstrings, description du dépôt
 // GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
-// de l'issue #34 (auto_build.sysreq, ecarts.md).
+// de l'issue #34 (auto_build.sysreq).
 // Les ADR des wikis (adr.org d'auto-build, design/adr.org d'hephaistox) sont reprises ici, en contraintes et
 // en preuves ; ces pages ont été retirées le 2026-12-05. Le registre decisions.md aussi : chacune de ses
 // décisions est portée par les exigences qu'il citait, par les contraintes ci-dessous ou par auto_build.arch.
@@ -56,7 +56,7 @@ product "auto-build" {
              cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
              et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
              (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
-    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; ecarts.md (E-01)"
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; REQ-LIV-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
     date 2026-12-04
     confidence strong
     supports "Une seule chaîne pour tous les projets"

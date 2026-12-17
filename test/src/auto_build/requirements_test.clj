@@ -1,9 +1,10 @@
 (ns auto-build.requirements-test
-  "Each requirement of `specs/auto_build.sysreq` is covered by a test naming it, or by a verification described in
-  the « Vérification hors tests automatiques » section of `specs/sysreq-gaps.report`."
+  "Each requirement of `specs/auto_build.sysreq` is covered by a test naming it, or its rationale says how it is
+  verified (« Vérifiée hors test : … »)."
   (:require
-   [babashka.fs  :as fs]
-   [clojure.test :refer [deftest is]]))
+   [babashka.fs    :as fs]
+   [clojure.string :as str]
+   [clojure.test   :refer [deftest is]]))
 
 (def req-id #"REQ-[A-Z]+-\d{3}")
 
@@ -20,12 +21,13 @@
        set))
 
 (defn verified-otherwise
-  "The requirements of the « Vérification hors tests automatiques » section of the report."
+  "The requirements whose rationale says « Vérifiée hors test : … »."
   []
-  (let [report (slurp "specs/sysreq-gaps.report")
-        section (second (re-find #"(?s)## Vérification hors tests automatiques\n(.*?)(?:\n## |\z)"
-                                 report))]
-    (set (re-seq #"(?m)(?<=^- )REQ-[A-Z]+-\d{3}" (or section "")))))
+  (->> (str/split (slurp "specs/auto_build.sysreq") #"(?m)^(?=  REQ-[A-Z]+-\d{3} )")
+       rest
+       (filter #(re-find #"Vérifiée\s+hors\s+test\s+:" %))
+       (map #(re-find req-id %))
+       set))
 
 (deftest requirements-coverage-test
   (let [reqs (requirements)
