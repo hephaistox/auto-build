@@ -2,7 +2,7 @@ name: Documentation
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
 # When a version is tagged (`bb deploy` pushes its tag), its documentation is published by `bb docs`: the codox
 # API documentation and the Specy models of `specs/` on GitHub Pages (branch gh-pages), and the Specy models in
-# the project wiki (REQ-DOC-010). It can be run again for a tag from the Actions tab.
+# the project wiki (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
 on:
   push:
     tags: ['*']
@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -46,7 +46,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
+          # A fixed version, as every tool of the chain (auto-build:REQ-NFR-008, socle:REQ-CHD-012)
           java-version: '21.0.13'
       - name: Install clojure tools
         # Same pin as « Commit validation »
@@ -60,8 +60,8 @@ jobs:
         with:
           node-version: '26.15.0'
       - name: Install specy
-        # At a fixed commit of its public repository (REQ-NFR-008); a refused download is tried again 30 then
-        # 60 s later (REQ-NFR-009)
+        # At a fixed commit of its public repository (auto-build:REQ-NFR-008); a refused download is tried again 30 then
+        # 60 s later (auto-build:REQ-NFR-009)
         run: |
           SPECY_REF=0b1f039402518243a1fdd3ae14b85c6b05875e66
           dir="$RUNNER_TEMP/specy"
@@ -83,7 +83,7 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: Dependencies of bb
         # The first bb call fetches what bb.edn declares (auto-build in a project): a source that refuses it
-        # is tried again 30 then 60 s later (REQ-NFR-009, socle REQ-CHD-011)
+        # is tried again 30 then 60 s later (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           for attempt in 1 2 3; do
             bb prepare && exit 0
@@ -93,7 +93,7 @@ jobs:
           done
       - name: Clone the wiki
         # `bb docs` writes the Specy pages in the clone of docs/wiki, then pushes it. A project whose wiki has
-        # no page yet has no wiki repository: its API documentation is published all the same (REQ-DOC-009)
+        # no page yet has no wiki repository: its API documentation is published all the same (auto-build:REQ-DOC-009)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

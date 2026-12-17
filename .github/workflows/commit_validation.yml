@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -40,7 +40,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
+          # A fixed version, as every tool of the chain (REQ-NFR-008, socle:REQ-CHD-012)
           java-version: '21.0.13'
       - name: Install clojure tools
         # See https://github.com/DeLaGuardo/setup-clojure/commits/main/
@@ -52,7 +52,7 @@ jobs:
           zprint: 1.3.0
       - name: Dependencies of bb
         # The first bb call fetches what bb.edn declares (auto-build in a project): a source that refuses it
-        # is tried again 30 then 60 s later (REQ-NFR-009, socle REQ-CHD-011)
+        # is tried again 30 then 60 s later (REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           for attempt in 1 2 3; do
             bb prepare && exit 0
@@ -66,8 +66,8 @@ jobs:
         run: echo "{:search-config? true}" >> ~/.zprintrc
       - name: Install fd
         # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (REQ-NFR-008,
-        # REQ-MNT-012, socle REQ-CHD-012); a refused download is tried again 30 then 60 s later (REQ-NFR-009,
-        # socle REQ-CHD-011)
+        # REQ-MNT-012, socle:REQ-CHD-012); a refused download is tried again 30 then 60 s later (REQ-NFR-009,
+        # socle:REQ-CHD-011)
         run: |
           FD_VERSION=10.5.2
           FD_SHA256=7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694
@@ -96,7 +96,7 @@ jobs:
           push-if-not-clean: false
       - name: test
         # A dependency source that refuses a download (429) or does not answer is tried again, 30 then 60 s
-        # later; a failing test is not (REQ-NFR-009, socle REQ-CHD-011)
+        # later; a failing test is not (REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           set -o pipefail
           for attempt in 1 2 3; do

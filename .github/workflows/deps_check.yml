@@ -1,6 +1,6 @@
 name: Dependencies up to date
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
-# `main` points at the `main` of its dependencies (REQ-MNT-001, REQ-MNT-011): before a pull request is
+# `main` points at the `main` of its dependencies (auto-build:REQ-MNT-001, auto-build:REQ-MNT-011): before a pull request is
 # merged on main, and on main itself, `bb deps-check` fails when a hephaistox pin is behind the main of
 # its repository, a hephaistox dependency is local, or shadow-cljs differs between npm and clojure.
 # A work branch is free to pin a given commit or a local directory: it is not checked here.
@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -32,7 +32,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
+          # A fixed version, as every tool of the chain (auto-build:REQ-NFR-008, socle:REQ-CHD-012)
           java-version: '21.0.13'
       - name: Install babashka
         # Same pin as « Commit validation »
@@ -42,7 +42,7 @@ jobs:
           bb: 1.13.231
       - name: Dependencies up to date for main
         # A dependency source that refuses a download (429) or does not answer is tried again, 30 then 60 s
-        # later; a pin behind its main is not (REQ-NFR-009, socle REQ-CHD-011)
+        # later; a pin behind its main is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           set -o pipefail
           for attempt in 1 2 3; do

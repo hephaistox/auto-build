@@ -56,7 +56,7 @@ product "auto-build" {
              cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
              et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
              (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
-    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; REQ-LIV-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; REQ-LVR-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
     date 2026-12-04
     confidence strong
     supports "Une seule chaîne pour tous les projets"
@@ -410,7 +410,7 @@ product "auto-build" {
     }
   }
 
-  // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy ; workflow deploy_clojar.yml
+  // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy
   feature FEAT-006 "Publication d'une version" {
     summary "Taguer une version sur la branche principale après vérifications, et la pousser"
     persona "Mainteneur d'une bibliothèque Hephaistox"
@@ -556,13 +556,13 @@ product "auto-build" {
     addresses "Retrouver le même environnement dans chaque projet"
     advances "Une seule chaîne pour tous les projets"
     non-goals {
-      "Pousser une mise à jour chez les projets qui dépendent d'une bibliothèque — chacun reprend lui-même la dernière version de ce dont il dépend ; bb local et bb latest du monorepo restent pour le développement entre dépôts"
+      "Pousser une mise à jour chez les projets qui dépendent d'une bibliothèque — auto-build contrôle et met à jour le projet où il est lancé ; pousser un changement sans impact chez les consommateurs revient à bb propagate, dans le monorepo (REQ-MNT-001)"
       "Relire chaque mise à jour — une mise à jour validée par la CI est fusionnée sans intervention"
     }
     stories {
       US-021 "En tant que mainteneur, je veux que la branche main de mon projet utilise toujours la dernière version d'auto-build et de mes autres dépendances Hephaistox, afin qu'une correction m'atteigne sans attendre." {
         acceptance-criteria {
-          AC-021-01 "La branche main de chaque projet épingle le dernier commit de la branche main de chaque dépendance Hephaistox : auto-build dans son bb.edn, les autres dans son deps.edn et ceux de ses sous-projets ; contrôlé avant chaque push et en CI"
+          AC-021-01 "La branche main de chaque projet épingle le dernier commit de la branche main de chaque dépendance Hephaistox : auto-build dans son bb.edn, les autres dans son deps.edn et ceux de ses sous-projets ; contrôlé avant chaque push et en CI ; un projet qui doit s'adapter garde ses épinglages précédents jusque-là"
           AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
           AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
           AC-021-04 "Sur une branche qui ne vise pas main, un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
@@ -679,14 +679,14 @@ product "auto-build" {
     constrains "FEAT-002"
   }
 
-  // Source : web/prod_build.clj (« For security reasons ») ; deploy_clojar.yml (secrets de l'organisation)
+  // Source : web/prod_build.clj (« For security reasons »)
   constraint "Secrets hors du code" {
     statement "Identifiants et adresses de déploiement viennent de l'environnement ou des secrets de la CI, jamais du code ni de la configuration versionnée, et ne sont pas affichés"
     source organizational
     constrains "FEAT-006", "FEAT-008"
   }
 
-  // Source : socle REQ-CHD-011 et REQ-CHD-012 ; .github/workflows
+  // Source : socle:REQ-CHD-011 et socle:REQ-CHD-012 ; .github/workflows
   constraint "Chaîne CI reproductible" {
     statement "Les workflows appellent chaque action à un commit donné, sur une image Ubuntu nommée par sa version, avec
                Java et chaque autre outil à une version fixée dans le dépôt et tenue à jour ; un refus passager d'une
@@ -746,7 +746,7 @@ product "auto-build" {
 
   release "R0 — Existant" {
     target-date "2025-12-28"
-    theme "Ce que fait le code de main au commit 1116cf9"
+    theme "Ce que fait le code de main au 2025-12-28"
     status shipped
     includes {
       "FEAT-001"

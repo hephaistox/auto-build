@@ -79,7 +79,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     }
 
     struct Printers :: "Fonctions d'affichage passées à chaque tâche : level1-header (titres en arbre)"
-        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
+        satisfies [REQ-SOR-001, REQ-SOR-002, REQ-SOR-003, REQ-SOR-004, REQ-SOR-005] {
       1: required string title
       2: required string titleValid
       3: required string titleError
@@ -109,7 +109,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     // -------------------------------------------------------------------------
     interface LancementDesTaches :: "Une fonction publique par tâche ; chacune rend un code de sortie"
         satisfies [REQ-CLI-010, REQ-QUA-001, REQ-QUA-004, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-EXM-001,
-                   REQ-PRJ-001, REQ-PUB-006, REQ-DOC-003, REQ-LIV-001, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011,
+                   REQ-PRJ-001, REQ-PUB-006, REQ-DOC-003, REQ-LVR-001, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011,
                    REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
         realizes interface LancementDesTaches {
       format(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
@@ -146,7 +146,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       safe codeDeSortie(1: required ResultatDEtapes resultat, 2: required string titre) returns CodeDeSortie
     }
 
-    interface Affichage satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
+    interface Affichage satisfies [REQ-SOR-001, REQ-SOR-002, REQ-SOR-003, REQ-SOR-004, REQ-SOR-005] {
       safe printers() returns Printers
     }
 
@@ -211,7 +211,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-PRJ-001, REQ-PRJ-002,
                      REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009,
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005, REQ-DOC-006, REQ-DOC-007, REQ-DOC-008, REQ-DOC-009,
-                     REQ-LIV-001, REQ-LIV-002, REQ-LIV-003, REQ-LIV-004, REQ-LIV-005, REQ-NFR-007,
+                     REQ-LVR-001, REQ-LVR-002, REQ-LVR-003, REQ-LVR-004, REQ-LVR-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
                      REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012,
                      REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
@@ -236,7 +236,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         requires Affichage
       }
       component Echo :: "echo/ et os/colorized-text : titres en arbre, couleurs ANSI"
-          satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005] {
+          satisfies [REQ-SOR-001, REQ-SOR-002, REQ-SOR-003, REQ-SOR-004, REQ-SOR-005] {
         provides Affichage
       }
       component Fichiers :: "os/file, os/filename, os/edn-utils : proxy de babashka.fs ; lecture et écriture des edn"

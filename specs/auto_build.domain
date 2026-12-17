@@ -107,7 +107,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
             emits TacheLancee { executionDeTacheId = ExecutionDeTache.tache }
           }
           "Terminer une tâche" on TerminerTache {
-            satisfies [REQ-CLI-010, REQ-AFF-002]
+            satisfies [REQ-CLI-010, REQ-SOR-002]
             unsafe
             resolves ExecutionDeTache from terminerTache.tache
             sets ExecutionDeTache { codeDeSortie = terminerTache.codeDeSortie }
@@ -155,7 +155,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       infrastructure service Terminal :: "Les printers : titres en arbre (level1-header)" {
-        satisfies [REQ-AFF-001, REQ-AFF-002, REQ-AFF-003, REQ-AFF-004, REQ-AFF-005]
+        satisfies [REQ-SOR-001, REQ-SOR-002, REQ-SOR-003, REQ-SOR-004, REQ-SOR-005]
         described-by Affichage
         operations {
           titre(texte: string)
@@ -204,13 +204,13 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       event TacheLancee {
-        satisfies [REQ-AFF-001]
+        satisfies [REQ-SOR-001]
         about ExecutionDeTache
         caused-by LancerTache
         fields { executionDeTacheId : string required }
       }
       event TacheTerminee {
-        satisfies [REQ-CLI-010, REQ-AFF-002]
+        satisfies [REQ-CLI-010, REQ-SOR-002]
         about ExecutionDeTache
         caused-by TerminerTache
         fields {
@@ -329,7 +329,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         tester(alias: AliasDeTest)
       }
       infrastructure service ShadowCljs {
-        satisfies [REQ-QUA-007, REQ-QUA-008, REQ-DEV-003, REQ-DEV-004, REQ-LIV-002]
+        satisfies [REQ-QUA-007, REQ-QUA-008, REQ-DEV-003, REQ-DEV-004, REQ-LVR-002]
         described-by CompilateurClojureScript
         operations {
           compilerEnRelease(builds: list<string>)
@@ -619,7 +619,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       value Livrable :: "Uberjar commité dans un dépôt git local, prêt à pousser chez l'hébergeur" {
-        satisfies [REQ-LIV-001, REQ-LIV-002, REQ-LIV-005]
+        satisfies [REQ-LVR-001, REQ-LVR-002, REQ-LVR-005]
         fields {
           repertoireCible : string required
           aliasDeBuild    : list<string> required
@@ -647,7 +647,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         derniereExecutionReussie() : boolean
       }
       infrastructure service HebergeurClever :: "Déploie l'uberjar poussé sur son dépôt git" {
-        satisfies [REQ-LIV-003, REQ-LIV-004, REQ-NFR-007]
+        satisfies [REQ-LVR-003, REQ-LVR-004, REQ-NFR-007]
         described-by Hebergement
         operations { pousser(livrable: Livrable, adresse: string) }
       }
@@ -677,7 +677,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
       command ConstruireLivrable {
-        satisfies [REQ-LIV-001, REQ-LIV-002, REQ-LIV-005]
+        satisfies [REQ-LVR-001, REQ-LVR-002, REQ-LVR-005]
         identity commandeId : uuid
         fields {
           livrable : Livrable required

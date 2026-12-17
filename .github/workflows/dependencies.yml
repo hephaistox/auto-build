@@ -1,11 +1,11 @@
 name: Dependencies
 # Once a week, `bb deps` pins each hephaistox dependency on the latest commit of its main, upgrades the
 # other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
-# latest version (REQ-MNT-005, REQ-MNT-012); GitHub actions and npm are left to Dependabot
+# latest version (auto-build:REQ-MNT-005, auto-build:REQ-MNT-012); GitHub actions and npm are left to Dependabot
 # (.github/dependabot.yml). The changes are
 # proposed on the `deps/weekly` branch with a pull request, « Commit validation » is run on that branch
 # (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
-# on main when it succeeds (REQ-MNT-006, REQ-MNT-009).
+# on main when it succeeds (auto-build:REQ-MNT-006, auto-build:REQ-MNT-009).
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -37,7 +37,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          # A fixed version, as every tool of the chain (REQ-NFR-008, socle REQ-CHD-012)
+          # A fixed version, as every tool of the chain (auto-build:REQ-NFR-008, socle:REQ-CHD-012)
           java-version: '21.0.13'
       - name: Install clojure tools
         # Same pin as « Commit validation »
@@ -49,9 +49,9 @@ jobs:
       - name: Setup zprint
         run: echo "{:search-config? true}" >> ~/.zprintrc
       - name: Install fd
-        # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (REQ-NFR-008,
-        # REQ-MNT-012, socle REQ-CHD-012); a refused download is tried again 30 then 60 s later (REQ-NFR-009,
-        # socle REQ-CHD-011)
+        # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (auto-build:REQ-NFR-008,
+        # auto-build:REQ-MNT-012, socle:REQ-CHD-012); a refused download is tried again 30 then 60 s later
+        # (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           FD_VERSION=10.5.2
           FD_SHA256=7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694

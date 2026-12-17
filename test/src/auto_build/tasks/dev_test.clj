@@ -168,12 +168,12 @@
   (th/with-no-cli-args
    [prod-build/cli-opts]
    (testing
-     "REQ-LIV-001 The uberjar: target emptied, built with the project build, committed in a master repo"
+     "REQ-LVR-001 The uberjar: target emptied, built with the project build, committed in a master repo"
      (is (= [["rm" "-fr" "target"] ["clojure" "-T:build" "compile-jar" ":target-dir" "target"]]
             (with-redefs [delivery/local-repo (fn [res & _] res)]
               (executed-cmds #(uberjar/uberjar* (th/recording-printers (atom [])) "." "target"))))))
    (testing
-     "REQ-LIV-002 The web uberjar: previous builds removed, npm installed, front released, uberjar built"
+     "REQ-LVR-002 The web uberjar: previous builds removed, npm installed, front released, uberjar built"
      (is (= [["rm" "-fr" "target"]
              ["rm" "-fr" "resources/public/js"]
              ["npm" "install"]
@@ -185,7 +185,7 @@
               (executed-cmds
                #(frontend/uberjar* (th/recording-printers (atom [])) dir "app" "target"))))))
    (testing
-     "REQ-LIV-003 The uberjar is committed with the hosting remote, and pushed replacing the deployed one"
+     "REQ-LVR-003 The uberjar is committed with the hosting remote, and pushed replacing the deployed one"
      (let [target (th/temp-dir)
            hosting (str (fs/path (th/temp-dir) "hosting.git"))
            printers (th/recording-printers (atom []))]
@@ -200,7 +200,7 @@
                            (delivery/push printers target nil)))))
        (is (= ["app.jar"] (th/git hosting "ls-tree" "--name-only" "master")))))
    (testing
-     "REQ-LIV-004 REQ-NFR-007 Without the deployment url variable, it is named, nothing built, and 3"
+     "REQ-LVR-004 REQ-NFR-007 Without the deployment url variable, it is named, nothing built, and 3"
      (let [printed (atom [])]
        (is (= 3
               (prod-build/build (th/recording-printers printed)
@@ -210,7 +210,7 @@
        (is (th/printed? printed :errorln "`AUTO_BUILD_TEST_UNDEFINED_URL`"))
        (is (empty? (th/printed-by printed :subtitle)) "Nothing is built")))
    (testing
-     "REQ-LIV-005 The production build: cleaned, fronts released, uberjar built with the aliases, committed"
+     "REQ-LVR-005 The production build: cleaned, fronts released, uberjar built with the aliases, committed"
      (let [repos (atom [])]
        (with-redefs [delivery/local-repo
                      (fn [res _ target _ url] (swap! repos conj [target url]) res)]

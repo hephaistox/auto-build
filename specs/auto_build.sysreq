@@ -1,12 +1,15 @@
 // auto-build — Exigences système rétro-spécifiées depuis le code (issue #34)
-// Rétro-spécifiées sur le commit 1116cf9 « init task », puis tenues à jour avec le code de la branche main.
+// Rétro-spécifiées sur le code de décembre 2025 (« init task »), puis tenues à jour avec le code de la branche main.
 // Chaque exigence cite le critère d'acceptation (AC) ou la contrainte du PRD qu'elle satisfait, puis le code qui la démontre
 // (« code : fichier:fonction »). Les raisons marquées « déduite » ne sont
 // pas écrites dans le code ni dans la documentation : elles sont à confirmer à la relecture (issue #36).
 // Le système nommé dans les énoncés est « auto-build » : la bibliothèque de tâches babashka utilisée par
 // les projets Hephaistox dans leur bb.edn.
-// Contextes : Exécution des tâches (CLI, CMD, AFF), Qualité du code (QUA, EXM), Configuration de projet (PRJ),
-// Publication (PUB, DOC, LIV), Développement (DEV), exigences non fonctionnelles (NFR).
+// Contextes : Exécution des tâches (CLI, CMD, SOR), Qualité du code (QUA, EXM), Configuration de projet (PRJ),
+// Publication (PUB, DOC, LVR), Développement (DEV), exigences non fonctionnelles (NFR).
+// Identifiants RETIRÉS, à ne pas réutiliser, car leur préfixe est celui du socle : REQ-AFF-001 à 005, devenues
+// REQ-SOR-001 à 005, et REQ-LIV-001 à 005, devenues REQ-LVR-001 à 005.
+// Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/socle).
 
 // -----------------------------------------------------------------------------
 // Exécution des tâches — lancement, options et codes de sortie
@@ -187,33 +190,33 @@ requirements "Exécution des commandes" scoped-to Execution {
 requirements "Affichage" scoped-to Execution {
   prd-source "auto_build.prd"
 
-  REQ-AFF-001 "Titres de niveau 1 et 2" : ubiquitous
+  REQ-SOR-001 "Titres de niveau 1 et 2" : ubiquitous
     source "AC-003-01 ; code : src/auto_build/echo/headers.clj:h1"
     :: "Le mode heading présente une tâche comme un arbre : la tâche, puis ses étapes"
     "auto-build doit afficher le titre d'une tâche au niveau 1 et chacune de ses étapes au niveau 2,
      chaque niveau étant décalé d'un espace vers la droite et préfixé par « * »."
     priority must
 
-  REQ-AFF-002 "Issue d'une tâche mise en évidence" : ubiquitous
+  REQ-SOR-002 "Issue d'une tâche mise en évidence" : ubiquitous
     source "AC-003-02 ; code : src/auto_build/echo/headers.clj:h1-valid"
     :: "Lire d'un coup d'œil si la tâche a réussi"
     "auto-build doit afficher le titre de fin d'une tâche réussie en vert préfixé par « > », et celui d'une tâche
      échouée en rouge préfixé par « ! »."
     priority must
 
-  REQ-AFF-003 "Texte indenté sous son titre" : ubiquitous
+  REQ-SOR-003 "Texte indenté sous son titre" : ubiquitous
     source "AC-003-01 ; code : src/auto_build/echo/headers.clj:normalln"
     :: "Rattacher visuellement les messages à l'étape en cours"
     "auto-build doit indenter chaque message de deux espaces de plus que le dernier titre affiché."
     priority should
 
-  REQ-AFF-004 "Erreurs en rouge" : ubiquitous
+  REQ-SOR-004 "Erreurs en rouge" : ubiquitous
     source "AC-003-02 ; code : src/auto_build/echo/headers.clj:errorln"
     :: "Une erreur doit ressortir et rester rare (une ligne par erreur, pas son détail)"
     "auto-build doit afficher les messages d'erreur en rouge."
     priority must
 
-  REQ-AFF-005 "Noms et chemins délimités" : ubiquitous
+  REQ-SOR-005 "Noms et chemins délimités" : ubiquitous
     source "AC-003-03 ; code : src/auto_build/echo/base.clj:uri-str"
     :: "Distinguer dans un message ce qui est un nom de fichier, d'alias ou de commande"
     "auto-build doit afficher les chemins, alias, branches, tags et commandes cités dans un message entre accents graves."
@@ -465,12 +468,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   REQ-MNT-001 "Dépendances Hephaistox à jour sur main" : ubiquitous
     source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05 et du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
-        reprend lui-même la dernière version de ce dont il dépend, aucun projet ne pousse ses modifications chez les
-        autres. La branche main pointe sur les branches main ; une branche de travail reste libre d'épingler un commit
-        donné ou un répertoire local (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé
-        (REQ-MNT-002 à 004), et son appel avant chaque push se lit dans le bb.edn et la CI de chaque projet"
+        reprend la dernière version de ce dont il dépend (REQ-MNT-005), ou la reçoit de la propagation du monorepo,
+        bb propagate, qui pousse le projet modifié puis ré-épingle ses consommateurs, couche après couche. La propagation
+        se fait quand le changement est sans impact pour les consommateurs ; en cas de doute, leurs tests sont lancés en
+        local avant chaque push (--check). Elle peut s'arrêter dans la chaîne quand il y a un impact : le contrôle
+        signale alors le retard du projet touché (REQ-MNT-003) jusqu'à son adaptation. La branche main pointe sur les
+        branches main ; une branche de travail reste libre d'épingler un commit donné ou un répertoire local
+        (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé (REQ-MNT-002 à 004), son appel avant
+        chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
-     dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets."
+     dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets ;
+     quand ce commit demande une adaptation, le projet touché et ceux qui dépendent de lui doivent garder leurs
+     épinglages précédents jusqu'à cette adaptation."
     priority must
 
   REQ-MNT-002 "Contrôle des pins Hephaistox" : event-driven
@@ -504,8 +513,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     depends-on REQ-PRJ-012
     source "AC-022-01 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
     :: "Le projet tient lui-même toutes ses dépendances à jour, celles d'Automaton comprises : elles suivent la branche
-        main de leur dépôt, pas une version publiée. Les tâches local et latest du monorepo restent pour le développement
-        entre dépôts ; les actions GitHub sont confiées à Dependabot"
+        main de leur dépôt, pas une version publiée. Depuis le monorepo, bb propagate fait le même épinglage chez tous les
+        consommateurs d'un projet modifié (REQ-MNT-001) ; bb local et bb latest servent au développement entre dépôts.
+        Les actions GitHub sont confiées à Dependabot"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler chaque dépendance
      Hephaistox du bb.edn, du deps.edn et de ceux des sous-projets sur le dernier commit de la branche main de son
      dépôt, puis passer chaque autre dépendance Clojure à sa dernière version publiée, puis aligner le paquet npm
@@ -556,7 +566,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-012 "Versions des outils de la chaîne à jour" : event-driven
     depends-on REQ-MNT-005
-    source "AC-022-06 ; socle REQ-CHD-012, REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-09 ; code : src/auto_build/tasks/tool_versions.clj"
+    source "AC-022-06 ; socle:REQ-CHD-012, socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-09 ; code : src/auto_build/tasks/tool_versions.clj"
     :: "Le socle veut des outils à version fixée, et des versions qui suivent les mises à jour : ni Dependabot ni antq
         ne lisent ces numéros. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa
         seule version majeure, ou le passage à une autre version majeure, relève d'une décision ; une dernière version
@@ -743,7 +753,7 @@ requirements "Documentation d'API" scoped-to Publication {
 requirements "Livrables applicatifs" scoped-to Publication {
   prd-source "auto_build.prd"
 
-  REQ-LIV-001 "Uberjar dans un dépôt local" : event-driven
+  REQ-LVR-001 "Uberjar dans un dépôt local" : event-driven
     source "AC-014-01 ; code : src/auto_build/tasks/uberjar.clj:uberjar*"
     :: "Déduite : préparer un livrable déployable par git push chez un hébergeur.
         Aucun projet du monorepo n'appelle cette tâche"
@@ -751,7 +761,7 @@ requirements "Livrables applicatifs" scoped-to Publication {
      l'uberjar avec le build du projet, puis y créer un dépôt git sur la branche master contenant un commit du livrable."
     priority could
 
-  REQ-LIV-002 "Uberjar avec front ClojureScript" : event-driven
+  REQ-LVR-002 "Uberjar avec front ClojureScript" : event-driven
     source "AC-014-02 ; code : src/auto_build/tasks/frontend.clj:uberjar*"
     :: "Une application web embarque le JavaScript compilé dans son uberjar.
         Aucun projet du monorepo n'appelle cette tâche"
@@ -760,25 +770,25 @@ requirements "Livrables applicatifs" scoped-to Publication {
      l'uberjar."
     priority could
 
-  REQ-LIV-003 "Mise en production chez l'hébergeur" : event-driven
-    depends-on REQ-LIV-002
+  REQ-LVR-003 "Mise en production chez l'hébergeur" : event-driven
+    depends-on REQ-LVR-002
     source "AC-014-03 ; code : src/auto_build/tasks/frontend.clj:deploy"
     :: "Hébergeur nommé « clever » dans le code (déduite : Clever Cloud), qui déploie sur git push"
     "Quand un développeur met une application web en production, auto-build doit commiter l'uberjar dans un dépôt
      dont le distant est l'adresse de l'hébergeur et le pousser en remplaçant la version déployée."
     priority could
 
-  REQ-LIV-004 "Adresse de déploiement dans l'environnement" : unwanted
+  REQ-LVR-004 "Adresse de déploiement dans l'environnement" : unwanted
     source "AC-014-04 ; code : src/auto_build/tasks/web/prod_build.clj:build"
     :: "L'adresse du dépôt de production donne accès au déploiement : elle ne doit pas être écrite dans le code"
     "Si la variable d'environnement qui doit contenir l'adresse du dépôt de production n'est pas définie, alors
      auto-build doit afficher qu'elle doit l'être, avec son nom, ne rien construire et terminer avec le code 3."
     priority should
 
-  REQ-LIV-005 "Build de production web" : event-driven
-    depends-on REQ-LIV-004
+  REQ-LVR-005 "Build de production web" : event-driven
+    depends-on REQ-LVR-004
     source "AC-014-03 ; code : src/auto_build/tasks/web/prod_build.clj:build*"
-    :: "Variante de REQ-LIV-002 et REQ-LIV-003 ; aucun projet du monorepo n'appelle cette tâche"
+    :: "Variante de REQ-LVR-002 et REQ-LVR-003 ; aucun projet du monorepo n'appelle cette tâche"
     "Quand un développeur lance le build de production d'une application web, auto-build doit nettoyer les builds
      précédents, compiler les fronts en release, construire l'uberjar avec les alias donnés et le commiter dans un dépôt
      lié à l'adresse de production, puis, pour la variante avec envoi, le pousser."

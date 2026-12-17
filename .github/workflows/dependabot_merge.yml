@@ -1,7 +1,7 @@
 name: Dependabot merge
 # A Dependabot pull request, security fix or weekly version update, is merged on main as soon as
-# « Commit validation » succeeds on its head commit (REQ-MNT-007, REQ-MNT-009). Dependabot's pushes run
-# « Commit validation » like any push; this workflow runs afterwards, with a token that can merge.
+# « Commit validation » succeeds on its head commit (auto-build:REQ-MNT-007,
+# auto-build:REQ-MNT-009). Dependabot's pushes run « Commit validation » like any push; this workflow runs afterwards, with a token that can merge.
 on:
   workflow_run:
     workflows: ['Commit validation']
