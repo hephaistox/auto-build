@@ -697,7 +697,9 @@ product "auto-build" {
 
   // Source : LICENSE.md
   constraint "Licence EPL-2.0" {
-    statement "auto-build est distribué sous la licence Eclipse Public License 2.0, décrite dans LICENSE.md"
+    statement "auto-build est distribué sous la licence Eclipse Public License 2.0, décrite dans LICENSE.md,
+               avec la licence secondaire GPL 2.0 ou ultérieure (notice du
+               README), qui permet de le combiner aux composants d'optimisation en AGPL-3.0"
     source contractual
     constrains "FEAT-006"
   }
