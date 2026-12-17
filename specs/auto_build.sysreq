@@ -22,7 +22,8 @@ requirements "Lancement d'une tâche" scoped-to Execution {
     source "AC-001-01 ; code : src/auto_build/os/cli_opts.clj:enter"
     :: "Chaque tâche documente elle-même ses options, sans documentation séparée"
     "Quand un développeur lance une tâche avec l'option -h ou --help, auto-build doit afficher l'usage
-     « Usage: bb <tâche> [options] » suivi de la liste des options, ne pas exécuter la tâche et terminer avec le code 0."
+     « Usage: <lanceur> <tâche> [options] » suivi de la liste des options, ne pas exécuter la tâche et terminer avec le
+     code 0 ; le lanceur est celui que la tâche déclare, bb si elle n'en déclare aucun, et il est omis hors de bb."
     priority must
 
   REQ-CLI-002 "Option inconnue" : unwanted

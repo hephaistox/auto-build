@@ -16,12 +16,23 @@
 (def ^:private normalln build-base/normalln)
 (def ^:private errorln build-base/errorln)
 
+(defn- print-usage-line
+  "Prints `Usage: <launcher> <task> [options]` followed by `more`. The launcher is the `:launcher` of `current-task`,
+  `bb` when it has none, and is left out when it is `nil` or blank (a task not launched by bb)."
+  [current-task & more]
+  (let [launcher (get current-task :launcher "bb")]
+    (apply normalln
+           (concat ["Usage:"]
+                   (when-not (str/blank? launcher) [launcher])
+                   [(:name current-task) "[options]"]
+                   more))))
+
 (defn- print-usage-msg
   "Returns the string for the summary of the task."
   [{:keys [summary]
     :as _parsed-cli-opts}
    current-task]
-  (normalln "Usage: bb" (:name current-task) "[options]")
+  (print-usage-line current-task)
   (normalln)
   (normalln "Options:")
   (normalln summary))
@@ -33,7 +44,7 @@
    current-task
    argument-name
    argument-desc]
-  (normalln "Usage: bb" (:name current-task) "[options]" argument-name)
+  (print-usage-line current-task argument-name)
   (normalln)
   (normalln argument-name "should be" argument-desc)
   (normalln "Options:")
@@ -82,11 +93,15 @@
 
 ;; Definitions
 (defn current-task
-  "The running babashka task, as `babashka.tasks/current-task` returns it, or `{:name \"<task>\"}` outside a bb task
-  (e.g. in a JVM REPL). Lets a task parse its options without asking its caller for the current task."
+  "The running babashka task, as `babashka.tasks/current-task` returns it, or `{:name \"<task>\" :launcher nil}` outside
+  a bb task (e.g. in a JVM REPL). Lets a task parse its options without asking its caller for the current task.
+
+  A task launched otherwise than by bb passes its own map, with the `:launcher` its usage shows (e.g.
+  `{:name \"-m my.batch\" :launcher \"clojure -M\"}`); without `:launcher`, the usage shows `bb`."
   []
   (or (try ((requiring-resolve 'babashka.tasks/current-task)) (catch Exception _ nil))
-      {:name "<task>"}))
+      {:name "<task>"
+       :launcher nil}))
 
 (def help-options [["-h" "--help" "Print usage."]])
 

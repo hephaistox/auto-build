@@ -53,6 +53,18 @@
       (is (str/includes? out "foo"))))
   (testing "Without option, the task is run" (is (= [nil ""] (enter [])))))
 
+(deftest launcher-test
+  (testing "REQ-CLI-001 The usage shows how the task is launched"
+    (let [usage (fn [task] (with-out-str (sut/enter (sut/parse-cli-args ["-h"] options) task)))]
+      (is (str/includes? (usage {:name "-m my.batch"
+                                 :launcher "clojure -M"})
+                         "Usage: clojure -M -m my.batch [options]"))
+      (is (str/includes? (usage {:name "my-batch"
+                                 :launcher nil})
+                         "Usage: my-batch [options]")
+          "No launcher outside bb")
+      (is (str/includes? (usage {:name "lint"}) "Usage: bb lint [options]") "bb by default"))))
+
 (deftest verbose-test
   (testing "REQ-CLI-004 Each -v or --verbose adds a level"
     (is (nil? (get-in (sut/parse-cli-args [] options) [:options :verbose])))
