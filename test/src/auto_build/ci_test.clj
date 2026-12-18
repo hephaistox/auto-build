@@ -57,7 +57,7 @@
     (testing
       "REQ-DOC-010 A pushed tag publishes the documentation of its version, in gh-pages and in the wiki"
       (is (includes-all? wf
-                         ["tags: ['*']"
+                         ["tags: ['[0-9]*']"
                           "contents: write"
                           ".wiki.git\" docs/wiki"
                           "SPECY_REF="

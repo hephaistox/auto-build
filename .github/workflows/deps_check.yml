@@ -2,13 +2,15 @@ name: Dependencies up to date
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
 # `main` points at the `main` of its dependencies (auto-build:REQ-MNT-001, auto-build:REQ-MNT-011): before a pull request is
 # merged on main, and on main itself, `bb deps-check` fails when a hephaistox pin is behind the main of
-# its repository, a hephaistox dependency is local, or shadow-cljs differs between npm and clojure.
-# A work branch is free to pin a given commit or a local directory: it is not checked here.
+# its repository, a hephaistox dependency is local, shadow-cljs differs between npm and clojure, or the specs cite
+# a requirement of the socle its main does not define (auto-build:REQ-MNT-013). A work branch is free to pin a given
+# commit or a local directory: it is told, not blocked. On la, the branch of an application before production, the
+# check only tells, a socle submodule behind the main of the socle included (auto-build:REQ-MNT-014).
 on:
   pull_request:
-    branches: [main]
+    branches: [main, la]
   push:
-    branches: [main]
+    branches: [main, la]
 jobs:
   deps-check:
     permissions:
@@ -40,6 +42,21 @@ jobs:
         with:
           cli: 1.12.8.1686
           bb: 1.13.231
+      - name: Access to the socle
+        # The socle is private: the deploy key in the secret SOCLE_SSH_KEY lets `bb deps-check` read its main. Without
+        # it (a Dependabot pull request has no secret), the socle is told unreadable and not checked (auto-build:REQ-MNT-015)
+        env:
+          SOCLE_SSH_KEY: ${{ secrets.SOCLE_SSH_KEY }}
+        run: |
+          if [ -z "$SOCLE_SSH_KEY" ]; then
+            echo "::warning::No secret SOCLE_SSH_KEY: the socle can't be read"
+            exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SOCLE_SSH_KEY" > ~/.ssh/socle && chmod 600 ~/.ssh/socle
+          # The host key GitHub publishes, not one read from the network
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/socle -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
       - name: Dependencies up to date for main
         # A dependency source that refuses a download (429) or does not answer is tried again, 30 then 60 s
         # later; a pin behind its main is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)

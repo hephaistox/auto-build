@@ -566,6 +566,8 @@ product "auto-build" {
           AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
           AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
           AC-021-04 "Sur une branche qui ne vise pas main, un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
+          AC-021-05 "Une exigence du socle citée par les specs (socle:REQ-…) et absente de la branche main du socle est signalée, et le contrôle échoue"
+          AC-021-06 "Un sous-module socle en retard sur la branche main du socle, ou un socle illisible, est signalé en avertissement sans faire échouer le contrôle"
         }
       }
       US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {

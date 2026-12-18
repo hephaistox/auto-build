@@ -42,11 +42,13 @@
               [auto-build.echo :refer [level1-header]]]
    :task (-> (maintenance/upgrade level1-header ".")
              exit)}
-  deps-check {:doc "Dependencies up to date for main: hephaistox pins, no local one, shadow-cljs"
-              :requires [[auto-build.tasks.maintenance :as maintenance]
-                         [auto-build.echo :refer [level1-header]]]
-              :task (-> (or (maintenance/check level1-header ".") 0)
-                        exit)}
+  deps-check
+  {:doc
+   "Dependencies up to date for main: hephaistox pins, no local one, shadow-cljs, socle references"
+   :requires [[auto-build.tasks.maintenance :as maintenance]
+              [auto-build.echo :refer [level1-header]]]
+   :task (-> (or (maintenance/check level1-header ".") 0)
+             exit)}
   docs {:doc "Docs"
         :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
         :task (->

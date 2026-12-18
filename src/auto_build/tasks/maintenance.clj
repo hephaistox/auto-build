@@ -8,6 +8,7 @@
    [auto-build.os.cmd              :as build-cmd]
    [auto-build.os.exit-codes]
    [auto-build.project.deps        :as pd]
+   [auto-build.tasks.socle         :as socle]
    [auto-build.tasks.tool-versions :as tool-versions]
    [babashka.fs                    :as fs]
    [clojure.string                 :as str]))
@@ -391,7 +392,8 @@
 
 (defn check
   "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`,
-  none taken from a local directory, shadow-cljs the same in npm and in clojure. Towards `main`
+  none taken from a local directory, shadow-cljs the same in npm and in clojure; and that the requirements of the
+  socle its specs cite are in the `main` of the socle (`auto-build.tasks.socle`). Towards `main`
   (`target-branch`), a gap ends with an exit code; on another branch it is only told, so a work branch
   can pin a given commit or a local directory."
   ([printers app-dir] (check printers app-dir (target-branch app-dir)))
@@ -401,7 +403,8 @@
     branch]
    (let [results [(check-pins printers app-dir)
                   (check-local-deps printers app-dir)
-                  (check-shadow-cljs printers app-dir)]
+                  (check-shadow-cljs printers app-dir)
+                  (socle/check printers app-dir)]
          failed (some identity results)]
      (cond
        (not failed) nil
