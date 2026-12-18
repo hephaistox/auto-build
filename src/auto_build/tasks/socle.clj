@@ -83,8 +83,10 @@
   "Tells `texts`, also as a warning annotation when it runs in GitHub Actions."
   [{:keys [normalln]} & texts]
   (apply normalln texts)
+  ;; On a line of its own: the printers end their lines with a color reset, GitHub reads an annotation only at the
+  ;; start of a line
   (when (= "true" (System/getenv "GITHUB_ACTIONS"))
-    (println (str "::warning::" (str/join " " texts)))))
+    (println (str "\n::warning::" (str/join " " texts)))))
 
 (defn- check-pin
   "Tells whether the submodule pin `pin` is the `main` of the socle cloned in `socle`."
