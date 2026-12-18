@@ -5,7 +5,9 @@ name: Documentation
 # the project wiki (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
 on:
   push:
-    tags: ['*']
+    # Version tags only (1.3.2): other tags, such as the release of a demonstrator (demo-montecarlo-v0.1.1), have no
+    # documentation of their own
+    tags: ['[0-9]*']
   workflow_dispatch:
     inputs:
       tag:
@@ -63,17 +65,17 @@ jobs:
         # At a fixed commit of its public repository (auto-build:REQ-NFR-008); a refused download is tried again 30 then
         # 60 s later (auto-build:REQ-NFR-009)
         run: |
-          SPECY_REF=0b1f039402518243a1fdd3ae14b85c6b05875e66
+          SPECY_REF=68d16804b922724f50ebfdb0e6b085fe3e1226fe
           dir="$RUNNER_TEMP/specy"
           for attempt in 1 2 3; do
             rm -rf "$dir"
-            git clone -q https://github.com/specy-ai/skills.git "$dir" && git -C "$dir" checkout -q "$SPECY_REF" \
-              && (cd "$dir/src/langium/specy-domain" && npm ci --no-audit --no-fund) && break
+            git clone -q --filter=blob:none https://github.com/specy-ai/specy.git "$dir" && git -C "$dir" checkout -q "$SPECY_REF" \
+              && (cd "$dir/metamodels/src/langium/specy-domain" && npm ci --no-audit --no-fund) && break
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::specy could not be downloaded, tried again in $((attempt * 30)) s"
             sleep $((attempt * 30))
           done
-          cd "$dir/src/langium/specy-domain"
+          cd "$dir/metamodels/src/langium/specy-domain"
           npx langium generate
           node scripts/embed-schemas.mjs
           npx tsc

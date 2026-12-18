@@ -75,7 +75,7 @@ chaineCI:
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque tag poussé ou à la demande pour un tag)
 chaineDocumentation:
-  - { etape: specy,           outil: "specy-ai/skills à un commit fixé (specy 1.7.0), construit avec node 26.15.0, repris après 30 puis 60 s", exigences: "REQ-DOC-010, REQ-NFR-008, REQ-NFR-009" }
+  - { etape: specy,           outil: "specy-ai/specy à un commit fixé (specy 2.3.0, metamodels/src/langium/specy-domain), construit avec node 26.15.0, repris après 30 puis 60 s", exigences: "REQ-DOC-010, REQ-NFR-008, REQ-NFR-009" }
   - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", exigences: "REQ-NFR-009" }
   - { etape: wiki,            outil: "git clone <dépôt>.wiki.git docs/wiki, avec le jeton du workflow (contents: write)", exigences: "REQ-DOC-008, REQ-DOC-009" }
   - { etape: documentation,   outil: "bb docs -t <tag> -m <sujet du tag> : gh-pages puis wiki", exigences: "REQ-DOC-003 à 008, REQ-DOC-010" }

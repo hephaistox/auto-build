@@ -745,7 +745,9 @@ requirements "Documentation d'API" scoped-to Publication {
     source "AC-013-07 ; décision d'Anthony Caumond du 2026-12-16 ; code : .github/workflows/docs.yml"
     :: "La documentation et le wiki suivent chaque version sans qu'on y pense. Le workflow est copié dans les projets
         par bb copy ; il installe specy à un commit fixé et clone le wiki avec le jeton du workflow. Un projet dont le
-        wiki n'a pas encore de page n'a pas de dépôt de wiki : sa documentation d'API est publiée quand même"
+        wiki n'a pas encore de page n'a pas de dépôt de wiki : sa documentation d'API est publiée quand même. Seuls
+        les tags de version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur
+        n'en a pas"
     "Quand le tag d'une version est poussé sur le dépôt d'un projet, la CI doit publier la documentation de cette
      version, avec le message de son tag, sur la branche de documentation et dans le wiki du projet."
     priority must
