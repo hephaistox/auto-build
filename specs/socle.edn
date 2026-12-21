@@ -19,7 +19,7 @@
     :par "REQ-SOR-003"
     :le "2026-12-21"
     :raison
-    "Le retrait du texte sous le dernier titre affiché est un état de l'affichage, gardé le temps d'une tâche : le passer à chaque appel alourdirait chaque tâche pour un simple retrait"
+    "Un atome global (echo-param) garde le niveau du dernier titre affiché pour décaler le texte. Il ne vit que le temps du processus d'une tâche et n'agit que sur l'affichage. S'en passer obligerait chaque bb.edn de chaque projet à créer ses fonctions d'affichage à chaque tâche, (level1-header) au lieu de level1-header"
     :lu "a3fe9197038d"}
    "REQ-BIB-005" {:titre "Validation à la construction"
                   :statut :tenue
@@ -93,7 +93,7 @@
    "REQ-DPT-004" {:titre "Conformité au socle tenue à jour"
                   :statut :tenue
                   :le "2026-12-21"
-                  :lu "1dce6d6bc975"}
+                  :lu "82e27bcdaa89"}
    "REQ-EXP-002" {:titre "Licence des ressources livrées"
                   :statut :tenue
                   :le "2026-12-21"
