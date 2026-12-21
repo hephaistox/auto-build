@@ -23,8 +23,7 @@
                   :le "2026-12-21"
                   :lu "c33b9d568e8e"}
    "REQ-BIB-006" {:titre "Changement éprouvé par les consommateurs internes"
-                  :statut :derogation
-                  :par "REQ-MNT-001"
+                  :statut :tenue
                   :le "2026-12-21"
                   :lu "237d2a408c06"}
    "REQ-BIB-008" {:titre "Version candidate après les consommateurs internes"
