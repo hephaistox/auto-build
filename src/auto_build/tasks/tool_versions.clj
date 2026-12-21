@@ -7,8 +7,9 @@
   are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
   (:require
-   [babashka.fs    :as fs]
-   [clojure.string :as str]))
+   [auto-build.tasks.cooldown :as cooldown]
+   [babashka.fs               :as fs]
+   [clojure.string            :as str]))
 
 (def tools
   "Each tool: where its version is written, as regexes whose groups 1 and 3 surround the version (group 2)."
@@ -190,6 +191,32 @@
                :fd (github-latest-tag "sharkdp/fd")
                :java (latest-java (java-major version))))))
 
+(defn published-fetcher
+  "A `(published tool version)` giving when `version` of `tool` was published, `nil` when unknown."
+  []
+  (memoize
+   (fn [tool version]
+     (case tool
+       :clojure-cli (cooldown/http-date
+                     (str "https://download.clojure.org/install/linux-install-" version ".sh"))
+       :babashka (cooldown/github-published-on "babashka/babashka" version)
+       :clj-kondo (cooldown/github-published-on "clj-kondo/clj-kondo" version)
+       :zprint (cooldown/github-published-on "kkinnear/zprint" version)
+       :fd (cooldown/github-published-on "sharkdp/fd" version)
+       :java (let [[major minor security] (str/split version #"\.")
+                   next-version (str major "." minor "." (inc (parse-long security)))]
+               (some->> (http-get (str
+                                   "https://api.adoptium.net/v3/assets/version/%5B"
+                                   version
+                                   "%2C"
+                                   next-version
+                                   "%29?os=linux&architecture=x64&image_type=jdk&release_type=ga"))
+                        :body
+                        (re-seq #"\"updated_at\"\s*:\s*\"([^\"]+)\"")
+                        (map (comp java.time.Instant/parse second))
+                        seq
+                        (apply min-key #(.toEpochMilli ^java.time.Instant %))))))))
+
 (defn checksum-fetcher
   "A `(checksum tool version)` that reads each SHA-256 once."
   []
@@ -205,16 +232,40 @@
   "Sets each tool version written in the files of `app-dir` to the latest one, with `latest` (the published
   versions by default), and the SHA-256 of a checked tool to the one of its new version, with `checksum`. A
   latest version that can't be read, or whose SHA-256 can't be, is reported and left as it is: it does not
-  stop the other upgrades. Returns `nil`."
-  ([printers app-dir] (update-tool-versions printers app-dir (latest-fetcher) (checksum-fetcher)))
-  ([printers app-dir latest] (update-tool-versions printers app-dir latest (constantly nil)))
-  ([{:keys [errorln normalln subtitle uri-str]} app-dir latest checksum]
+  stop the other upgrades. A version is adopted once published since 7 days before `now`, `published` giving
+  when (socle:REQ-MAJ-007); the 3 and 4 arities do not wait. Returns `nil`."
+  ([printers app-dir]
+   (update-tool-versions printers
+                         app-dir
+                         (latest-fetcher)
+                         (checksum-fetcher)
+                         (published-fetcher)
+                         (java.time.Instant/now)))
+  ([printers app-dir latest]
+   (update-tool-versions printers
+                         app-dir
+                         latest
+                         (constantly nil)
+                         (constantly java.time.Instant/EPOCH)
+                         (java.time.Instant/now)))
+  ([printers app-dir latest checksum]
+   (update-tool-versions printers
+                         app-dir
+                         latest
+                         checksum
+                         (constantly java.time.Instant/EPOCH)
+                         (java.time.Instant/now)))
+  ([{:keys [errorln normalln subtitle uri-str]} app-dir latest checksum published now]
    (subtitle "Upgrade the versions of the tools of the chain")
    (let [unknown (atom #{})
+         delayed (atom #{})
          checked (set (map :tool checksums))
          latest*
          (fn [tool version]
            (let [v (latest tool version)
+                 v (if (and v (not= v version) (not (cooldown/old-enough? (published tool v) now)))
+                     (do (swap! delayed conj [tool v]) version)
+                     v)
                  v (if (and v (checked tool) (not= v version) (nil? (checksum tool v))) nil v)]
              (when-not v (swap! unknown conj tool))
              v))]
@@ -238,6 +289,12 @@
                    "is now" (uri-str new-version)
                    "instead of" version
                    "in" (uri-str (str (fs/relativize app-dir f))))))
+     (doseq [[tool v] (sort @delayed)]
+       (normalln (some #(when (= tool (:tool %)) (:name %)) tools)
+                 (uri-str v)
+                 "not adopted yet, published less than"
+                 cooldown/days
+                 "days ago"))
      (doseq [tool @unknown]
        (errorln "Can't read the latest version of"
                 (some #(when (= tool (:tool %)) (:name %)) tools)

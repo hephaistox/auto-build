@@ -53,7 +53,7 @@
   has no such line."
   [text]
   (when-let [[_ line] (re-find #"(?m)^// Inclut : (.*)$" text)]
-    (vec (re-seq #"socle_[a-z_]+\.sysreq" line))))
+    (vec (re-seq #"socle_[a-z0-9_]+\.sysreq" line))))
 
 (defn applicable-files
   "The files of the socle in `socle-dir` that apply to a project adopting `adopted`: those, and the files they include,

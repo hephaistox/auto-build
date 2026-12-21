@@ -2,6 +2,14 @@
  :paths ["src"]
  :tasks
  {:requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
+  bb-test {:doc "Run the tests under babashka, the platform of the tasks"
+           :requires [[auto-build.tasks.bb-test :as build-bb-test]
+                      [auto-build.echo :refer [level1-header]]]
+           :task (-> (build-bb-test/bb-test level1-header
+                                            "."
+                                            ["test/src" "env/unit/test"]
+                                            ["test/resources" "env/unit/resources"])
+                     exit)}
   bp {:doc "To fail fast before git pushing a version"
       :requires [[auto-build.echo :refer [level1-header]]]
       :task (binding [exit (fn [exit-code & _] (when-not (zero? exit-code) exit-code))]
@@ -10,6 +18,7 @@
                       (run 'deps-check)
                       (binding [*command-line-args* (conj *command-line-args* "all")]
                         (run 'clj-test))
+                      (run 'bb-test)
                       auto-build.os.exit-codes/ok)
                   System/exit))}
   clean {:doc "Clean temporary files"
@@ -30,17 +39,31 @@
                                                (current-task)
                                                ["test-bb" "test-unit"])
                       exit)}
-  deploy {:doc "Add tags to the main branch to create a new version"
-          :requires [[auto-build.tasks.deploy :as task-deploy]
-                     [auto-build.echo :refer [level1-header]]]
-          :task (-> (task-deploy/deploy level1-header "." "main" (current-task))
-                    exit)}
+  deploy
+  {:doc
+   "Publish a version, by the Release workflow: candidate <v>-rc.<n> first, then <v> on its commit"
+   :requires [[auto-build.tasks.deploy :as task-deploy] [auto-build.echo :refer [level1-header]]]
+   ;; Run by the Release workflow only; a candidate once every internal consumer pins it on its validated main
+   :task (-> (task-deploy/deploy level1-header
+                                 "."
+                                 "main"
+                                 (current-task)
+                                 {:coordinate "com.github.hephaistox/auto-build"
+                                  :consumers ["hephaistox/auto-core"
+                                              "hephaistox/auto-opti"
+                                              "hephaistox/auto-js"
+                                              "hephaistox/auto-web"
+                                              "hephaistox/auto-sim"
+                                              "hephaistox/landing"]})
+             exit)}
   deps
   {:doc
-   "Upgrade dependencies: hephaistox pins on their main, clojure ones, shadow-cljs npm on its jar"
+   "Upgrade dependencies: hephaistox pins on their main, clojure ones and tools published since 7 days (at once with --security), shadow-cljs npm on its jar"
    :requires [[auto-build.tasks.maintenance :as maintenance]
               [auto-build.echo :refer [level1-header]]]
-   :task (-> (maintenance/upgrade level1-header ".")
+   :task (-> (maintenance/upgrade level1-header
+                                  "."
+                                  (boolean (some #{"--security" "-s"} *command-line-args*)))
              exit)}
   deps-check
   {:doc
@@ -49,6 +72,11 @@
               [auto-build.echo :refer [level1-header]]]
    :task (-> (or (maintenance/check level1-header ".") 0)
              exit)}
+  deps-used {:doc "Fail when a delivered dependency is not used by the code"
+             :requires [[auto-build.tasks.deps-used :as build-deps-used]
+                        [auto-build.echo :refer [level1-header]]]
+             :task (-> (build-deps-used/deps-used level1-header "." ["src"])
+                       exit)}
   docs {:doc "Docs"
         :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
         :task (->
@@ -60,7 +88,8 @@
           :task (-> (task-format/format level1-header "." (current-task))
                     exit)}
   gha {:doc "To be run by github action"
-       :task (shell "bb clj-test test-unit test-bb -v")}
+       :task
+       (do (shell "bb clj-test test-unit test-bb -v") (shell "bb bb-test") (shell "bb deps-used"))}
   heph-info {:doc "Hephaistox project info"
              :requires [[auto-build.tasks.heph-info :as heph-info]
                         [auto-build.echo :refer [level1-header]]]
@@ -83,4 +112,9 @@
    :requires [[auto-build.tasks.socle-registry :as socle-registry]
               [auto-build.echo :refer [level1-header]]]
    :task (-> (socle-registry/pending level1-header "." (current-task))
-             exit)}}}
+             exit)}
+  vulns {:doc "Fail when a dependency has a published vulnerability of critical or high severity"
+         :requires [[auto-build.tasks.vulns :as build-vulns]
+                    [auto-build.echo :refer [level1-header]]]
+         :task (-> (build-vulns/vulns level1-header ".")
+                   exit)}}}

@@ -1,0 +1,84 @@
+name: Release
+# Shared by the hephaistox libraries, copied from auto-build by `bb copy`.
+# A version is published by the chain only (socle:REQ-CHD-001): started from the Actions tab, or by
+# `gh workflow run release.yml -f tag=1.3.2-rc.1 -f message='…'`. A version candidate (<version>-rc.<n>) first, once
+# every internal consumer pins its commit on its validated main (socle:REQ-BIB-008, socle:REQ-CHD-015); then the
+# version, on the commit of one of its candidates (socle:REQ-BIB-009). What is delivered is checked before: no
+# vulnerable dependency, no unused one (socle:REQ-CHD-003, socle:REQ-SEC-014). `bb deploy` checks the commit is on
+# main, validated, and that the tag does not exist (socle:REQ-BIB-010, socle:REQ-BIB-011); the documentation of the
+# version is then published (socle:REQ-LIV-005, socle:REQ-BIB-012).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to publish, e.g. 1.3.2-rc.1 then 1.3.2
+        type: string
+        required: true
+      message:
+        description: Message of the version
+        type: string
+        required: true
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  vulnerabilities:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/vulnerabilities.yml
+  release:
+    needs: vulnerabilities
+    permissions:
+      # the tag is pushed with the token of the workflow
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Versions of the tools
+        # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
+        run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
+      - name: Cache clojure dependencies
+        # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-
+      - name: Install java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Install clojure tools
+        uses: DeLaGuardo/setup-clojure@904f30e4c15ed93873427f018aac3de830a2f04a #v13.8.0
+        with:
+          cli: ${{ env.CLOJURE_CLI_VERSION }}
+          bb: ${{ env.BB_VERSION }}
+      - name: No unused dependency delivered
+        run: bb deps-used
+      - name: Publish the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bb deploy -t "$TAG" -m "$MESSAGE"
+  docs:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      tag: ${{ inputs.tag }}

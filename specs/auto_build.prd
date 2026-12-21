@@ -340,6 +340,7 @@ product "auto-build" {
           AC-007-02 "Les tests ClojureScript sous Node sont compilés et exécutés pour les builds de test Node retenus ; un test en échec fait échouer la tâche"
           AC-007-03 "Les tests ClojureScript dans le navigateur sont lancés en surveillance pour les builds de test navigateur retenus"
           AC-007-04 "Les alias possibles sont lus dans deps.edn pour Clojure et dans shadow-cljs.edn pour ClojureScript"
+          AC-007-05 "Les tests Clojure tournent aussi sous babashka, la plateforme des tâches"
         }
       }
       US-008 "En tant que mainteneur, je veux une commande qui fasse avant le push ce que fera la CI, afin d'échouer vite et en local." {
@@ -431,6 +432,8 @@ product "auto-build" {
           AC-012-02 "La publication est refusée hors d'un commit de la branche principale, propre, poussé et validé par la CI, en disant ce qui manque"
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
+          AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
+          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée qu'une fois son commit épinglé par chaque consommateur interne sur sa branche main validée, et une version que sur le commit d'une de ses candidates"
         }
       }
     }
@@ -571,6 +574,9 @@ product "auto-build" {
         acceptance-criteria {
           AC-022-01 "bb deps épingle chaque dépendance Hephaistox sur le dernier commit de la branche main de son dépôt, passe les autres dépendances Clojure à leur dernière version et aligne le paquet npm shadow-cljs sur son jar"
           AC-022-02 "Les workflows partagés proposent, vérifient et fusionnent sans intervention les mises à jour comme le socle l'exige (socle:REQ-MAJ-002 à 008)"
+          AC-022-07 "Une dépendance livrée vulnérable (gravité critique ou haute) fait échouer la CI, à chaque push et chaque matin, et une mise à jour est alors proposée sans attendre"
+          AC-022-08 "Une version externe, bibliothèque ou outil, n'est adoptée que publiée depuis 7 jours, sauf correctif de sécurité"
+          AC-022-09 "Une dépendance livrée que le code n'utilise pas fait échouer la CI"
           AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
         }
       }

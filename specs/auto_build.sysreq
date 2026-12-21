@@ -212,7 +212,9 @@ requirements "Affichage" scoped-to Execution {
 
   REQ-SOR-003 "Texte indenté sous son titre" : ubiquitous
     source "AC-003-01 ; code : src/auto_build/echo/headers.clj:normalln"
-    :: "Rattacher visuellement les messages à l'étape en cours"
+    :: "Rattacher visuellement les messages à l'étape en cours. Le dernier titre affiché est un état de l'affichage,
+        gardé le temps du processus d'une tâche : dérogation à socle:REQ-BIB-004, qui le voudrait fourni par le projet ;
+        le passer à chaque appel alourdirait chaque tâche pour un retrait de texte"
     "auto-build doit indenter chaque message de deux espaces de plus que le dernier titre affiché."
     priority should
 
@@ -314,9 +316,18 @@ requirements "Qualité du code" scoped-to Qualite {
     source "AC-008-01 ; code : bb.edn:bp"
     :: "Échouer vite en local plutôt qu'en CI. Défini dans le bb.edn d'auto-build et repris par les projets"
     "Quand un développeur lance la vérification avant push, auto-build doit exécuter dans l'ordre le formatage,
-     le lint, le contrôle des dépendances (bloquant seulement vers main, REQ-MNT-011) et tous les tests Clojure, en
-     s'arrêtant au premier échec."
+     le lint, le contrôle des dépendances (bloquant seulement vers main, REQ-MNT-011), tous les tests Clojure et les
+     tests sous babashka, en s'arrêtant au premier échec."
     priority should
+
+  REQ-QUA-012 "Tests sous babashka" : event-driven
+    source "AC-007-05 ; socle:REQ-BIB-002 ; code : src/auto_build/tasks/bb_test.clj, bb.edn:gha"
+    :: "Les tâches tournent sous babashka, les tests Clojure en JVM : une différence de comportement ne se voit que si
+        les mêmes tests tournent aussi sous babashka, dans le processus de la tâche"
+    "Quand un développeur lance les tests sous babashka, auto-build doit charger chaque espace de noms de test des
+     répertoires donnés et en exécuter les tests sous babashka, puis terminer avec le code 0 s'ils réussissent tous,
+     1 sinon."
+    priority must
 }
 
 // -----------------------------------------------------------------------------
@@ -515,7 +526,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         branches main ; une branche de travail reste libre d'épingler un commit donné ou un répertoire local
         (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé (REQ-MNT-002 à 004), son appel avant
         chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo.
-        Application aux projets Hephaistox de socle:REQ-MAJ-001 et socle:REQ-BIB-006"
+        Application aux projets Hephaistox de socle:REQ-MAJ-001 ; dérogation à socle:REQ-BIB-006 : la propagation
+        n'attend pas les contrôles des consommateurs, sauf --check, quand le changement est sans impact pour eux"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
      dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets ;
      quand ce commit demande une adaptation, le projet touché et ceux qui dépendent de lui doivent garder leurs
@@ -675,6 +687,37 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      conformité, la chaîne CI doit ouvrir, ou mettre à jour, une issue unique listant les exigences du socle à
      classer, et la fermer quand il n'y en a plus."
     priority must
+
+  REQ-MNT-021 "Vulnérabilités des dépendances" : event-driven
+    source "AC-022-07 ; socle:REQ-MAJ-003, socle:REQ-MAJ-004, socle:REQ-SEC-014 ; code : src/auto_build/tasks/vulns.clj, .github/workflows/vulnerabilities.yml"
+    :: "OSV.dev rassemble les avis de GitHub, du NVD et des écosystèmes, sans jeton. Une faille d'un outil, jamais
+        livré, est signalée sans échec ; un avis accepté après revue se déclare dans vulns-ignore.edn. Un avis sans
+        gravité compte comme haute. Un échec sur main lance la mise à jour des dépendances en correctif de sécurité"
+    "Quand un changement est poussé, et chaque matin, la chaîne d'un projet doit chercher dans OSV.dev les
+     vulnérabilités publiées de chaque dépendance Maven qu'il livre, de ses alias et de son outillage bb, et, avec
+     npm audit, de ses paquets npm ; elle doit échouer sur une vulnérabilité de gravité critique ou haute d'une
+     dépendance livrée ou d'un paquet npm, et, sur main, lancer la mise à jour de ses dépendances sans délai."
+    priority must
+
+  REQ-MNT-022 "Délai avant d'adopter une version externe" : ubiquitous
+    depends-on REQ-MNT-005, REQ-MNT-012
+    source "AC-022-08 ; socle:REQ-MAJ-007 ; code : src/auto_build/tasks/cooldown.clj, src/auto_build/tasks/maintenance.clj:cooldown-excluded, .github/dependabot.yml"
+    :: "La date de publication d'une version Maven est celle de son pom dans Clojars ou Maven Central ; celle d'un
+        outil, de sa release GitHub, de l'installeur de la CLI Clojure ou de Temurin pour Java. Une date inconnue
+        n'est pas assez ancienne. antq propose alors la dernière version assez ancienne. Dependabot attend par son
+        cooldown, qui ne retient pas un correctif de sécurité"
+    "auto-build ne doit adopter, à la mise à jour des dépendances, qu'une version d'une dépendance externe ou d'un
+     outil publiée depuis au moins 7 jours, sauf quand la mise à jour est lancée comme correctif de sécurité
+     (--security) ; les dépendances Hephaistox en sont exemptées."
+    priority must
+
+  REQ-MNT-023 "Dépendances livrées utilisées" : unwanted
+    source "AC-022-09 ; socle:REQ-CHD-003, socle:REQ-LIV-003, socle:REQ-DPT-003 ; code : src/auto_build/tasks/deps_used.clj"
+    :: "Une dépendance livrée sert si l'un des espaces de noms qu'elle fournit est nommé dans les sources du projet.
+        Une bibliothèque Java, sans espace de noms Clojure, ne peut pas en être jugée : elle est signalée"
+    "Si une dépendance des :deps du deps.edn d'un projet ne fournit aucun espace de noms nommé dans ses sources,
+     alors auto-build doit l'afficher et terminer avec le code 1."
+    priority must
 }
 
 // -----------------------------------------------------------------------------
@@ -724,6 +767,29 @@ requirements "Publication d'une version" scoped-to Publication {
     "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
     priority must
 
+  REQ-PUB-010 "Publication par la chaîne" : unwanted
+    source "AC-012-08 ; socle:REQ-CHD-001, socle:REQ-CHD-003 ; code : src/auto_build/tasks/deploy.clj:version-refusals, .github/workflows/release.yml"
+    :: "Le workflow Release contrôle ce qui est livré (vulnérabilités, dépendances inutiles), publie, puis lance la
+        documentation de la version : un tag poussé par un workflow n'en déclenche aucun"
+    "Si la publication d'une version n'est pas lancée par la chaîne CI, alors auto-build doit la refuser en
+     indiquant de lancer le workflow Release."
+    priority must
+
+  REQ-PUB-011 "Version candidate éprouvée par les consommateurs internes" : unwanted
+    depends-on REQ-PUB-010
+    source "AC-012-09 ; socle:REQ-BIB-008, socle:REQ-CHD-015 ; code : src/auto_build/tasks/deploy.clj:candidate-refusals, bb.edn:deploy"
+    :: "Une version candidate porte un tag <version>-rc.<n>. Les consommateurs internes sont déclarés dans la tâche
+        deploy du bb.edn ; leurs fichiers bb.edn et deps.edn et la validation de leur main sont lus sur GitHub"
+    "Si un consommateur interne déclaré n'épingle pas, sur sa branche main dont la dernière validation a réussi, le
+     commit d'une version candidate, alors auto-build doit refuser de la publier en nommant ce consommateur."
+    priority must
+
+  REQ-PUB-012 "Version issue d'une version candidate" : unwanted
+    depends-on REQ-PUB-011
+    source "AC-012-09 ; socle:REQ-BIB-009 ; code : src/auto_build/tasks/deploy.clj:version-refusals"
+    "Si le commit d'une version n'a pas le tag d'une de ses versions candidates, alors auto-build doit refuser de la
+     publier."
+    priority must
 }
 
 requirements "Documentation d'API" scoped-to Publication {
@@ -960,8 +1026,8 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
   REQ-NFR-001 "Exécution sous babashka et en JVM" : ubiquitous
     source "Constraint: Exécution sous babashka ; code : deps.edn:for-clj-repl"
     :: "Les tâches tournent sous babashka ; leur code se charge aussi dans un REPL Clojure pour être testé"
-    "auto-build doit pouvoir être chargé sous babashka et sous Clojure JVM, avec babashka/fs et babashka/process
-     comme seules dépendances supplémentaires en JVM."
+    "auto-build doit pouvoir être chargé sous babashka et sous Clojure JVM, avec babashka/fs, babashka/process et
+     cheshire, que babashka embarque, comme seules dépendances supplémentaires en JVM."
     priority must
 
   REQ-NFR-004 "Mémoire bornée des sorties" : ubiquitous

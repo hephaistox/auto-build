@@ -1,5 +1,6 @@
 name: Dependencies
-# Once a week, `bb deps` pins each hephaistox dependency on the latest commit of its main, upgrades the
+# Once a week, `bb deps` adopts the external versions published since 7 days (socle:REQ-MAJ-007; at once for a
+# security fix, when « Vulnerabilities » starts it), pins each hephaistox dependency on the latest commit of its main, upgrades the
 # other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
 # latest version (auto-build:REQ-MNT-005, auto-build:REQ-MNT-012); GitHub actions and npm are left to Dependabot
 # (.github/dependabot.yml). The changes are
@@ -10,6 +11,11 @@ on:
   schedule:
     - cron: '0 5 * * 1'
   workflow_dispatch:
+    inputs:
+      security:
+        description: A security fix, started by « Vulnerabilities »: the versions are adopted without waiting 7 days
+        type: boolean
+        default: false
 jobs:
   upgrade:
     permissions:
@@ -71,7 +77,7 @@ jobs:
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
-            if bb deps 2>&1 | tee "$RUNNER_TEMP/deps.log"; then exit 0; fi
+            if bb deps ${{ inputs.security && '--security' || '' }} 2>&1 | tee "$RUNNER_TEMP/deps.log"; then exit 0; fi
             grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|HTTP 429|status code: 429|Too Many Requests' \
               "$RUNNER_TEMP/deps.log" || exit 1
             [ "$attempt" = 3 ] && exit 1

@@ -145,3 +145,26 @@
       (is (nil?
            (sut/update-tool-versions (th/recording-printers printed) (str dir) (constantly nil))))
       (is (= 5 (count (th/printed-by printed :errorln)))))))
+
+(deftest cooldown-test
+  (testing
+    "REQ-MNT-022 a tool version published less than 7 days ago is not adopted yet, an older one is"
+    (let [dir (fs/create-temp-dir)
+          env (fs/path dir ".github" "tool-versions.env")
+          now (java.time.Instant/parse "2026-12-21T00:00:00Z")
+          printed (atom [])]
+      (fs/create-dirs (fs/parent env))
+      (spit (str env) "BB_VERSION=1.13.230\nZPRINT_VERSION=1.2.0\n")
+      (sut/update-tool-versions
+       (th/recording-printers printed)
+       (str dir)
+       (fn [tool _]
+         ({:babashka "1.13.231"
+           :zprint "1.3.0"}
+          tool))
+       (constantly nil)
+       (fn [tool _] (.minus now (java.time.Duration/ofDays (if (= :babashka tool) 3 30))))
+       now)
+      (is (= "BB_VERSION=1.13.230\nZPRINT_VERSION=1.3.0\n" (slurp (str env))))
+      (is (some #(re-find #"babashka .*1\.13\.231.* not adopted yet" %)
+                (th/printed-by printed :normalln))))))

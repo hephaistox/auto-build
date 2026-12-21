@@ -12,8 +12,8 @@
 
 (deftest jvm-test
   (testing
-    "REQ-NFR-001 In the JVM, babashka/fs and babashka/process are the only additional dependencies"
-    (is (= #{'babashka/fs 'babashka/process}
+    "REQ-NFR-001 In the JVM, babashka/fs, babashka/process and cheshire are the only additional dependencies"
+    (is (= #{'babashka/fs 'babashka/process 'cheshire/cheshire}
            (set (keys (get-in (edn/read-string (slurp "deps.edn"))
                               [:aliases :for-clj-repl :extra-deps])))))))
 
@@ -52,7 +52,13 @@
       (is (str/includes? (workflow "dependabot_merge.yml") "gh pr merge")))))
 
 (def ^:private workflows
-  ["commit_validation.yml" "dependencies.yml" "dependabot_merge.yml" "deps_check.yml" "docs.yml"])
+  ["commit_validation.yml"
+   "dependencies.yml"
+   "dependabot_merge.yml"
+   "deps_check.yml"
+   "docs.yml"
+   "release.yml"
+   "vulnerabilities.yml"])
 
 (deftest docs-test
   (let [wf (workflow "docs.yml")]
@@ -117,8 +123,37 @@
                   ": the dependencies cached before any bb call, a refusal tried again")
       (is (< (str/index-of wf "actions/cache@")
              (apply min (keep #(str/index-of wf %) ["run: bb" "if bb"]))))
-      (is (str/includes? wf (str "for attempt in 1 2 3; do\n            if " command " 2>&1")))
+      (is (re-find (re-pattern
+                    (str "for attempt in 1 2 3; do\n            if " command "[^\n]* 2>&1"))
+                   wf))
       (is (str/includes? wf "status code: 429")))))
+
+(deftest vulnerabilities-test
+  (let [wf (workflow "vulnerabilities.yml")]
+    (testing
+      "REQ-MNT-021 every push and every morning, the dependencies are checked; a failure on main proposes a fix at once"
+      (is (includes-all? wf
+                         ["branches: '**'"
+                          "cron: '0 4 * * *'"
+                          "bb vulns"
+                          "gh workflow run dependencies.yml --ref main -f security=true"])))))
+
+(deftest release-test
+  (let [wf (workflow "release.yml")]
+    (testing
+      "REQ-PUB-010 a version is published by the Release workflow, delivered content checked before"
+      (is (includes-all? wf
+                         ["workflow_dispatch:"
+                          "uses: ./.github/workflows/vulnerabilities.yml"
+                          "bb deps-used"
+                          "bb deploy -t \"$TAG\" -m \"$MESSAGE\""
+                          "uses: ./.github/workflows/docs.yml"]))
+      (is (< (str/index-of wf "run: bb deps-used") (str/index-of wf "bb deploy -t"))))))
+
+(deftest cooldown-workflows-test
+  (testing "REQ-MNT-022 Dependabot and the weekly upgrade wait 7 days, a security fix does not"
+    (is (includes-all? (slurp ".github/dependabot.yml") ["cooldown:" "default-days: 7"]))
+    (is (includes-all? (workflow "dependencies.yml") ["security:" "--security"]))))
 
 (deftest dependabot-test
   (testing "REQ-SOC-002 socle:REQ-MAJ-003 Dependabot proposes the fixes of the GitHub actions"
