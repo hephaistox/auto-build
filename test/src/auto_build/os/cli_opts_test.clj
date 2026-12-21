@@ -117,4 +117,4 @@
     (is (= 0 (first (enter-list ["-h"] ["a"] ["a"]))))))
 
 (deftest current-task-test
-  (is (string? (:name (sut/current-task))) "A name, even outside a bb task"))
+  (is (seq (str (:name (sut/current-task)))) "A name, in a bb task (a symbol) or outside one"))

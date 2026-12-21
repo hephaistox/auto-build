@@ -8,10 +8,13 @@
    [auto-build.os.cmd               :as build-cmd]
    [auto-build.os.exit-codes]
    [auto-build.project.deps         :as pd]
+   [auto-build.tasks.cooldown       :as cooldown]
    [auto-build.tasks.socle          :as socle]
    [auto-build.tasks.socle-registry :as socle-registry]
    [auto-build.tasks.tool-versions  :as tool-versions]
    [babashka.fs                     :as fs]
+   [babashka.process                :as p]
+   [clojure.edn                     :as edn]
    [clojure.string                  :as str]))
 
 (def auto-build-url "https://github.com/hephaistox/auto-build.git")
@@ -417,28 +420,75 @@
                                                                                   enforced-branch))
                  nil)))))
 
+(defn antq-outdated
+  "The outdated dependencies antq finds in `app-dir`, the `excluded` ones left out: `{:name :version
+  :latest-version}` each."
+  [app-dir excluded]
+  (let [{:keys [exit out]}
+        (p/shell {:dir (str app-dir)
+                  :out :string
+                  :err :string
+                  :continue true}
+                 (str/join " "
+                           (into ["clojure" "-M:antq" "--reporter=edn" "--skip=github-action"]
+                                 (map #(str "--exclude=" %) (sort excluded)))))]
+    (when (zero? exit) (edn/read-string (last (str/split-lines out))))))
+
+(defn too-recent
+  "The `name@latest-version` of the `outdated` dependencies whose latest version is not published since 7 days
+  before `now`, `published-on` giving the publication of a `name` `version`."
+  [outdated published-on now]
+  (->> outdated
+       (remove (fn [{:keys [name latest-version]}]
+                 (cooldown/old-enough? (published-on name latest-version) now)))
+       (map (fn [{:keys [name latest-version]}] (str name "@" latest-version)))
+       set))
+
+(defn cooldown-excluded
+  "`excluded`, with each version too recent to adopt (socle:REQ-MAJ-007): antq then proposes the latest one old
+  enough. `outdated` gives what antq finds with some exclusions, `published-on` the publication of a version."
+  [excluded outdated published-on now]
+  (loop [excluded excluded
+         n 0]
+    (let [recent (too-recent (outdated excluded) published-on now)]
+      (if (or (empty? recent) (= 20 n)) excluded (recur (into excluded recent) (inc n))))))
+
 (defn upgrade-clojure-deps
-  "Upgrades the clojure dependencies of `app-dir` with antq. Returns `nil` on success, an exit
-  code otherwise."
+  "Upgrades the clojure dependencies of `app-dir` with antq, each to its latest version published since 7 days, or
+  to its latest when `security?`. Returns `nil` on success, an exit code otherwise."
   [{:keys [errorln normalln subtitle]
     :as printers}
-   app-dir]
+   app-dir
+   security?]
   (subtitle "Upgrade clojure dependencies")
-  (let [{:keys [status]} (build-cmd/printing (antq-cmd (hephaistox-deps-symbols printers app-dir))
-                                             app-dir
-                                             normalln
-                                             errorln
-                                             10)]
+  (let [hephaistox (hephaistox-deps-symbols printers app-dir)
+        excluded (if security?
+                   hephaistox
+                   (cooldown-excluded hephaistox
+                                      #(antq-outdated app-dir %)
+                                      cooldown/maven-published-on
+                                      (java.time.Instant/now)))
+        _ (doseq [e (sort (remove hephaistox excluded))]
+            (normalln "Not adopted yet, published less than" cooldown/days "days ago:" e))
+        {:keys [status]} (build-cmd/printing (antq-cmd excluded) app-dir normalln errorln 10)]
     (when-not (= :success status)
       (errorln "antq failed to upgrade the dependencies")
       auto-build.os.exit-codes/general-errors)))
 
 (defn upgrade
   "Upgrades the dependencies of `app-dir`: the hephaistox pins (`auto-build` included), then the other
-  clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain. Returns an exit code."
-  [printers app-dir]
-  (or (update-pins printers app-dir)
-      (upgrade-clojure-deps printers app-dir)
-      (align-shadow-cljs printers app-dir)
-      (tool-versions/update-tool-versions printers app-dir)
-      auto-build.os.exit-codes/ok))
+  clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain. An external version is
+  adopted once published since 7 days, at once when `security?` (socle:REQ-MAJ-007). Returns an exit code."
+  ([printers app-dir] (upgrade printers app-dir false))
+  ([printers app-dir security?]
+   (or (update-pins printers app-dir)
+       (upgrade-clojure-deps printers app-dir security?)
+       (align-shadow-cljs printers app-dir)
+       (tool-versions/update-tool-versions
+        printers
+        app-dir
+        (tool-versions/latest-fetcher)
+        (tool-versions/checksum-fetcher)
+        (if security? (constantly java.time.Instant/EPOCH) (tool-versions/published-fetcher))
+        (java.time.Instant/now))
+       auto-build.os.exit-codes/ok)))

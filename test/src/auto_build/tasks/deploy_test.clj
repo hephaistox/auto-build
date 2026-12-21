@@ -123,3 +123,28 @@
          (is (some #(re-find (re-pattern (str "^" head ".*refs/tags/v1\\^\\{\\}$")) %)
                    (th/git dir "ls-remote" "--tags" "origin"))
              "The remote tag still points to the published commit"))))))
+
+(deftest version-refusals-test
+  (let [states (fn [& ss] (constantly ss))
+        ok {:repo "o/a"
+            :pins #{"abc"}
+            :validation :success}]
+    (testing "REQ-PUB-010 a version is published by the chain only"
+      (is (= ["a version is published by the chain only: run the Release workflow"]
+             (sut/version-refusals "1.0.0-rc.1" "abc" [] false (states ok)))))
+    (testing
+      "REQ-PUB-011 a candidate once every internal consumer pins its commit on its validated main"
+      (is (empty? (sut/version-refusals "1.0.0-rc.1" "abc" [] true (states ok))))
+      (is (= ["o/b does not pin it on its main" "o/c has not validated its main"]
+             (sut/version-refusals "1.0.0-rc.1"
+                                   "abc" []
+                                   true (states ok
+                                                {:repo "o/b"
+                                                 :pins #{"old"}
+                                                 :validation :success}
+                                                {:repo "o/c"
+                                                 :pins #{"abc"}
+                                                 :validation :run-failed})))))
+    (testing "REQ-PUB-012 a version only on the commit of one of its candidates"
+      (is (empty? (sut/version-refusals "1.0.0" "abc" ["1.0.0-rc.2"] true (states))))
+      (is (= 1 (count (sut/version-refusals "1.0.0" "abc" ["0.9.0-rc.1"] true (states))))))))

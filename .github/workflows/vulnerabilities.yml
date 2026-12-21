@@ -1,0 +1,68 @@
+name: Vulnerabilities
+# Shared by the hephaistox projects, copied from auto-build by `bb copy`.
+# Fails when a dependency the project delivers, or an npm package, has a published vulnerability of critical or high
+# severity (`bb vulns`; those of the tools are told as warnings), on every push and every morning, so a vulnerable
+# dependency is seen as soon as it comes in or is found (socle:REQ-MAJ-004, socle:REQ-SEC-014, auto-build:REQ-MNT-021).
+# A failure on main starts « Dependencies » as a security fix, which proposes the upgrade without waiting 7 days
+# (socle:REQ-MAJ-003, socle:REQ-MAJ-007). An advisory accepted after review is declared in vulns-ignore.edn.
+on:
+  push:
+    branches: '**'
+  # every morning too, on main: an advisory published since the last push is seen
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+  workflow_call:
+jobs:
+  vulnerabilities:
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Versions of the tools
+        # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
+        run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
+      - name: Cache clojure dependencies
+        # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-
+      - name: Install java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Install clojure tools
+        uses: DeLaGuardo/setup-clojure@904f30e4c15ed93873427f018aac3de830a2f04a #v13.8.0
+        with:
+          cli: ${{ env.CLOJURE_CLI_VERSION }}
+          bb: ${{ env.BB_VERSION }}
+      - name: Known vulnerabilities
+        # A dependency source that refuses a download (429) or does not answer is tried again, 30 then 60 s
+        # later; a vulnerability is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if bb vulns 2>&1 | tee "$RUNNER_TEMP/vulns.log"; then exit 0; fi
+            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|HTTP 429|status code: 429|Too Many Requests' \
+              "$RUNNER_TEMP/vulns.log" || exit 1
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+      - name: Propose a fixed version to main
+        # The GitHub actions get theirs from Dependabot; the Clojure dependencies from « Dependencies », which
+        # upgrades them all, a security fix not waiting 7 days, and proposes the result to main
+        if: failure() && (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dependencies.yml --ref main -f security=true -R "$GITHUB_REPOSITORY"

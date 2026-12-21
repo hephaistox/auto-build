@@ -5,7 +5,9 @@
                              :refer [analyze-if-success analyze-res execute-if-success]]
    [auto-build.os.exit-codes :as build-exit-codes]
    [babashka.process         :as p]
-   [clojure.string           :as str]))
+   [clojure.edn              :as edn]
+   [clojure.string           :as str]
+   [clojure.walk             :as walk]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -67,6 +69,92 @@
       (re-find #"^completed\t(?!success)" line) (assoc :status :run-failed)
       (not (re-find #"^completed\t" line)) (assoc :status :wip))))
 
+
+;; ********************************************************************************
+;; *** Versions: published by the chain, candidate first
+;; ********************************************************************************
+
+(defn in-ci?
+  "Is the task run by the chain (GitHub Actions)? A version is published by it only (socle:REQ-CHD-001)."
+  []
+  (= "true" (System/getenv "GITHUB_ACTIONS")))
+
+(defn candidate?
+  "Is `tag` the one of a version candidate, `<version>-rc.<n>`?"
+  [tag]
+  (some? (re-matches #".+-rc\.\d+" (str tag))))
+
+(defn candidate-of
+  "The tag among `tags`, those of the commit to publish, of a version candidate of `version`; `nil` when none."
+  [version tags]
+  (some
+   #(when (re-matches (re-pattern (str (java.util.regex.Pattern/quote version) "-rc\\.\\d+")) %) %)
+   tags))
+
+(defn pinned-shas
+  "The `:git/sha` that `edn`, the content of a `bb.edn` or a `deps.edn`, pins for the dependency `coordinate`."
+  [edn coordinate]
+  (let [found (atom #{})]
+    (walk/postwalk (fn [x]
+                     (when (map? x)
+                       (when-let [sha (get-in x [coordinate :git/sha])] (swap! found conj sha)))
+                     x)
+                   edn)
+    @found))
+
+(defn- gh-out
+  "The trimmed output of the `gh` command `args`, `nil` when it fails."
+  [& args]
+  (let [{:keys [exit out]} (apply p/shell
+                                  {:out :string
+                                   :err :string
+                                   :continue true}
+                                  "gh"
+                                  args)]
+    (when (zero? exit) (str/trim out))))
+
+(defn consumer-state
+  "The state of the main of the internal consumer `repo` (`owner/name`): the shas its `bb.edn` and `deps.edn` pin for
+  `coordinate`, and the status of the validation of its last commit."
+  [repo coordinate]
+  (let [head (gh-out "api" (str "repos/" repo "/commits/main") "-q" ".sha")
+        file (fn [f]
+               (some-> (gh-out "api" (str "repos/" repo "/contents/" f "?ref=main")
+                               "-H" "Accept: application/vnd.github.raw")
+                       edn/read-string))]
+    {:repo repo
+     :pins (into (pinned-shas (file "bb.edn") coordinate)
+                 (pinned-shas (file "deps.edn") coordinate))
+     :validation
+     (if head
+       (:status (last-run-status
+                 (first (str/split-lines
+                         (or (apply gh-out "-R" repo (rest (gh-run-list-cmd "main" head))) "")))))
+       :no-run)}))
+
+(defn candidate-refusals
+  "Why the commit `sha` can't become a version candidate, given the `states` of the internal consumers: each must pin it
+  on its main, validated (socle:REQ-BIB-008)."
+  [states sha]
+  (for [{:keys [repo pins validation]} states
+        :let [why (cond
+                    (not (contains? pins sha)) "does not pin it on its main"
+                    (not= :success validation) "has not validated its main")]
+        :when why]
+    (str repo " " why)))
+
+(defn version-refusals
+  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate the
+  internal consumers have not proven (`consumer-states`, a function, called for a candidate only), a version not issued
+  from a candidate (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009, socle:REQ-CHD-015)."
+  [tag sha tags-at-head ci? consumer-states]
+  (concat (when-not ci? ["a version is published by the chain only: run the Release workflow"])
+          (if (candidate? tag)
+            (candidate-refusals (consumer-states) sha)
+            (when-not (candidate-of tag tags-at-head)
+              [(str "the commit is not the one of a published candidate "
+                    tag
+                    "-rc.<n>: publish a candidate first")]))))
 
 ;; ********************************************************************************
 ;; *** Task code
@@ -154,20 +242,40 @@
 (defn deploy
   "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
   `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
-  version never changes: an existing tag fails the task. Returns an exit code."
-  [{:keys [errorln title uri-str]
-    :as printers}
-   app-dir
-   target-branch-name
-   current-task]
-  (if-let [exit-code (build-cli-opts/enter cli-opts current-task)]
-    exit-code
-    (let [title-msg (str "Deploy version " (uri-str tag))]
-      (title title-msg)
-      (if (every? some? [tag message])
-        (-> (deploy* printers target-branch-name app-dir)
-            (build-cmd/status-to-exit-code printers title-msg))
-        (do (when-not tag (errorln "Tag is mandatory"))
-            (when-not message (errorln "Message is mandatory"))
-            (build-cli-opts/print-help-message cli-opts current-task)
-            build-exit-codes/misuse)))))
+  version never changes: an existing tag fails the task. Run by the chain only; a version candidate
+  (`<version>-rc.<n>`) once each internal consumer of `consumers` (`owner/name`) pins its commit, under `coordinate`,
+  on its validated main; a version on the commit of one of its candidates. Returns an exit code."
+  ([printers app-dir target-branch-name current-task]
+   (deploy printers app-dir target-branch-name current-task {}))
+  ([{:keys [errorln title uri-str]
+     :as printers}
+    app-dir
+    target-branch-name
+    current-task
+    {:keys [consumers coordinate]}]
+   (if-let [exit-code (build-cli-opts/enter cli-opts current-task)]
+     exit-code
+     (let [title-msg (str "Deploy version " (uri-str tag))]
+       (title title-msg)
+       (if (every? some? [tag message])
+         (let [sha (head-commit app-dir)
+               tags-at-head (some-> (p/shell {:dir (str app-dir)
+                                              :out :string
+                                              :continue true}
+                                             "git tag --points-at HEAD")
+                                    :out
+                                    str/split-lines)
+               refusals (version-refusals
+                         tag
+                         sha
+                         tags-at-head
+                         (in-ci?)
+                         #(map (fn [repo] (consumer-state repo (symbol coordinate))) consumers))]
+           (if (seq refusals)
+             (do (doseq [r refusals] (errorln "Not published:" r)) build-exit-codes/general-errors)
+             (-> (deploy* printers target-branch-name app-dir)
+                 (build-cmd/status-to-exit-code printers title-msg))))
+         (do (when-not tag (errorln "Tag is mandatory"))
+             (when-not message (errorln "Message is mandatory"))
+             (build-cli-opts/print-help-message cli-opts current-task)
+             build-exit-codes/misuse))))))
