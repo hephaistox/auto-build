@@ -526,8 +526,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         branches main ; une branche de travail reste libre d'épingler un commit donné ou un répertoire local
         (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé (REQ-MNT-002 à 004), son appel avant
         chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo.
-        Application aux projets Hephaistox de socle:REQ-MAJ-001 ; dérogation à socle:REQ-BIB-006 : la propagation
-        n'attend pas les contrôles des consommateurs, sauf --check, quand le changement est sans impact pour eux"
+        Application aux projets Hephaistox de socle:REQ-MAJ-001. Avec socle:REQ-BIB-006 : un consommateur
+        dont les contrôles échouent garde ses épinglages précédents ; --check les lance avant son push, avant une
+        version candidate (REQ-PUB-011)"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
      dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets ;
      quand ce commit demande une adaptation, le projet touché et ceux qui dépendent de lui doivent garder leurs
