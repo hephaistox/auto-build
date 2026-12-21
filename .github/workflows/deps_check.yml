@@ -9,7 +9,17 @@ name: Dependencies up to date
 # The conformity registry to the socle (specs/socle.edn) is checked too (auto-build:REQ-MNT-016 to 018). Once a week,
 # and on main, its requirements to classify are listed in one issue, closed when none is left (auto-build:REQ-MNT-020):
 # a change of the socle triggers nothing in the projects, the week catches it.
+# « Dependencies » calls it on the branch it proposes, before merging it: a pull request opened and merged with the
+# token of a workflow triggers no workflow, neither on the pull request nor on main (auto-build:REQ-SOC-002). It runs
+# by hand too.
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch to check, the triggering one when empty; its target stays the caller's branch
+        type: string
+        required: false
+  workflow_dispatch:
   pull_request:
     branches: [main, la]
   push:
@@ -25,6 +35,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - name: Versions of the tools
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
@@ -70,7 +82,7 @@ jobs:
       - name: Issue of the requirements of the socle to classify
         # Kept up to date even when the check fails; untouched when the socle can't be read (auto-build:REQ-MNT-020)
         if: >-
-          always() && hashFiles('specs/socle.edn') != '' &&
+          always() && hashFiles('specs/socle.edn') != '' && inputs.ref == '' &&
           (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
         env:
           GH_TOKEN: ${{ github.token }}
