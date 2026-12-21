@@ -13,11 +13,14 @@
                   :statut :tenue
                   :le "2026-12-21"
                   :lu "7e9d75793da5"}
-   "REQ-BIB-004" {:titre "Sans état propre"
-                  :statut :derogation
-                  :par "REQ-SOR-003"
-                  :le "2026-12-21"
-                  :lu "a3fe9197038d"}
+   "REQ-BIB-004"
+   {:titre "Sans état propre"
+    :statut :derogation
+    :par "REQ-SOR-003"
+    :le "2026-12-21"
+    :raison
+    "Le retrait du texte sous le dernier titre affiché est un état de l'affichage, gardé le temps d'une tâche : le passer à chaque appel alourdirait chaque tâche pour un simple retrait"
+    :lu "a3fe9197038d"}
    "REQ-BIB-005" {:titre "Validation à la construction"
                   :statut :tenue
                   :le "2026-12-21"
