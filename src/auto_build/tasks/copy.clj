@@ -4,8 +4,7 @@
   Assume the repository is copied locally, at the right expected commit, under `..` directory."
   (:require
    [auto-build.os.cli-opts     :as build-cli-opts]
-   [auto-build.os.cmd          :as    build-cmd
-                               :refer [muted]]
+   [auto-build.os.cmd          :refer [muted]]
    [auto-build.project.cfg-mgt :refer [extract-project project-dir]]
    [babashka.fs                :as fs]
    [clojure.edn                :as edn]))

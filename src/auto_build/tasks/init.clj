@@ -4,8 +4,7 @@
   - Add wiki repo in `docs/wiki`"
   (:require
    [auto-build.os.cli-opts :as build-cli-opts]
-   [auto-build.os.cmd      :as    build-cmd
-                           :refer [printing]]))
+   [auto-build.os.cmd      :refer [printing]]))
 
 (def cli-opts
   (-> build-cli-opts/help-options
