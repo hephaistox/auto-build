@@ -4,7 +4,7 @@ name: Dependencies
 # other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
 # latest version (auto-build:REQ-MNT-005, auto-build:REQ-MNT-012); GitHub actions and npm are left to Dependabot
 # (.github/dependabot.yml). The changes are
-# proposed on the `deps/weekly` branch with a pull request, « Commit validation » is run on that branch
+# proposed on the `deps/weekly` branch with a pull request, « Commit validation » and « Dependencies up to date » are run on that branch
 # (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
 # on main when it succeeds (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
 on:
@@ -106,8 +106,18 @@ jobs:
     uses: ./.github/workflows/commit_validation.yml
     with:
       ref: deps/weekly
+  deps-check:
+    # Called as « Commit validation » is: the pull request, opened by the token of this workflow, triggers neither
+    needs: upgrade
+    if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/deps_check.yml
+    with:
+      ref: deps/weekly
   merge:
-    needs: [upgrade, validate]
+    needs: [upgrade, validate, deps-check]
     permissions:
       contents: write
       pull-requests: write

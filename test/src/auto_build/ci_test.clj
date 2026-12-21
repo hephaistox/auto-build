@@ -43,7 +43,7 @@
                           "create-pull-request"
                           "uses: ./.github/workflows/commit_validation.yml"])))
     (testing "REQ-SOC-002 socle:REQ-MAJ-005 An upgrade is merged only once validated"
-      (is (str/includes? wf "needs: [upgrade, validate]"))
+      (is (str/includes? wf "needs: [upgrade, validate, deps-check]"))
       (is (str/includes? (workflow "dependabot_merge.yml")
                          "github.event.workflow_run.conclusion == 'success'")))
     (testing
@@ -158,6 +158,18 @@
 (deftest dependabot-test
   (testing "REQ-SOC-002 socle:REQ-MAJ-003 Dependabot proposes the fixes of the GitHub actions"
     (is (includes-all? (slurp ".github/dependabot.yml") ["package-ecosystem: github-actions"]))))
+
+(deftest weekly-upgrade-checked-test
+  (testing
+    "REQ-SOC-002 the upgrade proposed is validated and its dependencies checked on its branch before it is merged"
+    (let [wf (workflow "dependencies.yml")]
+      (is (includes-all? wf
+                         ["uses: ./.github/workflows/commit_validation.yml"
+                          "uses: ./.github/workflows/deps_check.yml"
+                          "needs: [upgrade, validate, deps-check]"])))
+    (is (includes-all?
+         (workflow "deps_check.yml")
+         ["workflow_call:" "workflow_dispatch:" "ref: ${{ inputs.ref }}" "inputs.ref == ''"]))))
 
 (deftest socle-issue-test
   (let [wf (workflow "deps_check.yml")]

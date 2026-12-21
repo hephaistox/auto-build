@@ -498,7 +498,8 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     source "AC-008-02, AC-022-02 ; Constraint: Socle ; code : .github/workflows, .github/dependabot.yml"
     :: "Les workflows d'auto-build sont copiés dans les projets (bb copy) : ils portent pour chacun la chaîne
         d'intégration et les mises à jour que le socle exige. Une branche poussée par un workflow n'en déclenche aucun
-        autre : la validation d'une mise à jour proposée est lancée explicitement. Dependabot couvre les actions GitHub
+        autre, et une pull request ouverte ou fusionnée par son jeton non plus : la validation d'une mise à jour proposée et
+        le contrôle de ses dépendances sont lancés explicitement sur sa branche, avant la fusion. Dependabot couvre les actions GitHub
         et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
         fait sur la branche d'intégration du projet : la pour une application, main pour une bibliothèque
         (socle:REQ-MAJ-006)"
