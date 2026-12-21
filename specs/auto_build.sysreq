@@ -212,9 +212,8 @@ requirements "Affichage" scoped-to Execution {
 
   REQ-SOR-003 "Texte indenté sous son titre" : ubiquitous
     source "AC-003-01 ; code : src/auto_build/echo/headers.clj:normalln"
-    :: "Rattacher visuellement les messages à l'étape en cours. Le dernier titre affiché est un état de l'affichage,
-        gardé le temps du processus d'une tâche : dérogation à socle:REQ-BIB-004, qui le voudrait fourni par le projet ;
-        le passer à chaque appel alourdirait chaque tâche pour un retrait de texte"
+    :: "Rattacher visuellement les messages à l'étape en cours. Le dernier titre affiché est gardé par auto-build le
+        temps d'une tâche : dérogation à socle:REQ-BIB-004, sa raison est dans specs/socle.edn"
     "auto-build doit indenter chaque message de deux espaces de plus que le dernier titre affiché."
     priority should
 
@@ -486,7 +485,7 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     source "Constraint: Socle ; socle:REQ-DPT-004"
     :: "auto-build est un dépôt et une bibliothèque : chaque exigence de socle_depot.sysreq et de
         socle_bibliotheque.sysreq s'applique à lui sans qu'il la cite, et son registre specs/socle.edn classe chacune
-        (REQ-MNT-016). Ici, ses seuls paramètres ; il n'a aucune dérogation. Chaque paramètre est tenu par son exigence :
+        (REQ-MNT-016). Ici, ses seuls paramètres ; ses dérogations sont listées dans le registre, avec leur raison. Chaque paramètre est tenu par son exigence :
         REQ-NFR-001 (socle:REQ-BIB-001), REQ-NFR-008 (socle:REQ-CHD-012), REQ-NFR-009 (socle:REQ-CHD-011), le fichier
         LICENSE (socle:REQ-DPT-002). Vérifiée hors test : par ces exigences et à la relecture"
     "auto-build doit appliquer le socle avec pour paramètres les plateformes babashka et JVM, les outils de sa chaîne
@@ -643,7 +642,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         quel que soit le fichier sous lequel elle est rangée : une exigence déplacée garde son classement"
     "Quand le contrôle des dépendances est lancé sur un projet qui a un registre de conformité au socle, auto-build
      doit afficher les fichiers du socle qu'il adopte et ceux qui s'appliquent, le nombre d'exigences du socle tenues, en écart et en dérogation, chaque écart avec la date de son
-     classement et son issue, et chaque dérogation avec la date de son classement et l'exigence du projet qui la pose."
+     classement et son issue, et chaque dérogation avec la date de son classement, l'exigence du projet qui la pose et
+     sa raison."
     priority must
 
   REQ-MNT-017 "Exigences du socle à classer signalées" : unwanted
@@ -664,7 +664,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     :: "Un statut sans sa justification n'en est pas un : un écart sans issue est oublié, une dérogation sans exigence
         du projet n'est pas écrite. Vers main seulement (REQ-MNT-011)"
     "Si une entrée du registre n'a pas un statut tenue, ecart ou derogation, une date de classement et une empreinte,
-     si un écart ne nomme pas d'issue, si une dérogation ne nomme pas une exigence que les specs du projet définissent,
+     si un écart ne nomme pas d'issue, si une dérogation ne donne pas sa raison ou ne nomme pas une exigence que les
+     specs du projet définissent,
      si un fichier adopté ou inclus n'existe pas dans le socle, ou si un fichier du socle appliqué n'a pas sa ligne « // Inclut : », alors le contrôle des dépendances doit l'afficher et terminer
      avec le code 1."
     priority must

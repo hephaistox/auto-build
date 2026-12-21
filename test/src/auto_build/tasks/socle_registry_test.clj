@@ -138,12 +138,18 @@
               :lu "abc"}]
       (is (nil? (sut/malformation #{} (assoc ok :statut :tenue))))
       (is (nil? (sut/malformation #{} (assoc ok :statut :ecart :issue 67))))
-      (is (nil? (sut/malformation #{"REQ-SOC-2"} (assoc ok :statut :derogation :par "REQ-SOC-2"))))
+      (is (nil? (sut/malformation
+                 #{"REQ-SOC-2"}
+                 (assoc ok :statut :derogation :par "REQ-SOC-2" :raison "Pourquoi"))))
+      (is (re-find #":raison"
+                   (sut/malformation #{"REQ-SOC-2"}
+                                     (assoc ok :statut :derogation :par "REQ-SOC-2"))))
       (is (re-find #":statut" (sut/malformation #{} (assoc ok :statut :oui))))
       (is (re-find #":issue" (sut/malformation #{} (assoc ok :statut :ecart))))
       (is (re-find #"REQ-SOC-9"
-                   (sut/malformation #{"REQ-SOC-2"}
-                                     (assoc ok :statut :derogation :par "REQ-SOC-9"))))
+                   (sut/malformation
+                    #{"REQ-SOC-2"}
+                    (assoc ok :statut :derogation :par "REQ-SOC-9" :raison "Pourquoi"))))
       (is (re-find #":le"
                    (sut/malformation #{}
                                      {:statut :tenue
