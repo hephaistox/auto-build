@@ -71,8 +71,9 @@
   "An application with the socle as submodule, pinned on `sha`."
   [sha]
   (let [dir (th/git-repo)]
-    (spit (str (fs/path dir ".gitmodules"))
-          "[submodule \"socle\"]\n\tpath = socle\n\turl = git@github.com:hephaistox/socle.git\n")
+    (spit
+     (str (fs/path dir ".gitmodules"))
+     "[submodule \"socle\"]\n\tpath = socle\n\turl = git@github.com:hephaistox/auto-socle.git\n")
     (th/git dir "update-index" "--add" "--cacheinfo" (str "160000," sha ",socle"))
     (th/git dir "add" ".gitmodules")
     (th/git dir "commit" "-q" "-m" "socle")

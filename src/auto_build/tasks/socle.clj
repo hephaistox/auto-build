@@ -1,5 +1,5 @@
 (ns auto-build.tasks.socle
-  "The socle (hephaistox/socle) holds the policies and requirements common to the applications. The specs of a
+  "The socle (hephaistox/auto-socle) holds the policies and requirements common to the applications. The specs of a
   project cite them qualified, `socle:REQ-CHD-011`; an application also takes the socle as a git submodule in
   `socle/`, pinned on a commit. The check reads the `main` of the socle: each id the specs cite must be defined there
   (auto-build:REQ-MNT-013), and a submodule behind it is told, without failing (auto-build:REQ-MNT-014)."
@@ -10,8 +10,8 @@
    [clojure.string    :as str]))
 
 (def socle-url
-  "The repository of the socle, cloned with ssh: it is private."
-  "git@github.com:hephaistox/socle.git")
+  "The repository of the socle, public, cloned with ssh; the CI, without key, reads it over https."
+  "git@github.com:hephaistox/auto-socle.git")
 
 (def submodule-path "The directory an application takes the socle in." "socle")
 

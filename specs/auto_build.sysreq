@@ -9,7 +9,7 @@
 // Publication (PUB, DOC, LVR), Développement (DEV), exigences non fonctionnelles (NFR).
 // Identifiants RETIRÉS, à ne pas réutiliser, car leur préfixe est celui du socle : REQ-AFF-001 à 005, devenues
 // REQ-SOR-001 à 005, et REQ-LIV-001 à 005, devenues REQ-LVR-001 à 005.
-// Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/socle).
+// Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/auto-socle).
 
 // -----------------------------------------------------------------------------
 // Exécution des tâches — lancement, options et codes de sortie
@@ -595,7 +595,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-021-05 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check"
     :: "Les specs citent le socle qualifié, socle:REQ-CHD-011 ; specy validate contrôle chaque fichier, pas les renvois
         d'un dépôt à l'autre. Une exigence retirée ou renumérotée dans le socle doit se voir chez ceux qui la citent.
-        Le socle est lu sur sa branche main, par ssh : il est privé, la CI le lit avec la clé du secret SOCLE_SSH_KEY"
+        Le socle, dépôt public hephaistox/auto-socle, est lu sur sa branche main : par ssh sur le poste, par https en
+        CI, sans secret"
     "Si les specs d'un projet citent sous la forme socle:<identifiant> un identifiant que les fichiers Specy de la
      branche main du socle ne définissent pas, alors le contrôle des dépendances doit afficher l'identifiant, les
      fichiers qui le citent et le commit du socle lu, puis terminer avec le code 1."
@@ -615,8 +616,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   REQ-MNT-015 "Socle illisible" : unwanted
     depends-on REQ-MNT-013
     source "AC-021-06 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check"
-    :: "Sans la clé du socle (une pull request de Dependabot n'a pas les secrets du dépôt), rien n'est vérifié : le
-        dire, sans bloquer un projet qui n'y peut rien. Un projet qui ne cite pas le socle et n'a pas de sous-module
+    :: "Quand GitHub ne répond pas, rien n'est vérifié : le dire, sans bloquer un projet qui n'y peut rien. Un projet qui ne cite pas le socle et n'a pas de sous-module
         ne le lit pas"
     "Si la branche main du socle ne peut pas être lue, alors le contrôle des dépendances doit afficher l'adresse du
      socle et qu'il n'est pas vérifié, en avertissement dans GitHub Actions, sans échouer."
