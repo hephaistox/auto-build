@@ -171,6 +171,18 @@
          (workflow "deps_check.yml")
          ["workflow_call:" "workflow_dispatch:" "ref: ${{ inputs.ref }}" "inputs.ref == ''"]))))
 
+(deftest merge-validated-on-main-test
+  (testing
+    "REQ-SOC-002 a merge by a workflow, which triggers no workflow, starts the checks of main by hand"
+    (doseq [wf ["dependencies.yml" "dependabot_merge.yml"]]
+      (is (includes-all? (workflow wf)
+                         ["actions: write"
+                          "gh workflow run commit_validation.yml --ref main"
+                          "gh workflow run deps_check.yml --ref main"
+                          "gh workflow run vulnerabilities.yml --ref main"])
+          wf))
+    (is (str/includes? (workflow "commit_validation.yml") "workflow_dispatch:"))))
+
 (deftest socle-issue-test
   (let [wf (workflow "deps_check.yml")]
     (testing

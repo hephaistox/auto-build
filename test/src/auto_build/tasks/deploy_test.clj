@@ -124,6 +124,19 @@
                    (th/git dir "ls-remote" "--tags" "origin"))
              "The remote tag still points to the published commit"))))))
 
+(deftest consumer-branch-test
+  (testing
+    "REQ-PUB-011 an internal consumer integrates on main, an application on the branch it names"
+    (is (= ["o/a" "main"] (sut/consumer-branch "o/a")))
+    (is (= ["o/landing" "la"] (sut/consumer-branch "o/landing@la"))))
+  (testing "REQ-PUB-011 the consumer is told with its integration branch"
+    (is (= ["o/l does not pin it on its la"]
+           (sut/candidate-refusals [{:repo "o/l"
+                                     :branch "la"
+                                     :pins #{}
+                                     :validation :success}]
+                                   "abc")))))
+
 (deftest version-refusals-test
   (let [states (fn [& ss] (constantly ss))
         ok {:repo "o/a"

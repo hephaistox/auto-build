@@ -121,10 +121,17 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     runs-on: ubuntu-24.04
     steps:
       - name: Merge the validated upgrade on main
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.upgrade.outputs.number }}
-        run: gh pr merge "$PR" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
+        # The merge, made by the token of this workflow, triggers no workflow on main, and its commit is a new one:
+        # its checks are started by hand, so the head of main is validated, as a version requires (socle:REQ-BIB-010)
+        run: |
+          gh pr merge "$PR" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
+          gh workflow run commit_validation.yml --ref main -R "$GITHUB_REPOSITORY"
+          gh workflow run deps_check.yml --ref main -R "$GITHUB_REPOSITORY"
+          gh workflow run vulnerabilities.yml --ref main -R "$GITHUB_REPOSITORY"

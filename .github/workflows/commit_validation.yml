@@ -7,6 +7,8 @@ on:
         description: Branch to validate, the triggering one when empty
         type: string
         required: false
+  # Started on main by « Dependencies » and « Dependabot merge » after their merge, which triggers no workflow
+  workflow_dispatch:
   push:
      branches: '**'
      # This setup to commit on commit only - as the check is not tag dependant --> https://stackoverflow.com/questions/64708371/how-to-run-github-workflow-on-every-commit-of-a-push

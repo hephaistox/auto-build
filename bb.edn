@@ -54,7 +54,7 @@
                                               "hephaistox/auto-js"
                                               "hephaistox/auto-web"
                                               "hephaistox/auto-sim"
-                                              "hephaistox/landing"]})
+                                              "hephaistox/landing@la"]})
              exit)}
   deps
   {:doc
