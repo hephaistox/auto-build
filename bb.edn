@@ -44,7 +44,7 @@
              exit)}
   deps-check
   {:doc
-   "Dependencies up to date for main: hephaistox pins, no local one, shadow-cljs, socle references"
+   "Dependencies up to date for main: hephaistox pins, no local one, shadow-cljs, socle references and registry"
    :requires [[auto-build.tasks.maintenance :as maintenance]
               [auto-build.echo :refer [level1-header]]]
    :task (-> (or (maintenance/check level1-header ".") 0)
@@ -76,4 +76,11 @@
    :requires [[auto-build.tasks.repl :as build-repl] [auto-build.echo :refer [level1-header]]]
    :task
    (-> (build-repl/repl level1-header "." (current-task) [:for-clj-repl :test-unit :test-bb] 7001)
-       exit)}}}
+       exit)}
+  socle
+  {:doc
+   "Requirements of the socle to classify in specs/socle.edn, with their text and the entry to write"
+   :requires [[auto-build.tasks.socle-registry :as socle-registry]
+              [auto-build.echo :refer [level1-header]]]
+   :task (-> (socle-registry/pending level1-header "." (current-task))
+             exit)}}}

@@ -5,10 +5,6 @@
    [babashka.fs             :as fs]
    [clojure.test            :refer [deftest is testing]]))
 
-(deftest gh-run-list-cmd-test
-  (is (= ["gh" "run" "list" "--branch" "main" "--workflow" "commit_validation.yml" "--limit" "1"]
-         (sut/gh-run-list-cmd "main"))))
-
 (deftest last-run-status-test
   (testing "The last run of the branch decides"
     (is (= {:run-id "123"
@@ -33,20 +29,37 @@
   ["printf" "'completed\\tsuccess\\tmsg\\tCommit validation\\tmain\\tpush\\t42\\n'"])
 
 (defn- deploy*
-  "Runs the version publication in `dir` with the `tag`, its `message` and `force?`, the last run of the
+  "Runs the version publication in `dir` with the `tag` and its `message`, the last run of the
   validation workflow being printed by `gh-cmd`. Returns `[res printed]`."
-  ([dir gh-cmd] (deploy* dir gh-cmd "v1" false))
-  ([dir gh-cmd tag force?]
+  ([dir gh-cmd] (deploy* dir gh-cmd "v1"))
+  ([dir gh-cmd tag]
    (let [printed (atom [])]
      (with-redefs [sut/tag tag
                    sut/message "l'aide \"v1\""
-                   sut/force? force?
                    sut/gh-run-list-cmd (constantly gh-cmd)]
        [(#'sut/deploy* (th/recording-printers printed) "main" dir) printed]))))
 
 (defn- tags [dir] (th/git dir "tag" "-l"))
 
 (defn- remote-tags [dir] (th/git dir "ls-remote" "--tags" "origin"))
+
+(deftest gh-run-list-cmd-test
+  (testing
+    "REQ-PUB-002 the validation looked at is the one of the commit to tag, not the last one of the branch"
+    (is (= ["gh"
+            "run"
+            "list"
+            "--branch"
+            "main"
+            "--commit"
+            "abc123"
+            "--workflow"
+            "commit_validation.yml"
+            "--limit"
+            "1"]
+           (sut/gh-run-list-cmd "main" "abc123")))
+    (let [dir (th/git-repo true)]
+      (is (= (th/git dir "rev-parse" "HEAD") [(sut/head-commit dir)])))))
 
 (deftest deploy-test
   (th/with-no-cli-args
@@ -67,18 +80,18 @@
          (is (not= :success (:status res)))
          (is (th/printed? printed :normalln "Expect branch `main` found `other`"))
          (is (empty? (tags dir))))))
-   (testing "REQ-PUB-003 A repo with uncommitted changes is not published"
+   (testing "REQ-PUB-002 A repo with uncommitted changes is not published"
      (let [dir (th/git-repo true)]
        (spit (str (fs/path dir "README.md")) "changed")
        (is (not= :success (:status (first (deploy* dir validated)))))
        (is (empty? (tags dir)))))
-   (testing "REQ-PUB-004 A branch not up to date with its remote is not published"
+   (testing "REQ-PUB-002 A branch not up to date with its remote is not published"
      (let [dir (th/git-repo true)]
        (th/git dir "commit" "-q" "--allow-empty" "-m" "not pushed")
        (is (not= :success (:status (first (deploy* dir validated)))))
        (is (empty? (tags dir)))))
    (testing
-     "REQ-PUB-005 A branch whose last validation run is missing, not finished or failed is not published"
+     "REQ-PUB-002 A commit whose last validation run is missing, not finished or failed is not published"
      (doseq [gh-cmd [["true"]
                      ["printf" "'in_progress\\t\\tmsg\\n'"]
                      ["printf" "'completed\\tfailure\\tmsg\\n'"]]]
@@ -97,19 +110,16 @@
        (is (= ["l'aide \"v1\""] (th/git dir "tag" "-l" "--format=%(contents:subject)" "v1"))))
      (testing "REQ-PUB-009 The tag is pushed to origin"
        (is (= 1 (count (filter #(re-find #"refs/tags/v1$" %) (remote-tags dir))))))
-     (testing "REQ-PUB-008 An existing tag without force: the creation fails and -f is suggested"
+     (testing "REQ-PUB-008 An existing tag fails the publication: a published version never changes"
        (let [[res printed] (deploy* dir validated)]
          (is (not= :success (:status res)))
-         (is (th/printed? printed
-                          :errorln
-                          "Creation of tag `v1` has failed. Use `-f` option to force."))))
-     (testing "REQ-PUB-007 With force, an existing tag is replaced, locally and on the remote"
-       (th/git dir "commit" "-q" "--allow-empty" "-m" "next")
-       (th/git dir "push" "-q")
-       (let [head (first (th/git dir "rev-parse" "HEAD"))
-             [res _] (deploy* dir validated "v1" true)]
-         (is (= :success (:status res)))
-         (is (= [head] (th/git dir "rev-list" "-n" "1" "v1")))
+         (is (th/printed? printed :errorln "Version `v1` exists already"))))
+     (testing "REQ-PUB-008 A tag existing only on the remote is not replaced"
+       (let [head (first (th/git dir "rev-parse" "v1^{commit}"))]
+         (th/git dir "tag" "-d" "v1")
+         (th/git dir "commit" "-q" "--allow-empty" "-m" "next")
+         (th/git dir "push" "-q")
+         (is (not= :success (:status (first (deploy* dir validated)))))
          (is (some #(re-find (re-pattern (str "^" head ".*refs/tags/v1\\^\\{\\}$")) %)
                    (th/git dir "ls-remote" "--tags" "origin"))
-             "The remote tag points to the new commit"))))))
+             "The remote tag still points to the published commit"))))))

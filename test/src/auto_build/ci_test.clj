@@ -20,32 +20,34 @@
 (deftest commit-validation-test
   (let [wf (workflow "commit_validation.yml")]
     (testing
-      "REQ-NFR-002 Each push on any branch is linted, its format checked and tested, on Ubuntu with Java 21"
+      "REQ-SOC-002 socle:REQ-DPT-001 Each push on any branch is linted, its format checked and tested, on Ubuntu with Java 21"
       (is (includes-all? wf
                          ["push:"
                           "branches: '**'"
                           "ubuntu-24.04"
-                          "java-version: '21."
+                          "java-version: ${{ env.JAVA_VERSION }}"
                           "bb lint"
                           "bb format"
-                          "bb gha"])))
-    (testing "REQ-NFR-003 The CI fails when its formatting changes a file"
+                          "bb gha"]))
+      (is (re-find #"(?m)^JAVA_VERSION=21\." (slurp ".github/tool-versions.env"))))
+    (testing "REQ-SOC-002 socle:REQ-DPT-001 The CI fails when its formatting changes a file"
       (is (< (str/index-of wf "bb format") (str/index-of wf "fail-if-not-clean: true"))))))
 
 (deftest dependencies-test
   (let [wf (workflow "dependencies.yml")]
     (testing
-      "REQ-MNT-006 Once a week, the dependencies are upgraded, proposed in a pull request and validated"
+      "REQ-SOC-002 socle:REQ-MAJ-002 Once a week, the dependencies are upgraded, proposed in a pull request and validated"
       (is (includes-all? wf
                          ["cron: '0 5 * * 1'"
                           "bb deps"
                           "create-pull-request"
                           "uses: ./.github/workflows/commit_validation.yml"])))
-    (testing "REQ-MNT-008 An upgrade is merged only once validated"
+    (testing "REQ-SOC-002 socle:REQ-MAJ-005 An upgrade is merged only once validated"
       (is (str/includes? wf "needs: [upgrade, validate]"))
       (is (str/includes? (workflow "dependabot_merge.yml")
                          "github.event.workflow_run.conclusion == 'success'")))
-    (testing "REQ-MNT-009 A validated upgrade is merged on main without intervention"
+    (testing
+      "REQ-SOC-002 socle:REQ-MAJ-006 A validated upgrade is merged on main without intervention"
       (is (str/includes? wf "gh pr merge"))
       (is (str/includes? (workflow "dependabot_merge.yml") "gh pr merge")))))
 
@@ -75,10 +77,31 @@
       (is (every? #(re-matches #"(?:[\w.-]+/[\w.-]+@[0-9a-f]{40}|\./.*)" %)
                   (map second (re-seq #"uses:\s*(\S+)" wf))))
       (is (not (str/includes? wf "ubuntu-latest")))
-      (is (every? #(re-matches #"'\d+\.\d+\.\d+'" %)
-                  (map second (re-seq #"java-version:\s*(\S+)" wf))))
+      (is (every? #(= "${{" %) (map second (re-seq #"java-version:\s*(\S+)" wf)))
+          "Java read from .github/tool-versions.env")
       (is (not (str/includes? wf "apt-get install"))
           "no tool at the version the image happens to have"))))
+
+(deftest tool-versions-env-test
+  (let [env (slurp ".github/tool-versions.env")]
+    (testing
+      "REQ-MNT-012 socle:REQ-MAJ-008 the versions of the tools are out of the workflows, which read them"
+      (is (re-find #"(?m)^JAVA_VERSION=\d+\.\d+\.\d+$" env) "Java at a full version")
+      (is (includes-all? env
+                         ["CLOJURE_CLI_VERSION="
+                          "BB_VERSION="
+                          "CLJ_KONDO_VERSION="
+                          "ZPRINT_VERSION="
+                          "FD_VERSION="
+                          "FD_SHA256="]))
+      (doseq [file workflows
+              :let [wf (workflow file)]]
+        (is (not (re-find #"(?m)^\s*(cli|bb|clj-kondo|zprint|java-version):\s*['\"]?\d" wf)) file)
+        (is (not (re-find #"FD_VERSION=\d" wf)) file)
+        (when (re-find #"java-version:|setup-clojure" wf)
+          (is (< (str/index-of wf "tool-versions.env >> \"$GITHUB_ENV\"")
+                 (str/index-of wf "Install java"))
+              file))))))
 
 (deftest downloads-tried-again-test
   (testing "REQ-NFR-009 Maven Central through a mirror, Central itself as a fallback"
@@ -98,5 +121,18 @@
       (is (str/includes? wf "status code: 429")))))
 
 (deftest dependabot-test
-  (testing "REQ-MNT-007 Dependabot proposes the fixes of the GitHub actions"
+  (testing "REQ-SOC-002 socle:REQ-MAJ-003 Dependabot proposes the fixes of the GitHub actions"
     (is (includes-all? (slurp ".github/dependabot.yml") ["package-ecosystem: github-actions"]))))
+
+(deftest socle-issue-test
+  (let [wf (workflow "deps_check.yml")]
+    (testing
+      "REQ-MNT-020 Once a week and on main, one issue lists the requirements of the socle to classify, closed when none is left"
+      (is (includes-all? wf
+                         ["cron: '0 6 * * 1'"
+                          "issues: write"
+                          "bb socle --markdown"
+                          "gh issue edit"
+                          "gh issue create"
+                          "gh issue close"
+                          "github.ref_name == 'main'"])))))

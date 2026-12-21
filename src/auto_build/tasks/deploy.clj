@@ -4,6 +4,7 @@
    [auto-build.os.cmd        :as    build-cmd
                              :refer [analyze-if-success analyze-res execute-if-success]]
    [auto-build.os.exit-codes :as build-exit-codes]
+   [babashka.process         :as p]
    [clojure.string           :as str]))
 
 ;; ********************************************************************************
@@ -15,7 +16,6 @@
       (concat build-cli-opts/help-options
               build-cli-opts/verbose-options
               [["-t" "--tag TAG" "Tag name, e.g. 1.3.2"]
-               ["-f" "--force" "Force the tag push to replace"]
                ["-m" "--message MESSAGE" "Message for tag"]])
       build-cli-opts/parse-cli-args))
 
@@ -25,16 +25,35 @@
 
 (def message (get-in cli-opts [:options :message]))
 
-(def force? (get-in cli-opts [:options :force]))
-
 (def validation-workflow
   "The workflow whose last run on the target branch validates a version."
   "commit_validation.yml")
 
 (defn gh-run-list-cmd
-  "Lists the last run of the validation workflow on `branch`."
-  [branch]
-  ["gh" "run" "list" "--branch" branch "--workflow" validation-workflow "--limit" "1"])
+  "Lists the last run of the validation workflow on `branch` for `commit`, the one to tag: the last run of the branch
+  may be the one of a former commit, the run of the commit just pushed not started yet."
+  [branch commit]
+  ["gh"
+   "run"
+   "list"
+   "--branch"
+   branch
+   "--commit"
+   commit
+   "--workflow"
+   validation-workflow
+   "--limit"
+   "1"])
+
+(defn head-commit
+  "The commit `app-dir` is on, `nil` when it can't be read."
+  [app-dir]
+  (let [{:keys [exit out]} (p/shell {:dir app-dir
+                                     :out :string
+                                     :err :string
+                                     :continue true}
+                                    "git rev-parse HEAD")]
+    (when (zero? exit) (str/trim out))))
 
 (defn last-run-status
   "Status of the run described by `line`, a tab separated line of `gh run list`, `:no-run` when there is none."
@@ -101,38 +120,41 @@
                                             empty?))
                                 :not-pushed
                                 :success)}))
-      (analyze-if-success
-       printers
-       app-dir
-       verbose
-       (gh-run-list-cmd target-branch-name)
-       "Last validation of the branch on github runners"
-       (str "Branch " (uri-str target-branch-name) " is not validated on github runners.")
-       :gh-run-list (fn [{:keys [out-stream]}] (last-run-status (first out-stream))))
-      (analyze-if-success
-       printers
-       app-dir
-       verbose
-       (if force?
-         ["git" "tag" "-f" "-a" tag "-m" (build-cmd/quote-arg message)]
-         ["git" "tag" "-a" tag "-m" (build-cmd/quote-arg message)])
-       (str "Create tag " (uri-str tag) " locally")
-       (str "Creation of tag " (uri-str tag) " has failed. Use `-f` option to force.")
-       :create-tag
-       nil)
-      (execute-if-success printers
+      (analyze-if-success printers
                           app-dir
                           verbose
-                          (concat ["git" "push" "origin" tag "--force-with-lease"]
-                                  (when force? ["--force"]))
-                          (str "Push tag " (uri-str tag))
-                          (str "Fail to push tag " (uri-str tag))
-                          :tag-push)))
+                          (gh-run-list-cmd target-branch-name (head-commit app-dir))
+                          "Last validation of the commit on github runners"
+                          (str "The commit to tag on "
+                               (uri-str target-branch-name)
+                               " is not validated on github runners.")
+                          :gh-run-list (fn [{:keys [out-stream]}]
+                                         (last-run-status (first out-stream))))
+      (analyze-if-success
+       printers
+       app-dir
+       verbose
+       ["git" "tag" "-a" tag "-m" (build-cmd/quote-arg message)]
+       (str "Create tag " (uri-str tag) " locally")
+       (str
+        "Version "
+        (uri-str tag)
+        " exists already: a published version never changes, publish the fix under a new number")
+       :create-tag
+       nil)
+      (execute-if-success
+       printers
+       app-dir
+       verbose
+       ["git" "push" "origin" (str "refs/tags/" tag)]
+       (str "Push tag " (uri-str tag))
+       (str "Fail to push tag " (uri-str tag) " - a version published already never changes")
+       :tag-push)))
 
 (defn deploy
   "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
-  `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. Returns an
-  exit code."
+  `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
+  version never changes: an existing tag fails the task. Returns an exit code."
   [{:keys [errorln title uri-str]
     :as printers}
    app-dir

@@ -6,7 +6,9 @@
    [clojure.string :as str]
    [clojure.test   :refer [deftest is]]))
 
-(def req-id #"REQ-[A-Z]+-\d{3}")
+(def req-id
+  "An id of auto-build; one of the socle, cited `socle:REQ-…`, is not."
+  #"(?<!socle:)REQ-[A-Z]+-\d{3}")
 
 (defn requirements
   []

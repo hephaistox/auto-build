@@ -512,7 +512,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         store(projet: Projet)
       }
       infrastructure service Git {
-        satisfies [REQ-PRJ-009, REQ-PRJ-010, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-006, REQ-PUB-009]
+        satisfies [REQ-PRJ-009, REQ-PRJ-010, REQ-PUB-002, REQ-PUB-006, REQ-PUB-009]
         described-by DepotsGit
         operations {
           etat(repertoire: string) : EtatGit
@@ -573,22 +573,20 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       requires { Documentation CI Hebergement }
 
       entity Version :: "Un tag annoté git (par exemple 1.3.2), poussé sur le dépôt distant" {
-        satisfies [REQ-PUB-001, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009]
+        satisfies [REQ-PUB-001, REQ-PUB-006, REQ-PUB-008, REQ-PUB-009]
         identity tag : string
         fields {
           message    : string required
           brancheCible : string required :: "main"
-          forcee     : boolean required :: "Option -f : remplace un tag existant"
         }
         operations {
           "Publier une version" on PublierVersion {
-            satisfies [REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-009]
+            satisfies [REQ-PUB-002, REQ-PUB-006, REQ-PUB-009]
             unsafe
             creates Version {
               tag = publierVersion.tag
               message = publierVersion.message
               brancheCible = publierVersion.brancheCible
-              forcee = publierVersion.forcee
             }
             emits VersionTaguee { versionId = Version.tag }
           }
@@ -638,7 +636,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         generer(version: string, alias: string, repertoire: string)
       }
       infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées, documentation de chaque version taguée ; outils à version fixée, téléchargements repris ; sa dernière exécution sur la branche cible valide une version" {
-        satisfies [REQ-PUB-005, REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-MNT-006, REQ-MNT-007, REQ-MNT-008, REQ-MNT-009, REQ-DOC-010]
+        satisfies [REQ-PUB-002, REQ-SOC-002, REQ-NFR-008, REQ-NFR-009, REQ-DOC-010]
         described-by CI
         operations { derniereExecutionReussie() : boolean }
       }
@@ -663,7 +661,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
           tag          : string required
           message      : string required
           brancheCible : string required
-          forcee       : boolean required
         }
       }
       command PublierDocumentation {
@@ -697,8 +694,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         caused-by PublierDocumentation
         fields { documentationDeVersionId : string required }
       }
-      error event PublicationRefusee :: "Tag ou message manquant, mauvaise branche, dépôt sale, branche non poussée ou non validée" {
-        satisfies [REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-008, REQ-DOC-001, REQ-DOC-002]
+      error event PublicationRefusee :: "Tag ou message manquant, mauvaise branche, dépôt sale, branche non poussée ou non validée, version déjà publiée" {
+        satisfies [REQ-PUB-001, REQ-PUB-002, REQ-PUB-008, REQ-DOC-001, REQ-DOC-002]
         caused-by PublierVersion
         fields { raison : string required }
       }

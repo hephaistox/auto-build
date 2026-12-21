@@ -6,9 +6,14 @@
 // Le système nommé dans les énoncés est « auto-build » : la bibliothèque de tâches babashka utilisée par
 // les projets Hephaistox dans leur bb.edn.
 // Contextes : Exécution des tâches (CLI, CMD, SOR), Qualité du code (QUA, EXM), Configuration de projet (PRJ),
-// Publication (PUB, DOC, LVR), Développement (DEV), exigences non fonctionnelles (NFR).
+// Publication (PUB, DOC, LVR), Développement (DEV), exigences non fonctionnelles (NFR), Adoption du socle (SOC).
 // Identifiants RETIRÉS, à ne pas réutiliser, car leur préfixe est celui du socle : REQ-AFF-001 à 005, devenues
-// REQ-SOR-001 à 005, et REQ-LIV-001 à 005, devenues REQ-LVR-001 à 005.
+// REQ-SOR-001 à 005, et REQ-LIV-001 à 005, devenues REQ-LVR-001 à 005. REQ-PUB-003 à 005 sont fusionnées dans
+// REQ-PUB-002, et REQ-PUB-007 (remplacement d'un tag) est retirée : une version est immuable (socle:REQ-BIB-011).
+// REQ-MNT-014 (sous-module du socle en
+// retard) est retirée : aucun projet n'embarque le socle (décision d'Anthony Caumond du 2026-12-21). Retirées car le
+// socle les porte (socle_depot.sysreq, socle_bibliotheque.sysreq) : REQ-MNT-006 à 009, REQ-NFR-002 et REQ-NFR-003,
+// devenues socle:REQ-MAJ-002, 003, 005, 006 et socle:REQ-DPT-001.
 // Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/auto-socle).
 
 // -----------------------------------------------------------------------------
@@ -460,6 +465,39 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 }
 
 // -----------------------------------------------------------------------------
+// Adoption du socle — auto-build est une bibliothèque, ses workflows servent à tous les projets
+// -----------------------------------------------------------------------------
+
+requirements "Adoption du socle" scoped-to ConfigurationProjet {
+  prd-source "auto_build.prd"
+
+  REQ-SOC-001 "Paramètres du socle" : ubiquitous
+    source "Constraint: Socle ; socle:REQ-DPT-004"
+    :: "auto-build est un dépôt et une bibliothèque : chaque exigence de socle_depot.sysreq et de
+        socle_bibliotheque.sysreq s'applique à lui sans qu'il la cite, et son registre specs/socle.edn classe chacune
+        (REQ-MNT-016). Ici, ses seuls paramètres ; il n'a aucune dérogation. Chaque paramètre est tenu par son exigence :
+        REQ-NFR-001 (socle:REQ-BIB-001), REQ-NFR-008 (socle:REQ-CHD-012), REQ-NFR-009 (socle:REQ-CHD-011), le fichier
+        LICENSE (socle:REQ-DPT-002). Vérifiée hors test : par ces exigences et à la relecture"
+    "auto-build doit appliquer le socle avec pour paramètres les plateformes babashka et JVM, les outils de sa chaîne
+     à une version fixée dans son dépôt et la licence EPL-2.0."
+    priority must
+
+  REQ-SOC-002 "Workflows partagés conformes au socle" : ubiquitous
+    depends-on REQ-SOC-001
+    source "AC-008-02, AC-022-02 ; Constraint: Socle ; code : .github/workflows, .github/dependabot.yml"
+    :: "Les workflows d'auto-build sont copiés dans les projets (bb copy) : ils portent pour chacun la chaîne
+        d'intégration et les mises à jour que le socle exige. Une branche poussée par un workflow n'en déclenche aucun
+        autre : la validation d'une mise à jour proposée est lancée explicitement. Dependabot couvre les actions GitHub
+        et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
+        fait sur la branche d'intégration du projet : la pour une application, main pour une bibliothèque
+        (socle:REQ-MAJ-006)"
+    "Les workflows qu'auto-build partage avec les projets doivent réaliser, pour chacun, socle:REQ-DPT-001,
+     socle:REQ-MAJ-002, socle:REQ-MAJ-003, socle:REQ-MAJ-005, socle:REQ-MAJ-007, socle:REQ-MAJ-008 et socle:REQ-MAJ-006, la fusion
+     sans intervention d'une mise à jour validée."
+    priority must
+}
+
+// -----------------------------------------------------------------------------
 // Maintenance des dépendances — règle de tous les projets Hephaistox, décidée le 2026-12-05
 // -----------------------------------------------------------------------------
 
@@ -467,7 +505,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
   REQ-MNT-001 "Dépendances Hephaistox à jour sur main" : ubiquitous
-    source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05 et du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
+    source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05, du 2026-12-08 et du 2026-12-21 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
         reprend la dernière version de ce dont il dépend (REQ-MNT-005), ou la reçoit de la propagation du monorepo,
         bb propagate, qui pousse le projet modifié puis ré-épingle ses consommateurs, couche après couche. La propagation
@@ -476,7 +514,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         signale alors le retard du projet touché (REQ-MNT-003) jusqu'à son adaptation. La branche main pointe sur les
         branches main ; une branche de travail reste libre d'épingler un commit donné ou un répertoire local
         (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé (REQ-MNT-002 à 004), son appel avant
-        chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo"
+        chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo.
+        Application aux projets Hephaistox de socle:REQ-MAJ-001 et socle:REQ-BIB-006"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
      dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets ;
      quand ce commit demande une adaptation, le projet touché et ceux qui dépendent de lui doivent garder leurs
@@ -512,7 +551,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-005 "Mise à jour des dépendances" : event-driven
     depends-on REQ-PRJ-012
-    source "AC-022-01 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
+    source "AC-022-01 ; socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
     :: "Le projet tient lui-même toutes ses dépendances à jour, celles d'Automaton comprises : elles suivent la branche
         main de leur dépôt, pas une version publiée. Depuis le monorepo, bb propagate fait le même épinglage chez tous les
         consommateurs d'un projet modifié (REQ-MNT-001) ; bb local et bb latest servent au développement entre dépôts.
@@ -523,37 +562,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      shadow-cljs sur la version de son jar."
     priority must
 
-  REQ-MNT-006 "Mises à jour proposées chaque semaine" : event-driven
-    depends-on REQ-MNT-005
-    source "AC-022-02 ; code : .github/workflows/dependencies.yml"
-    :: "De petites mises à jour régulières coûtent moins qu'un rattrapage. Une branche poussée par un workflow
-        n'en déclenche aucun autre : la validation est lancée explicitement"
-    "Quand une semaine s'est écoulée, la chaîne CI de chaque projet doit lancer la mise à jour des dépendances,
-     la proposer dans une pull request si quelque chose change, et lancer la validation des commits sur cette branche."
-    priority must
 
-  REQ-MNT-007 "Correctifs de sécurité proposés automatiquement" : event-driven
-    source "AC-022-03 ; code : .github/dependabot.yml"
-    :: "Ne pas attendre qu'une personne lise l'alerte. Dependabot ne lit pas deps.edn : la mise à jour hebdomadaire couvre les dépendances Clojure"
-    "Quand une vulnérabilité est publiée sur une action GitHub ou un paquet npm d'un projet, la chaîne CI doit proposer
-     une pull request qui la passe à une version corrigée."
-    priority must
 
-  REQ-MNT-008 "Mise à jour vérifiée avant d'être fusionnée" : unwanted
-    depends-on REQ-MNT-006, REQ-MNT-007
-    source "AC-022-04 ; décision d'Anthony Caumond du 2026-12-05"
-    :: "Une mise à jour automatique ne doit pas casser un projet en silence"
-    "Si la validation des commits échoue sur une mise à jour proposée, alors cette mise à jour ne doit pas être fusionnée."
-    priority must
-
-  REQ-MNT-009 "Mise à jour validée fusionnée automatiquement" : event-driven
-    depends-on REQ-MNT-006, REQ-MNT-007, REQ-MNT-008
-    source "AC-022-05 ; décision d'Anthony Caumond du 2026-12-05 ; code : .github/workflows/dependencies.yml, .github/workflows/dependabot_merge.yml"
-    :: "Trop de projets pour relire chaque semaine leurs mises à jour. Risque accepté : les projets épinglent des sha précis,
-        une mise à jour fusionnée reste visible et réversible (risque « Mise à jour défaillante fusionnée sans relecture »)"
-    "Quand la validation des commits réussit sur une mise à jour proposée automatiquement, la chaîne CI doit la fusionner
-     sur la branche main sans intervention."
-    priority must
 
   REQ-MNT-010 "shadow-cljs identique en npm et en Clojure" : unwanted
     depends-on REQ-MNT-005
@@ -567,24 +577,24 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-012 "Versions des outils de la chaîne à jour" : event-driven
     depends-on REQ-MNT-005
-    source "AC-022-06 ; socle:REQ-CHD-012, socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-09 ; code : src/auto_build/tasks/tool_versions.clj"
+    source "AC-022-06 ; socle:REQ-CHD-012, socle:REQ-MAJ-001, socle:REQ-MAJ-008 ; décisions d'Anthony Caumond du 2026-12-09 et du 2026-12-21 ; code : src/auto_build/tasks/tool_versions.clj, .github/tool-versions.env"
     :: "Le socle veut des outils à version fixée, et des versions qui suivent les mises à jour : ni Dependabot ni antq
-        ne lisent ces numéros. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa
-        seule version majeure, ou le passage à une autre version majeure, relève d'une décision ; une dernière version
-        illisible est signalée sans arrêter les autres mises à jour"
+        ne lisent ces numéros. Ils sont rangés dans .github/tool-versions.env, que les workflows lisent : la mise à jour
+        ne touche à aucun workflow (socle:REQ-MAJ-008), ce que le jeton d'un workflow n'a pas le droit de pousser. Ceux
+        qu'un workflow ou un script écrit encore suivent aussi. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa seule version majeure, ou le passage à une autre version
+        majeure, relève d'une décision ; une dernière version illisible est signalée sans arrêter les autres mises à
+        jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
-     version publiée chaque version fixée d'un outil de la chaîne dans les workflows GitHub et les scripts shell du
-     projet : CLI Clojure, babashka, clj-kondo, zprint et fd, avec le SHA-256 de l'archive de sa nouvelle version, et
-     Java dans sa version majeure."
+     version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env, les
+     workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo,
+     zprint et fd, avec le SHA-256 de l'archive de sa nouvelle version, et Java dans sa version majeure."
     priority must
 
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
-    source "AC-021-04 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
-    :: "On travaille sur une branche à soi, épinglée sur un commit ou en local, sans être bloqué ; c'est l'arrivée sur
-        main qui exige des dépendances à jour. La branche visée est la base de la pull request en CI, sinon la branche
-        courante. Le contrôle tourne sur chaque pull request vers main et sur main ; le dépôt étant sur l'offre gratuite
-        de GitHub, il signale sans pouvoir interdire la fusion"
+    source "AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
+    :: "La branche visée est la base de la pull request en CI, sinon la branche courante. Le dépôt étant sur l'offre
+        gratuite de GitHub, le contrôle signale sans pouvoir interdire la fusion"
     "Tant que la branche visée n'est pas main, le contrôle des dépendances doit signaler un pin Hephaistox en retard,
      une dépendance Hephaistox locale ou un écart de version de shadow-cljs sans échouer ; vers main, il doit terminer
      avec le code 1."
@@ -602,24 +612,68 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      fichiers qui le citent et le commit du socle lu, puis terminer avec le code 1."
     priority must
 
-  REQ-MNT-014 "Sous-module du socle en retard signalé" : unwanted
-    depends-on REQ-MNT-013
-    source "AC-021-06 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check-pin"
-    :: "Une application épingle le socle en sous-module et le met à jour quand elle le décide, après avoir relu ce qui
-        a changé (README du socle) : le retard se signale, il ne bloque pas. Le contrôle tourne aussi sur les pull
-        requests vers la et sur la, pour qu'une application le voie avant sa mise en production"
-    "Si le sous-module socle d'une application n'est pas sur le dernier commit de la branche main du socle, alors le
-     contrôle des dépendances doit afficher les commits qui lui manquent et la commande de mise à jour, en
-     avertissement dans GitHub Actions, sans échouer."
-    priority must
-
   REQ-MNT-015 "Socle illisible" : unwanted
     depends-on REQ-MNT-013
     source "AC-021-06 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check"
-    :: "Quand GitHub ne répond pas, rien n'est vérifié : le dire, sans bloquer un projet qui n'y peut rien. Un projet qui ne cite pas le socle et n'a pas de sous-module
-        ne le lit pas"
+    :: "Quand GitHub ne répond pas, rien n'est vérifié : le dire, sans bloquer un projet qui n'y peut rien. Un projet qui ne cite pas le socle ne le lit pas"
     "Si la branche main du socle ne peut pas être lue, alors le contrôle des dépendances doit afficher l'adresse du
      socle et qu'il n'est pas vérifié, en avertissement dans GitHub Actions, sans échouer."
+    priority must
+
+  REQ-MNT-016 "Conformité au socle affichée" : event-driven
+    depends-on REQ-MNT-013
+    source "socle:AC-911-01 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:check"
+    :: "Le registre de conformité est une règle du socle (socle:REQ-DPT-004) ; auto-build en est l'outil. Les fichiers
+        qui s'appliquent : ceux que le registre adopte, et ceux qu'ils incluent (leur ligne « // Inclut : »), chacun
+        une fois. Une entrée est retrouvée par son identifiant,
+        quel que soit le fichier sous lequel elle est rangée : une exigence déplacée garde son classement"
+    "Quand le contrôle des dépendances est lancé sur un projet qui a un registre de conformité au socle, auto-build
+     doit afficher les fichiers du socle qu'il adopte et ceux qui s'appliquent, le nombre d'exigences du socle tenues, en écart et en dérogation, chaque écart avec la date de son
+     classement et son issue, et chaque dérogation avec la date de son classement et l'exigence du projet qui la pose."
+    priority must
+
+  REQ-MNT-017 "Exigences du socle à classer signalées" : unwanted
+    depends-on REQ-MNT-016
+    source "socle:AC-911-02 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:check"
+    :: "Un changement du socle se voit dans chaque projet, exigence par exigence, avec ses dates : rien ne se valide en
+        bloc. Le signalement ne bloque pas : chaque évolution du socle bloquerait sinon tous les projets"
+    "Si une exigence du socle qui s'applique au projet est absente de son registre, si son texte a changé depuis son
+     classement, si elle est rangée sous un autre fichier du socle que celui qui la définit, ou si une exigence classée
+     ne s'applique plus, alors le contrôle des dépendances doit l'afficher avec
+     son titre, la date de son arrivée, de son classement ou de sa dernière modification dans le socle, en
+     avertissement dans GitHub Actions, sans échouer."
+    priority must
+
+  REQ-MNT-018 "Registre de conformité mal formé" : unwanted
+    depends-on REQ-MNT-016
+    source "socle:AC-911-03 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:malformation"
+    :: "Un statut sans sa justification n'en est pas un : un écart sans issue est oublié, une dérogation sans exigence
+        du projet n'est pas écrite. Vers main seulement (REQ-MNT-011)"
+    "Si une entrée du registre n'a pas un statut tenue, ecart ou derogation, une date de classement et une empreinte,
+     si un écart ne nomme pas d'issue, si une dérogation ne nomme pas une exigence que les specs du projet définissent,
+     si un fichier adopté ou inclus n'existe pas dans le socle, ou si un fichier du socle appliqué n'a pas sa ligne « // Inclut : », alors le contrôle des dépendances doit l'afficher et terminer
+     avec le code 1."
+    priority must
+
+  REQ-MNT-019 "Exigences du socle classées une à une" : event-driven
+    depends-on REQ-MNT-016
+    source "socle:AC-911-04 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:pending"
+    :: "Lire puis décider, sans aller lire le socle à côté, ni calculer l'empreinte à la main. L'entrée d'une exigence
+        nouvelle a un statut à choisir, refusé tant qu'il n'est pas choisi (REQ-MNT-018) : on ne la classe pas sans
+        la lire. Une exigence modifiée garde son statut, à revoir"
+    "Quand un développeur liste les exigences du socle à classer, auto-build doit afficher chacune avec son texte, ses
+     dates, une case à cocher et l'entrée à écrire dans le registre, sous le fichier du socle qui la définit, datée du
+     jour, avec l'empreinte de son texte sur la branche main du socle."
+    priority must
+
+  REQ-MNT-020 "Issue des exigences du socle à classer" : event-driven
+    depends-on REQ-MNT-017, REQ-MNT-019
+    source "socle:AC-911-05 ; socle:REQ-DPT-004 ; code : .github/workflows/deps_check.yml"
+    :: "Un changement du socle ne déclenche rien dans les projets : la semaine le rattrape. Un avertissement dans un run
+        vert ne se lit pas, une issue reste ouverte tant que ce n'est pas classé. Le jeton du workflow suffit"
+    "Quand une semaine s'est écoulée, ou qu'un commit arrive sur la branche main d'un projet qui a un registre de
+     conformité, la chaîne CI doit ouvrir, ou mettre à jour, une issue unique listant les exigences du socle à
+     classer, et la fermer quand il n'y en a plus."
     priority must
 }
 
@@ -637,56 +691,30 @@ requirements "Publication d'une version" scoped-to Publication {
      que le tag ou le message est obligatoire, afficher l'usage, ne rien publier et terminer avec le code 2."
     priority must
 
-  REQ-PUB-002 "Publication depuis la branche cible" : unwanted
-    source "AC-012-02 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Seule la branche principale (main) porte les versions"
-    "Si la branche courante n'est pas la branche cible de la publication, alors auto-build doit afficher la branche
-     attendue et la branche trouvée, et ne rien publier."
-    priority must
-
-  REQ-PUB-003 "Dépôt propre avant publication" : unwanted
-    source "AC-012-03 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "La version publiée doit correspondre exactement à un commit"
-    "Si le dépôt contient des modifications non commitées, alors auto-build doit refuser la publication."
-    priority must
-
-  REQ-PUB-004 "Branche poussée avant publication" : unwanted
-    source "AC-012-04 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Le commit tagué doit être celui que la CI a validé"
-    "Si la branche cible n'est pas à jour avec sa branche distante, alors auto-build doit refuser la publication."
-    priority must
-
-  REQ-PUB-005 "Branche validée par la CI" : unwanted
-    source "AC-012-05 ; code : src/auto_build/tasks/deploy.clj:last-run-status"
-    :: "Ne publier qu'un code validé par la CI GitHub : la dernière exécution du workflow de validation sur la branche
-        cible fait foi"
-    "Si la dernière exécution du workflow de validation (commit_validation.yml) sur la branche cible n'existe pas, n'est
-     pas terminée ou n'a pas réussi, alors auto-build doit refuser la publication en indiquant que la branche n'est pas
-     validée."
+  REQ-PUB-002 "Commit publié poussé et validé" : unwanted
+    source "AC-012-02 ; socle:REQ-BIB-010 ; code : src/auto_build/tasks/deploy.clj:deploy*, last-run-status"
+    :: "Le tag porte le commit courant : il doit être sur la branche main, sans modification en cours, poussé, et
+        validé par commit_validation.yml. L'exécution regardée est celle de ce commit : la dernière de la branche
+        peut être celle d'un commit précédent, quand celle du commit qui vient d'être poussé n'a pas commencé"
+    "Si la branche courante n'est pas la branche cible, si le dépôt contient des modifications non commitées, si la
+     branche n'est pas à jour avec sa branche distante, ou si la dernière exécution du workflow de validation sur le
+     commit à publier n'existe pas, n'est pas terminée ou n'a pas réussi, alors auto-build doit refuser la publication en
+     affichant laquelle de ces conditions manque."
     priority must
 
   REQ-PUB-006 "Création du tag" : event-driven
-    depends-on REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005
+    depends-on REQ-PUB-002
     source "AC-012-06 ; code : src/auto_build/tasks/deploy.clj:deploy*"
     :: "Le tag annoté est la version"
     "Quand toutes les vérifications de publication sont réussies, auto-build doit créer localement un tag annoté
      portant le nom et le message donnés."
     priority must
 
-  REQ-PUB-007 "Remplacement d'un tag existant" : optional
+  REQ-PUB-008 "Version déjà publiée" : unwanted
     depends-on REQ-PUB-006
-    source "AC-012-07 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Republier une version ratée sous le même numéro"
-    "Où l'option -f ou --force est donnée, auto-build doit remplacer le tag s'il existe déjà, localement et sur le
-     dépôt distant."
-    priority should
-
-  REQ-PUB-008 "Tag existant sans forçage" : unwanted
-    depends-on REQ-PUB-006
-    source "AC-012-07 ; code : src/auto_build/tasks/deploy.clj:deploy*"
-    :: "Ne jamais déplacer une version publiée par mégarde"
-    "Si le tag existe déjà et que l'option de forçage n'est pas donnée, alors auto-build doit afficher que la création
-     du tag a échoué et suggérer l'option -f."
+    source "AC-012-07 ; socle:REQ-BIB-011 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    "Si le tag existe déjà, localement ou sur le dépôt distant, alors auto-build doit refuser la publication en
+     affichant que la version existe déjà et qu'une correction se publie sous un nouveau numéro."
     priority must
 
   REQ-PUB-009 "Envoi du tag" : event-driven
@@ -695,6 +723,7 @@ requirements "Publication d'une version" scoped-to Publication {
     :: "Le tag poussé sur le dépôt distant est la version que les projets peuvent épingler"
     "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
     priority must
+
 }
 
 requirements "Documentation d'API" scoped-to Publication {
@@ -739,9 +768,8 @@ requirements "Documentation d'API" scoped-to Publication {
 
   REQ-DOC-006 "Spécifications dans la documentation" : event-driven
     depends-on REQ-DOC-003
-    source "AC-013-05 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
-    :: "Les modèles Specy remplacent les ADR et les pages de wiki : les lire dans la documentation publiée, toujours alignée
-        sur la version, sans les recopier à la main"
+    source "AC-013-05 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
+    :: "Les modèles Specy remplacent les ADR et les pages de wiki"
     "Quand un développeur lance la publication de la documentation d'un projet qui a des modèles Specy dans son
      répertoire specs, auto-build doit convertir chaque modèle en Markdown avec specy, dans l'ordre fiche produit, exigences, domaine, architecture, et
      l'ajouter comme page de la documentation de la version, à côté des pages écrites à la main."
@@ -757,7 +785,7 @@ requirements "Documentation d'API" scoped-to Publication {
 
   REQ-DOC-008 "Spécifications dans le wiki" : event-driven
     depends-on REQ-DOC-006
-    source "AC-013-06 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
+    source "AC-013-06 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
     :: "Lire les spécifications là où on cherche la documentation du projet, à jour à chaque version"
     "Quand la documentation d'une version est générée et que le wiki du projet est cloné dans docs/wiki, auto-build doit
      y écrire une page par modèle Specy (Fiche-produit, Exigences-système, Modèle-de-domaine, Architecture), et les
@@ -774,8 +802,8 @@ requirements "Documentation d'API" scoped-to Publication {
 
   REQ-DOC-010 "Documentation publiée à chaque version" : event-driven
     depends-on REQ-PUB-009, REQ-DOC-004, REQ-DOC-008
-    source "AC-013-07 ; décision d'Anthony Caumond du 2026-12-16 ; code : .github/workflows/docs.yml"
-    :: "La documentation et le wiki suivent chaque version sans qu'on y pense. Le workflow est copié dans les projets
+    source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-16 ; code : .github/workflows/docs.yml"
+    :: "Le workflow est copié dans les projets
         par bb copy ; il installe specy à un commit fixé et clone le wiki avec le jeton du workflow. Un projet dont le
         wiki n'a pas encore de page n'a pas de dépôt de wiki : sa documentation d'API est publiée quand même. Seuls
         les tags de version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur
@@ -936,21 +964,6 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
      comme seules dépendances supplémentaires en JVM."
     priority must
 
-  REQ-NFR-002 "Validation de chaque push" : event-driven
-    source "AC-008-02 ; code : .github/workflows/commit_validation.yml"
-    :: "Toute branche poussée est vérifiée avec des versions d'outils fixées"
-    "Quand un commit est poussé sur n'importe quelle branche du dépôt d'auto-build, la CI doit lancer le lint, vérifier
-     le format et lancer les tests, sur Ubuntu avec Java 21 et les versions de babashka, clj-kondo et zprint
-     épinglées dans le workflow."
-    priority must
-
-  REQ-NFR-003 "Code poussé déjà formaté" : unwanted
-    depends-on REQ-NFR-002
-    source "AC-008-03 ; code : .github/workflows/commit_validation.yml"
-    :: "Le format est appliqué avant le push (REQ-QUA-010), pas corrigé après"
-    "Si le formatage en CI modifie un fichier, alors la CI doit échouer."
-    priority must
-
   REQ-NFR-004 "Mémoire bornée des sorties" : ubiquitous
     source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:as-string"
     :: "Une commande bavarde (compilation, REPL) ne doit pas saturer la mémoire"
@@ -980,22 +993,20 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     priority must
 
   REQ-NFR-008 "Outils de la chaîne CI à version fixée" : ubiquitous
-    depends-on REQ-NFR-002
+    depends-on REQ-SOC-002
     source "Constraint: Chaîne CI reproductible ; code : .github/workflows"
-    :: "Une « dernière version » prise à chaque exécution peut casser la chaîne sans qu'aucun commit ne l'explique.
-        Les workflows sont copiés dans les projets : ils y portent les mêmes versions. Dependabot met à jour les
-        actions, la mise à jour des dépendances les autres outils (REQ-MNT-012)"
+    :: "Paramètres de socle:REQ-CHD-012. Dependabot met à jour les actions, la mise à jour des dépendances les autres
+        outils (REQ-MNT-012)"
     "Les workflows GitHub d'auto-build doivent appeler chaque action à un commit donné, tourner sur une image Ubuntu
      nommée par sa version, installer Java à une version complète et chaque autre outil à une version fixée dans le
      dépôt."
     priority must
 
   REQ-NFR-009 "Téléchargements de la chaîne CI repris" : unwanted
-    depends-on REQ-NFR-002, REQ-MNT-002
+    depends-on REQ-SOC-002, REQ-MNT-002
     source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
-    :: "Maven Central et GitHub freinent les robots (429) ou tombent un moment : un seul refus ne doit pas faire échouer
-        une validation, ni le contrôle des dépendances que tous les projets copient. Un test qui échoue ou un pin en
-        retard n'est pas repris"
+    :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un test qui échoue ou un pin en retard n'est pas
+        repris"
     "Si une source de dépendances refuse un téléchargement ou ne répond pas, alors la chaîne CI d'auto-build doit
      réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
      exécution à l'autre et en passant par un miroir de Maven Central, Maven Central restant en secours."

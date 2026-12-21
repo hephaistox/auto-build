@@ -24,7 +24,8 @@
   "A socle repository defining REQ-AAA-1."
   []
   (let [dir (th/git-repo)]
-    (spit (str (fs/path dir "socle_commun.sysreq")) "  REQ-AAA-1 \"Une exigence\" : ubiquitous\n")
+    (spit (str (fs/path dir "socle_application.sysreq"))
+          "  REQ-AAA-1 \"Une exigence\" : ubiquitous\n")
     (th/git dir "add" ".")
     (th/git dir "commit" "-q" "-m" "REQ-AAA-1")
     dir))
@@ -54,7 +55,7 @@
                           socle)))
         (is (th/printed? printed :errorln "socle:REQ-AAA-2` is cited in specs/p.sysreq"))
         (is (not (th/printed? printed :errorln "REQ-AAA-1")))))
-    (testing "A project citing nothing, with no submodule, does not read the socle"
+    (testing "A project citing nothing does not read the socle"
       (let [printed (atom [])]
         (is (nil?
              (sut/check (th/recording-printers printed) (project "no reference") "/nonexistent")))
@@ -66,35 +67,3 @@
                              (project "socle:REQ-AAA-2")
                              "/nonexistent")))
         (is (th/printed? printed :normalln "Can't read /nonexistent"))))))
-
-(defn- app-pinning
-  "An application with the socle as submodule, pinned on `sha`."
-  [sha]
-  (let [dir (th/git-repo)]
-    (spit
-     (str (fs/path dir ".gitmodules"))
-     "[submodule \"socle\"]\n\tpath = socle\n\turl = git@github.com:hephaistox/auto-socle.git\n")
-    (th/git dir "update-index" "--add" "--cacheinfo" (str "160000," sha ",socle"))
-    (th/git dir "add" ".gitmodules")
-    (th/git dir "commit" "-q" "-m" "socle")
-    dir))
-
-(deftest check-submodule-test
-  (let [socle (socle-repo)
-        pinned (first (th/git socle "rev-parse" "HEAD"))
-        app (app-pinning pinned)]
-    (is (= pinned (sut/submodule-pin app)))
-    (is (nil? (sut/submodule-pin (project ""))) "No submodule, no pin")
-    (testing "REQ-MNT-014 a submodule on the main of the socle is told so"
-      (let [printed (atom [])]
-        (is (nil? (sut/check (th/recording-printers printed) app socle)))
-        (is (th/printed? printed :normalln "on the main of the socle"))))
-    (testing
-      "REQ-MNT-014 a submodule behind the main of the socle is told with the commits it lacks, without failing"
-      (spit (str (fs/path socle "socle_web.sysreq")) "  REQ-BBB-1 \"Une autre\" : ubiquitous\n")
-      (th/git socle "add" ".")
-      (th/git socle "commit" "-q" "-m" "REQ-BBB-1 ajoutée")
-      (let [printed (atom [])]
-        (is (nil? (sut/check (th/recording-printers printed) app socle)))
-        (is (th/printed? printed :normalln "1 commit(s) behind the main of the socle"))
-        (is (th/printed? printed :normalln "REQ-BBB-1 ajoutée"))))))

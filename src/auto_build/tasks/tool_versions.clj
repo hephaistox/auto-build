@@ -1,6 +1,8 @@
 (ns auto-build.tasks.tool-versions
-  "Keeps the tools of a project's chain at their latest version: the Clojure CLI, babashka, clj-kondo and zprint
-  installed by its GitHub workflows, the Clojure CLI its scripts install (`CLOJURE_VERSION=`), fd
+  "Keeps the tools of a project's chain at their latest version: the Clojure CLI, babashka, clj-kondo, zprint, fd
+  and Java of `.github/tool-versions.env`, which its workflows read (`JAVA_VERSION=`, `CLOJURE_CLI_VERSION=`,
+  `BB_VERSION=`, `CLJ_KONDO_VERSION=`, `ZPRINT_VERSION=`, `FD_VERSION=`, `FD_SHA256=`), those still written in its
+  GitHub workflows, the Clojure CLI its scripts install (`CLOJURE_VERSION=`), fd
   (`FD_VERSION=`, with the SHA-256 of its archive, `FD_SHA256=`), and Java within its major version. Each version is a fixed number in the project's files; only the number changes, the files
   are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
@@ -13,22 +15,27 @@
   [{:tool :clojure-cli
     :name "Clojure CLI"
     :patterns [#"(?m)^(\s*cli:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"
-               #"(?m)^(CLOJURE_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+               #"(?m)^(CLOJURE_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"
+               #"(?m)^(CLOJURE_CLI_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :babashka
     :name "babashka"
-    :patterns [#"(?m)^(\s*bb:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+    :patterns [#"(?m)^(\s*bb:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"
+               #"(?m)^(BB_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :clj-kondo
     :name "clj-kondo"
-    :patterns [#"(?m)^(\s*clj-kondo:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+    :patterns [#"(?m)^(\s*clj-kondo:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"
+               #"(?m)^(CLJ_KONDO_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :zprint
     :name "zprint"
-    :patterns [#"(?m)^(\s*zprint:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+    :patterns [#"(?m)^(\s*zprint:\s*['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"
+               #"(?m)^(ZPRINT_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :fd
     :name "fd"
     :patterns [#"(?m)^(\s*FD_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
    {:tool :java
     :name "Java"
-    :patterns [#"(?m)^(\s*java-version:\s*['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}])
+    :patterns [#"(?m)^(\s*java-version:\s*['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"
+               #"(?m)^(JAVA_VERSION=['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}])
 
 (def checksums
   "Each tool whose download is checked: where the SHA-256 of its archive is written, as a regex whose groups 1
@@ -37,11 +44,13 @@
     :pattern #"(?m)^(\s*FD_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
 
 (defn version-files
-  "The files of `app-dir` that may hold a tool version: its GitHub workflows and its shell scripts, outside of
-  the directories of dependencies and builds."
+  "The files of `app-dir` that may hold a tool version: `.github/tool-versions.env`, read by its workflows, its
+  GitHub workflows and its shell scripts, outside of the directories of dependencies and builds."
   [app-dir]
   (let [skipped #{"node_modules" "target" ".cpcache" ".shadow-cljs" ".git"}]
-    (->> (concat (fs/glob app-dir ".github/workflows/*.{yml,yaml}") (fs/glob app-dir "**.sh"))
+    (->> (concat (fs/glob app-dir ".github/tool-versions.env")
+                 (fs/glob app-dir ".github/workflows/*.{yml,yaml}")
+                 (fs/glob app-dir "**.sh"))
          (remove #(some skipped (map str (fs/components (fs/relativize app-dir %)))))
          (map str)
          distinct

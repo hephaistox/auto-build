@@ -209,7 +209,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
           satisfies [REQ-QUA-001, REQ-QUA-004, REQ-QUA-005, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-QUA-009,
                      REQ-EXM-001, REQ-EXM-002, REQ-EXM-003, REQ-EXM-004, REQ-EXM-005, REQ-EXM-006,
                      REQ-PRJ-001, REQ-PRJ-002,
-                     REQ-PUB-001, REQ-PUB-002, REQ-PUB-003, REQ-PUB-004, REQ-PUB-005, REQ-PUB-006, REQ-PUB-007, REQ-PUB-008, REQ-PUB-009,
+                     REQ-PUB-001, REQ-PUB-002, REQ-PUB-006, REQ-PUB-008, REQ-PUB-009,
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005, REQ-DOC-006, REQ-DOC-007, REQ-DOC-008, REQ-DOC-009,
                      REQ-LVR-001, REQ-LVR-002, REQ-LVR-003, REQ-LVR-004, REQ-LVR-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
@@ -264,9 +264,9 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
 
     container ChaineCI :: "Workflows GitHub Actions du dépôt d'auto-build, copiés dans les projets : actions à un commit, versions d'outils fixées, dépendances en cache, téléchargement refusé repris après 30 puis 60 s"
         technology "GitHub Actions, Ubuntu 24.04, Java 21"
-        satisfies [REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009] {
+        satisfies [REQ-SOC-002, REQ-NFR-008, REQ-NFR-009] {
       component ValidationDesCommits :: "commit_validation.yml : lint, format vérifié, tests, sur chaque push"
-          satisfies [REQ-NFR-002, REQ-NFR-003, REQ-NFR-008, REQ-NFR-009, REQ-QUA-010] {
+          satisfies [REQ-SOC-002, REQ-NFR-008, REQ-NFR-009, REQ-QUA-010] {
         requires LancementDesTaches
       }
       component ControleDesDependances :: "deps_check.yml : bb deps-check sur chaque pull request vers main et sur main"
@@ -274,18 +274,18 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         requires LancementDesTaches
       }
       component MiseAJourHebdomadaire :: "dependencies.yml : bb deps chaque semaine, proposé dans une pull request validée par commit_validation.yml"
-          satisfies [REQ-MNT-005, REQ-MNT-006, REQ-MNT-012, REQ-NFR-008, REQ-NFR-009] {
+          satisfies [REQ-MNT-005, REQ-MNT-012, REQ-SOC-002, REQ-NFR-008, REQ-NFR-009] {
         requires LancementDesTaches
       }
       component MisesAJourDesActions :: "dependabot.yml : actions GitHub à jour, correctifs de sécurité dès leur publication"
-          satisfies [REQ-MNT-007] {
+          satisfies [REQ-SOC-002] {
       }
       component PublicationDeLaDocumentation :: "docs.yml : à chaque tag poussé, specy installé à un commit fixé, wiki cloné, puis bb docs"
           satisfies [REQ-DOC-010, REQ-NFR-008, REQ-NFR-009] {
         requires LancementDesTaches
       }
       component FusionDesMisesAJour :: "dependabot_merge.yml : une mise à jour fusionnée sur main une fois sa validation réussie, jamais avant"
-          satisfies [REQ-MNT-008, REQ-MNT-009] {
+          satisfies [REQ-SOC-002] {
       }
     }
 

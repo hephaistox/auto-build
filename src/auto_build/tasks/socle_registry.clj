@@ -1,0 +1,365 @@
+(ns auto-build.tasks.socle-registry
+  "The conformity registry of a project to the socle, `specs/socle.edn`: each requirement of the socle that applies
+  to the project, by the files of the socle it adopts (`:adopte`) and those they include, is
+  classified there, under the file of the socle defining it, with its title (`:titre`) - `:tenue`, `:ecart` with the `:issue` following it, or
+  `:derogation` with the requirement of the project (`:par`) that sets it aside -, with the date it was classified on
+  (`:le`) and the fingerprint of the text read (`:lu`). An entry is found by its id, whatever the file it is under: a
+  requirement moved to another file of the socle keeps its classification.
+
+  Each requirement of the socle applies by default; the registry makes each one explicit. The check tells the
+  requirements to classify, those changed since they were read, those gone from the socle, with their dates, and
+  fails on a malformed entry (auto-build:REQ-MNT-016 to auto-build:REQ-MNT-019). The list of the requirements to
+  classify gives for each the entry to write, with its fingerprint and the date of the day."
+  (:require
+   [auto-build.os.cli-opts   :as build-cli-opts]
+   [auto-build.os.exit-codes :as build-exit-codes]
+   [auto-build.tasks.socle   :as socle]
+   [babashka.fs              :as fs]
+   [clojure.edn              :as edn]
+   [clojure.string           :as str])
+  (:import (java.security MessageDigest)
+           (java.time LocalDate)))
+
+(def registry-path "The registry, in the project." "specs/socle.edn")
+
+(def statuses #{:tenue :ecart :derogation})
+
+;; ********************************************************************************
+;; *** The socle
+;; ********************************************************************************
+
+(defn fingerprint
+  "The fingerprint of a requirement `text`: blanks are not part of it."
+  [text]
+  (let [digest (.digest (MessageDigest/getInstance "SHA-256")
+                        (.getBytes (str/trim (str/replace text #"\s+" " ")) "UTF-8"))]
+    (subs (apply str (map #(format "%02x" (bit-and % 0xff)) digest)) 0 12)))
+
+(defn requirements
+  "The requirements a sysreq `text` defines: `{id {:title :text :fingerprint}}`."
+  [text]
+  (->> (str/split text #"(?m)^(?=  REQ-[A-Z]+-\d+ \")")
+       (keep (fn [chunk]
+               (when-let [[_ id title] (re-find #"^  (REQ-[A-Z]+-\d+) \"([^\"]*)\"" chunk)]
+                 (let [block (or (re-find #"(?s)^.*?\n    priority [^\n]*" chunk)
+                                 (first (str/split chunk #"(?m)^\}")))]
+                   [id {:title title
+                        :text block
+                        :fingerprint (fingerprint block)}]))))
+       (into (sorted-map))))
+
+(defn includes
+  "The files of the socle that `text`, a file of the socle, includes, from its line `// Inclut : ...`; `nil` when it
+  has no such line."
+  [text]
+  (when-let [[_ line] (re-find #"(?m)^// Inclut : (.*)$" text)]
+    (vec (re-seq #"socle_[a-z_]+\.sysreq" line))))
+
+(defn applicable-files
+  "The files of the socle in `socle-dir` that apply to a project adopting `adopted`: those, and the files they include,
+  each once, an included one before the one including it. Tells the files adopted or included that the socle does not
+  have, and its files without line `// Inclut : ...`."
+  [socle-dir adopted]
+  (let [path #(fs/path socle-dir %)
+        state (atom {:files []
+                     :seen #{}
+                     :missing []
+                     :without-includes []})
+        visit (fn visit [file]
+                (when-not (contains? (:seen @state) file)
+                  (swap! state update :seen conj file)
+                  (if (fs/exists? (path file))
+                    (let [included (includes (slurp (str (path file))))]
+                      (when (nil? included) (swap! state update :without-includes conj file))
+                      (run! visit included)
+                      (swap! state update :files conj file))
+                    (swap! state update :missing conj file))))]
+    (run! visit adopted)
+    (select-keys @state [:files :missing :without-includes])))
+
+(defn socle-requirements
+  "The requirements of the socle in `socle-dir`, each with the `:file` defining it; `:applicable?` when it is in
+  `files`."
+  [socle-dir files]
+  (let [files (set files)]
+    (->> (fs/glob socle-dir "*.sysreq")
+         (mapcat (fn [f]
+                   (let [file (str (fs/file-name f))]
+                     (map (fn [[id req]]
+                            [id (assoc req :file file :applicable? (contains? files file))])
+                          (requirements (slurp (str f)))))))
+         (into (sorted-map)))))
+
+(defn created-on
+  "The date `id` appeared in the socle in `socle-dir`."
+  [socle-dir id]
+  (last (socle/git-lines ["log" "--format=%cs" (str "-S" id " \"") "--" "*.sysreq"] socle-dir)))
+
+(defn changed-on
+  "The date the text of `id` last changed in `file` of the socle in `socle-dir`."
+  [socle-dir file id]
+  (first (socle/git-lines
+          ["log" "-1" "--format=%cs" "-s" "-L" (str "/^  " id " \"/,/^    priority/:" file)]
+          socle-dir)))
+
+(defn removed-on
+  "The date `id` was last touched in the socle in `socle-dir`: when it is gone, the date it left."
+  [socle-dir id]
+  (first (socle/git-lines ["log" "-1" "--format=%cs" (str "-S" id " \"") "--" "*.sysreq"]
+                          socle-dir)))
+
+;; ********************************************************************************
+;; *** The registry
+;; ********************************************************************************
+
+(defn read-registry
+  "The registry of `app-dir`, `nil` when it has none."
+  [app-dir]
+  (let [f (fs/path app-dir registry-path)] (when (fs/exists? f) (edn/read-string (slurp (str f))))))
+
+(defn entries
+  "The entries of `registry` by id, each with the file of the socle it is under (`:under`)."
+  [registry]
+  (into (sorted-map)
+        (for [[file by-id] (:exigences registry) [id entry] by-id] [id (assoc entry :under file)])))
+
+(defn project-requirements
+  "The ids of the requirements the sysreq files of `app-dir` define."
+  [app-dir]
+  (let [specs (fs/path app-dir "specs")]
+    (if (fs/directory? specs)
+      (->> (fs/glob specs "*.sysreq")
+           (mapcat #(keys (requirements (slurp (str %)))))
+           set)
+      #{})))
+
+(defn malformation
+  "Why `entry` of the registry is malformed, `nil` when it is not. `own-ids` are the requirements of the project."
+  [own-ids {:keys [statut issue par le lu]}]
+  (cond
+    (not (contains? statuses statut)) (str "its :statut is not one of "
+                                           (str/join ", " (sort statuses)))
+    (not (and (string? le) (re-matches #"\d{4}-\d{2}-\d{2}" le)))
+    "its :le is not a date (yyyy-mm-dd)"
+    (not (string? lu)) "it has no :lu"
+    (and (= :ecart statut) (not (pos-int? issue))) "an :ecart names the :issue following it"
+    (and (= :derogation statut) (not (contains? own-ids par)))
+    (str "a :derogation names in :par a requirement of the project, " par " is not one")))
+
+(defn review
+  "Compares the `registry` to the requirements of the socle `socle-reqs`, as `socle-requirements` returns them.
+  `own-ids` are the requirements of the project."
+  [socle-reqs registry own-ids]
+  (let [entries (entries registry)
+        applicable (into (sorted-map) (filter (comp :applicable? val)) socle-reqs)]
+    {:to-classify (vec (remove (comp (set (keys entries)) key) applicable))
+     :changed (vec (keep (fn [[id
+                               {:keys [lu]
+                                :as entry}]]
+                           (when-let [req (get applicable id)]
+                             (when (not= lu (:fingerprint req)) [id (merge req entry)])))
+                         (sort entries)))
+     :gone (vec (remove (comp applicable key) (sort entries)))
+     :misplaced (vec (keep (fn [[id {:keys [under]}]]
+                             (when-let [{:keys [file]} (get applicable id)]
+                               (when (not= under file)
+                                 [id {:under under
+                                      :file file}])))
+                           (sort entries)))
+     :malformed (vec (keep (fn [[id entry]] (when-let [why (malformation own-ids entry)] [id why]))
+                           (sort entries)))
+     :classified (vec (keep (fn [[id entry]]
+                              (when-let [req (get applicable id)] [id (merge req entry)]))
+                            (sort entries)))}))
+
+;; ********************************************************************************
+;; *** Check
+;; ********************************************************************************
+
+(defn- tell-classified
+  [{:keys [normalln uri-str]} classified]
+  (let [by-status (group-by (comp :statut second) classified)]
+    (normalln (count classified)
+              "requirement(s) of the socle classified:"
+              (count (:tenue by-status))
+              "held,"
+              (count (:ecart by-status))
+              "in gap,"
+              (count (:derogation by-status))
+              "set aside")
+    (doseq [[id {:keys [title issue le]}] (:ecart by-status)]
+      (normalln "  Gap:" (uri-str id) (str "« " title " »") "since" le "- issue" (str "#" issue)))
+    (doseq [[id {:keys [title par le]}] (:derogation by-status)]
+      (normalln "  Set aside:" (uri-str id) (str "« " title " »") "since" le "by" (uri-str par)))))
+
+(defn- tell-pending
+  [{:keys [uri-str]
+    :as printers}
+   socle-dir
+   {:keys [to-classify changed gone misplaced]}]
+  (doseq [[id {:keys [title file]}] to-classify]
+    (socle/warn printers
+                "To classify:"
+                (uri-str id)
+                (str "« " title " »")
+                (str "(" file "),")
+                "in the socle since"
+                (created-on socle-dir id)))
+  (doseq [[id {:keys [title file statut le]}] changed]
+    (socle/warn printers
+                "Changed since read:"
+                (uri-str id)
+                (str "« " title " »,")
+                "classified" (name statut)
+                "on" le
+                "- changed on" (changed-on socle-dir file id)))
+  (doseq [[id {:keys [statut le]}] gone]
+    (socle/warn printers
+                "No longer applies:" (uri-str id)
+                "classified" (name statut)
+                "on" le
+                "- last changed in the socle on" (removed-on socle-dir id)
+                "- remove it from" (uri-str registry-path)))
+  (doseq [[id {:keys [under file]}] misplaced]
+    (socle/warn printers
+                "Moved in the socle:" (uri-str id)
+                "is now in" (uri-str file)
+                "- move its entry from under" (uri-str under))))
+
+(defn check
+  "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements to classify, changed
+  since read or no longer applying, without failing; returns an exit code when an entry is malformed, a file
+  unknown to the socle or without its line `// Inclut : ...`. A project without registry is told so."
+  ([printers app-dir] (check printers app-dir socle/socle-url))
+  ([{:keys [errorln normalln subtitle uri-str]
+     :as printers}
+    app-dir
+    url]
+   (subtitle "Check the conformity registry to the socle" (uri-str registry-path))
+   (if-let [registry (read-registry app-dir)]
+     (let [tmp (fs/create-temp-dir)]
+       (try (if-let [{:keys [dir]} (socle/clone! url tmp app-dir)]
+              (let [{:keys [files missing without-includes]} (applicable-files dir
+                                                                               (:adopte registry))
+                    {:keys [malformed classified]
+                     :as reviewed}
+                    (review (socle-requirements dir files) registry (project-requirements app-dir))]
+                (normalln "Adopted" (str/join ", " (map uri-str (:adopte registry)))
+                          "- applies" (str/join " → " files))
+                (tell-classified printers classified)
+                (tell-pending printers dir reviewed)
+                (doseq [f missing] (errorln (uri-str f) "is not a file of the socle"))
+                (doseq [f without-includes]
+                  (errorln "The file" (uri-str f) "of the socle has no line `// Inclut : ...`"))
+                (doseq [[id why] malformed] (errorln "The entry" (uri-str id) "is malformed:" why))
+                (when (or (seq malformed) (seq missing) (seq without-includes))
+                  build-exit-codes/general-errors))
+              (do (socle/warn printers "Can't read" url "- the registry is not checked") nil))
+            (finally (fs/delete-tree tmp))))
+     (do (normalln "No conformity registry: the requirements of the socle are not followed") nil))))
+
+;; ********************************************************************************
+;; *** Tasks
+;; ********************************************************************************
+
+(defn entry-to-write
+  "The entry of `id` to write under the file of the socle defining it, read on `today`: `statut` is kept when the
+  requirement is reclassified, to choose otherwise."
+  [id {:keys [title fingerprint statut issue par]} today]
+  (str "\""
+       id
+       "\" {:titre "
+       (pr-str title)
+       " :statut "
+       (if statut (str statut) ":?")
+       (when issue (str " :issue " issue))
+       (when par (str " :par \"" par "\""))
+       " :le \"" today
+       "\" :lu \"" fingerprint
+       "\"}" (when-not statut
+               " ; :tenue, :ecart avec :issue <n>, ou :derogation avec :par \"REQ-…\"")))
+
+(defn pending-markdown
+  "The requirements to classify, changed or no longer applying, as markdown with their text and the entry to write,
+  `nil` when none."
+  [socle-dir today {:keys [to-classify changed gone]}]
+  (let [section (fn [heading reqs line]
+                  (when (seq reqs) (str "## " heading "\n\n" (str/join "\n" (map line reqs)) "\n")))
+        with-text (fn [dated]
+                    (fn [[id
+                          {:keys [title file text]
+                           :as req}]]
+                      (str "- [ ] **"
+                           id
+                           "** « "
+                           title
+                           " » (`"
+                           file
+                           "`), "
+                           (dated id req)
+                           "\n\n  ```\n"
+                           (str/replace (str/trimr text) #"(?m)^" "  ")
+                           "\n  ```\n\n  Sous `\""
+                           file
+                           "\"` dans `"
+                           registry-path
+                           "` :\n\n  ```clojure\n  "
+                           (entry-to-write id req today)
+                           "\n  ```\n")))]
+    (some->> [(section "À classer"
+                       to-classify
+                       (with-text (fn [id _]
+                                    (str "dans le socle depuis le " (created-on socle-dir id)))))
+              (section "Modifiées depuis leur lecture"
+                       changed
+                       (with-text (fn [id {:keys [file statut le]}]
+                                    (str "classée " (name statut)
+                                         " le " le
+                                         ", modifiée le " (changed-on socle-dir file id)))))
+              (section "Plus applicables"
+                       gone
+                       (fn [[id {:keys [statut le]}]]
+                         (str "- [ ] **"
+                              id
+                              "**, classée "
+                              (name statut)
+                              " le "
+                              le
+                              ", à retirer du registre (dernière modification dans le socle le "
+                              (removed-on socle-dir id)
+                              ")")))]
+             (remove nil?)
+             seq
+             (str/join "\n"))))
+
+(def ^:private pending-cli-opts
+  (concat build-cli-opts/help-options
+          build-cli-opts/verbose-options
+          [["-m" "--markdown" "Print the list as markdown, nothing else"]]))
+
+(defn pending
+  "Task listing the requirements of the socle the project has to classify, with their text. Returns an exit code."
+  [{:keys [errorln normalln title uri-str]} app-dir current-task]
+  (let [cli-opts (build-cli-opts/parse-cli-args pending-cli-opts)
+        markdown? (get-in cli-opts [:options :markdown])]
+    (or (build-cli-opts/enter cli-opts current-task)
+        (if-let [registry (read-registry app-dir)]
+          (let [tmp (fs/create-temp-dir)]
+            (try (if-let [{:keys [dir]} (socle/clone! socle/socle-url tmp app-dir)]
+                   (let [reviewed (review (socle-requirements
+                                           dir
+                                           (:files (applicable-files dir (:adopte registry))))
+                                          registry
+                                          (project-requirements app-dir))
+                         text (pending-markdown dir (str (LocalDate/now)) reviewed)]
+                     (cond
+                       markdown? (some-> text
+                                         println)
+                       text (do (title "Requirements of the socle to classify") (println text))
+                       :else (normalln "Every requirement of the socle is classified"))
+                     build-exit-codes/ok)
+                   (do (errorln "Can't read" (uri-str socle/socle-url))
+                       build-exit-codes/general-errors))
+                 (finally (fs/delete-tree tmp))))
+          (do (errorln "No conformity registry" (uri-str registry-path))
+              build-exit-codes/general-errors)))))

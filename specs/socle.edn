@@ -1,0 +1,167 @@
+{:adopte ["socle_bibliotheque.sysreq"]
+ :exigences
+ {"socle_bibliotheque.sysreq"
+  {"REQ-BIB-001" {:titre "Code indépendant de la technologie"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "88da171b8213"}
+   "REQ-BIB-002" {:titre "Même comportement sur chaque plateforme"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "8d7e85805ea6"}
+   "REQ-BIB-003" {:titre "Appelée, jamais appelante"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "7e9d75793da5"}
+   "REQ-BIB-004" {:titre "Sans état propre"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "a3fe9197038d"}
+   "REQ-BIB-005" {:titre "Validation à la construction"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "c33b9d568e8e"}
+   "REQ-BIB-006" {:titre "Changement éprouvé par les consommateurs internes"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "237d2a408c06"}
+   "REQ-BIB-008" {:titre "Version candidate après les consommateurs internes"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "07d3fb292a00"}
+   "REQ-BIB-009" {:titre "Version issue d'une version candidate"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "975bb667807b"}
+   "REQ-BIB-010" {:titre "Version égale à un commit validé"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "3571237e6251"}
+   "REQ-BIB-011" {:titre "Version publiée immuable"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "c335f43cf504"}
+   "REQ-BIB-012" {:titre "Documentation de l'API de chaque version"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "bfb98216f1b8"}}
+  "socle_depot.sysreq"
+  {"REQ-CHD-001" {:titre "Livraison par la chaîne seulement"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "f7e5948b63a2"}
+   "REQ-CHD-002" {:titre "Tests réussis avant de livrer"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "1bbdf77db2cd"}
+   "REQ-CHD-003" {:titre "Contenu livré contrôlé"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "ddb1bac47a56"}
+   "REQ-CHD-011" {:titre "Téléchargements qui résistent aux refus passagers"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "36779601f262"}
+   "REQ-CHD-012" {:titre "Outils de la chaîne à version fixée"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "4bcefec472f7"}
+   "REQ-CHD-015" {:titre "Essai avant la livraison"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "126e4912c93e"}
+   "REQ-COD-001" {:titre "Code sans historique des modifications"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "bc96822f00fb"}
+   "REQ-DPT-001" {:titre "Chaque changement vérifié"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "c420d42bb2b5"}
+   "REQ-DPT-002" {:titre "Licence déclarée"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "167d8b21514b"}
+   "REQ-DPT-003" {:titre "Dépendances utilisées seulement"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "6e1ec0036c51"}
+   "REQ-DPT-004" {:titre "Conformité au socle tenue à jour"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "1dce6d6bc975"}
+   "REQ-EXP-002" {:titre "Licence des ressources livrées"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "e42007c3754d"}
+   "REQ-LIV-003" {:titre "Pas de dépendance inutile livrée"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "f33eb56854c2"}
+   "REQ-LIV-005" {:titre "Spécifications publiées à chaque livraison"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "77b793a6800b"}
+   "REQ-MAJ-001" {:titre "Mise à jour des dépendances"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "5a3e419f741d"}
+   "REQ-MAJ-002" {:titre "Mises à jour proposées chaque semaine"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "746f01d1a768"}
+   "REQ-MAJ-003" {:titre "Correctifs de sécurité proposés automatiquement"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "5451af40da0b"}
+   "REQ-MAJ-004" {:titre "Failles cherchées à chaque changement"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "1be0c7f1ac61"}
+   "REQ-MAJ-005" {:titre "Mise à jour vérifiée avant d'être fusionnée"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "15cd4f1c5c85"}
+   "REQ-MAJ-006" {:titre "Mise à jour validée fusionnée sur la branche d'intégration"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "6eabe56602bf"}
+   "REQ-MAJ-007" {:titre "Délai avant d'adopter une version externe"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "727f6356942e"}
+   "REQ-MAJ-008" {:titre "Chaîne d'intégration hors de portée des mises à jour automatiques"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "85793f7bbfaa"}
+   "REQ-MAJ-009" {:titre "Dépendances internes à jour exigées sur la branche d'intégration"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "61054d0cd02c"}
+   "REQ-SEC-012" {:titre "Aucun secret exposé"
+                  :statut :tenue
+                  :le "2026-12-21"
+                  :lu "a5bc6c4b751c"}
+   "REQ-SEC-014" {:titre "Pas de dépendance vulnérable livrée"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "fd38f6369120"}
+   "REQ-STR-001" {:titre "Tests par propriété pour ce qui vaut pour toute entrée"
+                  :statut :ecart
+                  :issue 67
+                  :le "2026-12-21"
+                  :lu "daa74c1d8720"}}}}

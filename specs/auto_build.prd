@@ -428,12 +428,9 @@ product "auto-build" {
               afin de ne jamais publier un état non validé." {
         acceptance-criteria {
           AC-012-01 "Le tag et son message sont obligatoires ; sans eux, rien n'est publié et l'usage est affiché"
-          AC-012-02 "La publication est refusée hors de la branche principale, en nommant la branche attendue et la branche trouvée"
-          AC-012-03 "La publication est refusée si le dépôt contient des modifications non commitées"
-          AC-012-04 "La publication est refusée si la branche n'est pas à jour avec le dépôt distant"
-          AC-012-05 "La publication est refusée si la CI n'a pas validé la branche"
+          AC-012-02 "La publication est refusée hors d'un commit de la branche principale, propre, poussé et validé par la CI, en disant ce qui manque"
           AC-012-06 "Le tag annoté est créé puis poussé"
-          AC-012-07 "Un tag existant n'est remplacé que sur demande explicite ; sinon la création échoue et l'option est suggérée"
+          AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
         }
       }
     }
@@ -557,7 +554,7 @@ product "auto-build" {
     advances "Une seule chaîne pour tous les projets"
     non-goals {
       "Pousser une mise à jour chez les projets qui dépendent d'une bibliothèque — auto-build contrôle et met à jour le projet où il est lancé ; pousser un changement sans impact chez les consommateurs revient à bb propagate, dans le monorepo (REQ-MNT-001)"
-      "Relire chaque mise à jour — une mise à jour validée par la CI est fusionnée sans intervention"
+      "Relire chaque mise à jour, même majeure — une mise à jour validée par la CI est fusionnée sans intervention (socle:REQ-MAJ-006)"
     }
     stories {
       US-021 "En tant que mainteneur, je veux que la branche main de mon projet utilise toujours la dernière version d'auto-build et de mes autres dépendances Hephaistox, afin qu'une correction m'atteigne sans attendre." {
@@ -567,16 +564,13 @@ product "auto-build" {
           AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
           AC-021-04 "Sur une branche qui ne vise pas main, un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
           AC-021-05 "Une exigence du socle citée par les specs (socle:REQ-…) et absente de la branche main du socle est signalée, et le contrôle échoue"
-          AC-021-06 "Un sous-module socle en retard sur la branche main du socle, ou un socle illisible, est signalé en avertissement sans faire échouer le contrôle"
+          AC-021-06 "Un socle illisible est signalé en avertissement sans faire échouer le contrôle"
         }
       }
       US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {
         acceptance-criteria {
           AC-022-01 "bb deps épingle chaque dépendance Hephaistox sur le dernier commit de la branche main de son dépôt, passe les autres dépendances Clojure à leur dernière version et aligne le paquet npm shadow-cljs sur son jar"
-          AC-022-02 "Chaque semaine, la mise à jour est proposée dans une pull request, sur laquelle la validation des commits est lancée"
-          AC-022-03 "Une faille publiée sur une action GitHub ou un paquet npm donne lieu à une pull request de correction"
-          AC-022-04 "Une mise à jour dont la validation échoue n'est pas fusionnée"
-          AC-022-05 "Une mise à jour dont la validation réussit est fusionnée sur main sans intervention"
+          AC-022-02 "Les workflows partagés proposent, vérifient et fusionnent sans intervention les mises à jour comme le socle l'exige (socle:REQ-MAJ-002 à 008)"
           AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
         }
       }
@@ -641,12 +635,14 @@ product "auto-build" {
     underpins "FEAT-010"
   }
 
-  // Source : décision d'Anthony Caumond du 2026-12-05 (REQ-MNT-009)
+  // Source : décisions d'Anthony Caumond du 2026-12-05 et du 2026-12-21 (socle:REQ-BIB-006, socle:REQ-MAJ-006,
+  // socle:REQ-MAJ-007, socle:REQ-MAJ-008).
+  // Reste accepté : ce qu'aucun test de la chaîne ne couvre.
   risk "Mise à jour défaillante fusionnée sans relecture" {
     statement "Une mise à jour de dépendance qui passe la CI mais casse un usage non testé, ou qui est malveillante, arrive sur main sans qu'une personne l'ait lue"
     likelihood low
     impact medium
-    mitigation accept
+    mitigation mitigate
     owner "Mainteneur d'auto-build"
     threatens "Une seule chaîne pour tous les projets"
   }
@@ -689,6 +685,14 @@ product "auto-build" {
   }
 
   // Source : socle:REQ-CHD-011 et socle:REQ-CHD-012 ; .github/workflows
+  constraint "Socle" {
+    statement "auto-build est une bibliothèque Hephaistox : il respecte chaque exigence du socle (dépôt public
+               hephaistox/auto-socle) qui s'applique à une bibliothèque, présente ou à venir, sauf ses dérogations, et
+               ses workflows partagés réalisent pour chaque projet celles qui portent sur la chaîne"
+    source organizational
+    constrains "FEAT-011"
+  }
+
   constraint "Chaîne CI reproductible" {
     statement "Les workflows appellent chaque action à un commit donné, sur une image Ubuntu nommée par sa version, avec
                Java et chaque autre outil à une version fixée dans le dépôt et tenue à jour ; un refus passager d'une

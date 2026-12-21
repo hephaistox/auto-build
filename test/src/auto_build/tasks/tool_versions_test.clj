@@ -104,6 +104,25 @@
                  (str/replace #"[0-9a-f]{64}" new-sum))
              (slurp (str wf)))))))
 
+(deftest tool-versions-env-test
+  (testing
+    "REQ-MNT-012 the versions read by the workflows from .github/tool-versions.env follow, and only they change"
+    (let [dir (fs/create-temp-dir)
+          env (fs/path dir ".github" "tool-versions.env")
+          text (str "# Versions of the tools\n" "JAVA_VERSION=21.0.13\n"
+                    "CLOJURE_CLI_VERSION=1.12.8.1686\n" "BB_VERSION=1.13.230\n"
+                    "CLJ_KONDO_VERSION=2026.12.01\n" "ZPRINT_VERSION=1.3.0\n")]
+      (fs/create-dirs (fs/parent env))
+      (spit (str env) text)
+      (is (= [(str (fs/path dir ".github" "tool-versions.env"))] (sut/version-files (str dir))))
+      (is (nil? (sut/update-tool-versions (th/recording-printers (atom [])) (str dir) latest-fn)))
+      (is (= (-> text
+                 (str/replace "21.0.13" "21.0.14")
+                 (str/replace "1.12.8.1686" "1.12.9.1700")
+                 (str/replace "1.13.230" "1.13.231")
+                 (str/replace "2026.12.01" "2026.12.07"))
+             (slurp (str env)))))))
+
 (deftest update-tool-versions-test
   (let [dir (fs/create-temp-dir)
         wf (fs/path dir ".github" "workflows" "ci.yml")
