@@ -113,33 +113,42 @@
                                   args)]
     (when (zero? exit) (str/trim out))))
 
+(defn consumer-branch
+  "The repository and the integration branch of the internal consumer `consumer`: `owner/name`, on main, or
+  `owner/name@branch` (an application integrates on la)."
+  [consumer]
+  (let [[repo branch] (str/split consumer #"@" 2)] [repo (or (not-empty branch) "main")]))
+
 (defn consumer-state
-  "The state of the main of the internal consumer `repo` (`owner/name`): the shas its `bb.edn` and `deps.edn` pin for
-  `coordinate`, and the status of the validation of its last commit."
-  [repo coordinate]
-  (let [head (gh-out "api" (str "repos/" repo "/commits/main") "-q" ".sha")
+  "The state of the integration branch of the internal `consumer` (`consumer-branch`): the shas its `bb.edn` and
+  `deps.edn` pin for `coordinate`, and the status of the validation of its last commit."
+  [consumer coordinate]
+  (let [[repo branch] (consumer-branch consumer)
+        head (gh-out "api" (str "repos/" repo "/commits/" branch) "-q" ".sha")
         file (fn [f]
-               (some-> (gh-out "api" (str "repos/" repo "/contents/" f "?ref=main")
+               (some-> (gh-out "api" (str "repos/" repo "/contents/" f "?ref=" branch)
                                "-H" "Accept: application/vnd.github.raw")
                        edn/read-string))]
     {:repo repo
+     :branch branch
      :pins (into (pinned-shas (file "bb.edn") coordinate)
                  (pinned-shas (file "deps.edn") coordinate))
      :validation
      (if head
        (:status (last-run-status
                  (first (str/split-lines
-                         (or (apply gh-out "-R" repo (rest (gh-run-list-cmd "main" head))) "")))))
+                         (or (apply gh-out "-R" repo (rest (gh-run-list-cmd branch head))) "")))))
        :no-run)}))
 
 (defn candidate-refusals
   "Why the commit `sha` can't become a version candidate, given the `states` of the internal consumers: each must pin it
   on its main, validated (socle:REQ-BIB-008)."
   [states sha]
-  (for [{:keys [repo pins validation]} states
-        :let [why (cond
-                    (not (contains? pins sha)) "does not pin it on its main"
-                    (not= :success validation) "has not validated its main")]
+  (for [{:keys [repo branch pins validation]} states
+        :let [branch (or branch "main")
+              why (cond
+                    (not (contains? pins sha)) (str "does not pin it on its " branch)
+                    (not= :success validation) (str "has not validated its " branch))]
         :when why]
     (str repo " " why)))
 
@@ -243,8 +252,8 @@
   "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
   `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
   version never changes: an existing tag fails the task. Run by the chain only; a version candidate
-  (`<version>-rc.<n>`) once each internal consumer of `consumers` (`owner/name`) pins its commit, under `coordinate`,
-  on its validated main; a version on the commit of one of its candidates. Returns an exit code."
+  (`<version>-rc.<n>`) once each internal consumer of `consumers` (`owner/name`, or `owner/name@branch`) pins its
+  commit, under `coordinate`, on its validated integration branch; a version on the commit of one of its candidates. Returns an exit code."
   ([printers app-dir target-branch-name current-task]
    (deploy printers app-dir target-branch-name current-task {}))
   ([{:keys [errorln title uri-str]

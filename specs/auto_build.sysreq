@@ -498,7 +498,8 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     :: "Les workflows d'auto-build sont copiés dans les projets (bb copy) : ils portent pour chacun la chaîne
         d'intégration et les mises à jour que le socle exige. Une branche poussée par un workflow n'en déclenche aucun
         autre, et une pull request ouverte ou fusionnée par son jeton non plus : la validation d'une mise à jour proposée et
-        le contrôle de ses dépendances sont lancés explicitement sur sa branche, avant la fusion. Dependabot couvre les actions GitHub
+        le contrôle de ses dépendances sont lancés explicitement sur sa branche, avant la fusion, puis sur main après,
+        la fusion créant un nouveau commit qu'une version exige validé. Dependabot couvre les actions GitHub
         et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
         fait sur la branche d'intégration du projet : la pour une application, main pour une bibliothèque
         (socle:REQ-MAJ-006)"
@@ -759,6 +760,7 @@ requirements "Publication d'une version" scoped-to Publication {
   REQ-PUB-008 "Version déjà publiée" : unwanted
     depends-on REQ-PUB-006
     source "AC-012-07 ; socle:REQ-BIB-011 ; code : src/auto_build/tasks/deploy.clj:deploy*"
+    :: "Sur GitHub, la règle « Versions immuables » du dépôt interdit en plus de supprimer ou de déplacer un tag"
     "Si le tag existe déjà, localement ou sur le dépôt distant, alors auto-build doit refuser la publication en
      affichant que la version existe déjà et qu'une correction se publie sous un nouveau numéro."
     priority must
@@ -782,8 +784,9 @@ requirements "Publication d'une version" scoped-to Publication {
     depends-on REQ-PUB-010
     source "AC-012-09 ; socle:REQ-BIB-008, socle:REQ-CHD-015 ; code : src/auto_build/tasks/deploy.clj:candidate-refusals, bb.edn:deploy"
     :: "Une version candidate porte un tag <version>-rc.<n>. Les consommateurs internes sont déclarés dans la tâche
-        deploy du bb.edn ; leurs fichiers bb.edn et deps.edn et la validation de leur main sont lus sur GitHub"
-    "Si un consommateur interne déclaré n'épingle pas, sur sa branche main dont la dernière validation a réussi, le
+        deploy du bb.edn, avec leur branche d'intégration quand ce n'est pas main (landing@la) ; leurs fichiers bb.edn et
+        deps.edn et la validation de cette branche sont lus sur GitHub"
+    "Si un consommateur interne déclaré n'épingle pas, sur sa branche d'intégration dont la dernière validation a réussi, le
      commit d'une version candidate, alors auto-build doit refuser de la publier en nommant ce consommateur."
     priority must
 

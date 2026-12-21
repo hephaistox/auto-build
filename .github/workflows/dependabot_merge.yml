@@ -15,6 +15,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     runs-on: ubuntu-24.04
     steps:
       - name: Merge the validated Dependabot pull request on main
@@ -27,3 +28,8 @@ jobs:
                  --json number,headRefOid -q ".[] | select(.headRefOid == \"$SHA\") | .number")
           if [ -z "$pr" ]; then echo "No open Dependabot pull request on $BRANCH at $SHA"; exit 0; fi
           gh pr merge "$pr" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
+          # The merge, made by the token of this workflow, triggers no workflow on main, and its commit is a new one:
+          # its checks are started by hand, so the head of main is validated, as a version requires (socle:REQ-BIB-010)
+          gh workflow run commit_validation.yml --ref main -R "$GITHUB_REPOSITORY"
+          gh workflow run deps_check.yml --ref main -R "$GITHUB_REPOSITORY"
+          gh workflow run vulnerabilities.yml --ref main -R "$GITHUB_REPOSITORY"
