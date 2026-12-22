@@ -723,11 +723,14 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-023-01 ; socle:REQ-DPT-005 ; code : src/auto_build/tasks/tidy.clj, bb.edn:tidy"
     :: "Lu avec git et la CLI GitHub ; origin est d'abord relu, pour connaître les commits non poussés. La branche
         d'intégration et les branches gardées sont données dans la tâche du bb.edn (main et gh-pages ici ; la et main
-        pour une application). Une exécution sautée par sa condition n'est pas un échec"
+        pour une application). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
+        est lue dans le journal de la publication (REQ-PUB-011), l'état des consommateurs déclarés sur GitHub"
     "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,
      fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
      d'intégration et les branches gardées, issue et pull request ouverte, et workflow dont la dernière exécution sur
-     la branche d'intégration n'a pas réussi, puis terminer avec le code 1 s'il y en a un, 0 sinon."
+     la branche d'intégration n'a pas réussi, puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
+     publication n'a été refusée qu'à cause des consommateurs internes, auto-build doit l'afficher à part de l'état du
+     projet, en nommant les consommateurs pas encore à jour, et terminer avec le code 1."
     priority should
 
   REQ-MNT-023 "Dépendances livrées utilisées" : unwanted
@@ -798,8 +801,8 @@ requirements "Publication d'une version" scoped-to Publication {
   REQ-PUB-011 "Version candidate éprouvée par les consommateurs internes" : unwanted
     depends-on REQ-PUB-010
     source "AC-012-09 ; socle:REQ-BIB-008, socle:REQ-CHD-015 ; code : src/auto_build/tasks/deploy.clj:candidate-refusals, bb.edn:deploy"
-    :: "Une version candidate porte un tag <version>-rc.<n>. Les consommateurs internes sont déclarés dans la tâche
-        deploy du bb.edn, avec leur branche d'intégration quand ce n'est pas main (landing@la) ; leurs fichiers bb.edn et
+    :: "Une version candidate porte un tag <version>-rc.<n>. Les consommateurs internes sont déclarés dans le
+        bb.edn (release-consumers), avec leur branche d'intégration quand ce n'est pas main (landing@la) ; leurs fichiers bb.edn et
         deps.edn et la validation de cette branche sont lus sur GitHub"
     "Si un consommateur interne déclaré n'épingle pas, sur sa branche d'intégration dont la dernière validation a réussi, le
      commit d'une version candidate, alors auto-build doit refuser de la publier en nommant ce consommateur."
