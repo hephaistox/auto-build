@@ -14,6 +14,8 @@
 // retard) est retirée : aucun projet n'embarque le socle (décision d'Anthony Caumond du 2026-12-21). Retirées car le
 // socle les porte (socle_depot.sysreq, socle_bibliotheque.sysreq) : REQ-MNT-006 à 009, REQ-NFR-002 et REQ-NFR-003,
 // devenues socle:REQ-MAJ-002, 003, 005, 006 et socle:REQ-DPT-001.
+// REQ-DEV-010 est retirée : la documentation est publiée avec chaque version (REQ-DOC-006), les projets n'ont plus de
+// dépôt de documentation à cloner.
 // Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/auto-socle).
 
 // -----------------------------------------------------------------------------
@@ -1045,12 +1047,6 @@ requirements "Environnement de développement" scoped-to Developpement {
     :: "Déduite : un fichier manquant n'empêche pas de copier les autres"
     "Si la copie d'un fichier échoue, alors auto-build doit afficher le fichier source et la destination en erreur et
      poursuivre avec les fichiers suivants."
-    priority should
-
-  REQ-DEV-010 "Initialisation du wiki" : event-driven
-    source "AC-019-01 ; code : src/auto_build/tasks/init.clj:run"
-    :: "Disposer du wiki du projet à côté de son code"
-    "Quand un développeur initialise un projet, auto-build doit cloner le dépôt wiki du projet dans docs/wiki."
     priority should
 
   REQ-DEV-011 "Versions des outils" : event-driven

@@ -760,11 +760,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         identity commandeId : uuid
         fields { fichierDeCopie : string required }
       }
-      command InitialiserWiki {
-        satisfies [REQ-DEV-010]
-        identity commandeId : uuid
-        fields { depotDuWiki : string required }
-      }
       infrastructure service OutilsInstalles :: "Interroge chaque outil avec --version" {
         satisfies [REQ-DEV-011]
         operations { versions() : VersionsDesOutils }

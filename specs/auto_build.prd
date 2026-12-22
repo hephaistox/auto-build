@@ -1,8 +1,8 @@
 // auto-build — Fiche produit (issue #35)
-// Sources : README.org (« Main features »), wiki du projet (Home.org, adr.org), ADR du wiki hephaistox, docstrings, description du dépôt
+// Sources : README.org (« Main features »), ADR du projet et ADR du wiki hephaistox, docstrings, description du dépôt
 // GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
 // de l'issue #34 (auto_build.sysreq).
-// Les ADR des wikis (adr.org d'auto-build, design/adr.org d'hephaistox) sont reprises ici, en contraintes et
+// Les ADR (celles d'auto-build, design/adr.org du wiki hephaistox) sont reprises ici, en contraintes et
 // en preuves ; ces pages ont été retirées le 2026-12-05. Le registre decisions.md aussi : chacune de ses
 // décisions est portée par les exigences qu'il citait, par les contraintes ci-dessous ou par auto_build.arch.
 // Ce qui vient d'une source la cite en commentaire « Source : … ». Ce qui est proposé pour la relecture (issue #36)
@@ -11,7 +11,7 @@
 
 product "auto-build" {
 
-  // Source : README.org et Home.org ; description de l'alias :codox du deps.edn
+  // Source : README.org ; description de l'alias :codox du deps.edn
   vision "auto-build est l'automate qui construit les artefacts et gère la CI/CD des projets Hephaistox :
           il rend la création, le développement, le test et la publication des projets Automaton et des
           applications clientes identiques d'un projet à l'autre, et entièrement pilotés en ligne de commande."
@@ -44,7 +44,7 @@ product "auto-build" {
     summary "auto-build est créé pour être utilisé par tous les autres projets et offrir REPL, tests, lint,
              documentation d'API, mise à jour des dépendances, build de jar et d'uberjar, et déploiement.
              Les gabarits et les contraintes sur les projets sont écartés."
-    source-reference "Wiki auto-build, adr.org, ADR-002 (statut Accepted ; page retirée le 2026-12-05, reprise dans cette fiche)"
+    source-reference "ADR-002 d'auto-build (statut Accepted), reprise dans cette fiche"
     date 2025-12-28
     confidence strong
     supports "Une seule chaîne pour tous les projets"
@@ -513,9 +513,9 @@ product "auto-build" {
     }
   }
 
-  // Source : docstrings de tasks/clean, copy, init, heph-info ; bb.edn des projets
+  // Source : docstrings de tasks/clean, copy, heph-info ; bb.edn des projets
   feature FEAT-010 "Entretien des projets et du poste" {
-    summary "Nettoyer les fichiers temporaires, copier les fichiers communs depuis les projets frères, cloner le wiki et afficher les versions des outils"
+    summary "Nettoyer les fichiers temporaires, copier les fichiers communs depuis les projets frères et afficher les versions des outils"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Les mêmes petites tâches d'entretien dans tous les projets"
     priority should
@@ -532,11 +532,6 @@ product "auto-build" {
         acceptance-criteria {
           AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné"
           AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés"
-        }
-      }
-      US-019 "En tant que mainteneur, je veux récupérer le wiki du projet à côté de son code." {
-        acceptance-criteria {
-          AC-019-01 "Le wiki du projet est cloné dans docs/wiki"
         }
       }
       US-020 "En tant que mainteneur, je veux connaître les versions de mes outils, afin de comprendre un écart avec la CI." {
@@ -752,7 +747,7 @@ product "auto-build" {
     constrains "FEAT-001", "FEAT-003", "FEAT-005", "FEAT-010"
   }
 
-  // Source : wiki auto-build, adr.org, ADR-003 « REPL code has minimal footprint » (statut Accepted)
+  // Source : ADR-003 d'auto-build, « REPL code has minimal footprint » (statut Accepted)
   constraint "REPL indépendant du reste du code" {
     statement "Les points d'entrée du REPL ne dépendent pas du reste de leur espace de noms, pour que le REPL démarre
                même quand des dépendances sont cassées, que du code ne compile pas ou qu'une erreur survient au chargement"

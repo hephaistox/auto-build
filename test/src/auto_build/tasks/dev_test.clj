@@ -138,19 +138,6 @@
              "\")")))
           msg))))))
 
-(deftest init-test
-  (testing "REQ-DEV-010 The wiki repository is cloned in docs/wiki"
-    (let [wiki (th/remote-of (th/git-repo true))
-          dir (th/temp-dir)]
-      (th/run-bb
-       dir
-       (str
-        "(require '[auto-build.tasks.init :as i] '[auto-build.echo :refer [level1-header]])
-                       (i/run level1-header \""
-        wiki
-        "\")"))
-      (is (fs/exists? (fs/path dir "docs" "wiki" "README.md"))))))
-
 (deftest heph-info-test
   (th/with-no-cli-args
    [heph-info/cli-opts]

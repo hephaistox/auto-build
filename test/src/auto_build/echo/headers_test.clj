@@ -45,4 +45,4 @@
   (testing "REQ-SOR-004 Error messages are red"
     (is (str/starts-with? (with-out-str (sut/errorln "wrong")) build-text/font-red)))
   (testing "REQ-SOR-005 Paths, aliases, branches, tags and commands are between backquotes"
-    (is (= "`docs/wiki`" ((:uri-str build-echo/level1-header) "docs/wiki")))))
+    (is (= "`docs/codox`" ((:uri-str build-echo/level1-header) "docs/codox")))))

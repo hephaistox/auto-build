@@ -128,7 +128,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       repl(1: required Printers printers, 2: required string appDir, 3: required list<string> alias, 4: required int port) returns CodeDeSortie
       clean(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiers, 4: required list<string> repertoires) returns CodeDeSortie
       copy(1: required Printers printers, 2: required string fichierDeCopie) returns void
-      init(1: required Printers printers, 2: required string depotDuWiki) returns void
       safe hephInfo(1: required Printers printers, 2: required string appDir) returns VersionsDesOutils
     }
 
@@ -213,7 +212,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005, REQ-DOC-006, REQ-DOC-007, REQ-DOC-011,
                      REQ-LVR-001, REQ-LVR-002, REQ-LVR-003, REQ-LVR-004, REQ-LVR-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
-                     REQ-DEV-009, REQ-DEV-010, REQ-DEV-011, REQ-CLI-012,
+                     REQ-DEV-009, REQ-DEV-011, REQ-CLI-012,
                      REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
           realizes module Taches, module Verifications, module Versions, module PosteDeDeveloppement {
         provides LancementDesTaches
