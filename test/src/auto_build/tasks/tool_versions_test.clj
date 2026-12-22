@@ -146,6 +146,54 @@
            (sut/update-tool-versions (th/recording-printers printed) (str dir) (constantly nil))))
       (is (= 5 (count (th/printed-by printed :errorln)))))))
 
+(def browser-tools
+  (str "CHROME_VERSION=159.0.8154.59\nCHROME_SHA256="
+       (str/join (repeat 64 "b"))
+       "\nIMAGEMAGICK_VERSION=7.1.2-37\nIMAGEMAGICK_SHA256="
+       (str/join (repeat 64 "c"))
+       "\nINTER_VERSION=4.1\nINTER_SHA256="
+       (str/join (repeat 64 "d"))
+       "\n"))
+
+(deftest tools-of-the-browser-tests-test
+  (testing
+    "REQ-MNT-012 Chrome, ImageMagick and Inter follow in the scripts, each with its own SHA-256"
+    (is (= [{:tool :chrome
+             :version "159.0.8154.59"}
+            {:tool :imagemagick
+             :version "7.1.2-37"}
+            {:tool :inter
+             :version "4.1"}]
+           (sut/occurrences browser-tools)))
+    (is (= (-> browser-tools
+               (str/replace "7.1.2-37" "7.1.2-38")
+               (str/replace (str/join (repeat 64 "c")) new-sum))
+           (-> browser-tools
+               (sut/replace-versions (fn [tool _] (when (= :imagemagick tool) "7.1.2-38")))
+               (sut/replace-checksums (fn [tool _] (when (= :imagemagick tool) new-sum)))))))
+  (testing "Node.js follows in the file the workflows read, never in a workflow"
+    (is (= [{:tool :node
+             :version "26.15.0"}]
+           (sut/occurrences "NODE_VERSION=26.15.0\n          node-version: '26.15.0'\n")))))
+
+(deftest latest-node-test
+  (let [index (str "[{\"version\":\"v27.1.0\",\"date\":\"2026-12-17\",\"npm\":\"12\"},\n"
+                   "{\"version\":\"v26.15.1\",\"date\":\"2026-12-16\",\"npm\":\"12\"},\n"
+                   "{\"version\":\"v26.15.0\",\"date\":\"2026-12-07\",\"npm\":\"12\"}]")]
+    (is (= {:version "26.15.1"
+            :date "2026-12-16"}
+           (sut/latest-node index "26"))
+        "in its major version")
+    (is (nil? (sut/latest-node nil "26")) "unreadable")))
+
+(deftest chrome-candidates-test
+  (is (= ["159.0.8154.112" "159.0.8154.107"]
+         (sut/chrome-candidates
+          "159.0.8154.59"
+          ["158.0.8127.107" "159.0.8154.59" "159.0.8154.107" "159.0.8154.112" "161.0.8219.4"]
+          ["159.0.8154.58" "158.0.8127.107"]))
+      "above the version, of a stable build, latest first"))
+
 (deftest cooldown-test
   (testing
     "REQ-MNT-022 a tool version published less than 7 days ago is not adopted yet, an older one is"

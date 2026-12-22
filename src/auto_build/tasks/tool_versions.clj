@@ -1,10 +1,11 @@
 (ns auto-build.tasks.tool-versions
-  "Keeps the tools of a project's chain at their latest version: the Clojure CLI, babashka, clj-kondo, zprint, fd
-  and Java of `.github/tool-versions.env`, which its workflows read (`JAVA_VERSION=`, `CLOJURE_CLI_VERSION=`,
-  `BB_VERSION=`, `CLJ_KONDO_VERSION=`, `ZPRINT_VERSION=`, `FD_VERSION=`, `FD_SHA256=`), those still written in its
-  GitHub workflows, the Clojure CLI its scripts install (`CLOJURE_VERSION=`), fd
-  (`FD_VERSION=`, with the SHA-256 of its archive, `FD_SHA256=`), and Java within its major version. Each version is a fixed number in the project's files; only the number changes, the files
-  are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
+  "Keeps the tools of a project's chain at their latest version: the Clojure CLI, babashka, clj-kondo, zprint, fd,
+  Java and Node.js of `.github/tool-versions.env`, which its workflows read (`JAVA_VERSION=`, `NODE_VERSION=`,
+  `CLOJURE_CLI_VERSION=`, `BB_VERSION=`, `CLJ_KONDO_VERSION=`, `ZPRINT_VERSION=`, `FD_VERSION=`, `FD_SHA256=`), those
+  still written in its GitHub workflows, and what its scripts install: the Clojure CLI (`CLOJURE_VERSION=`), fd, Chrome
+  for Testing (`CHROME_VERSION=`), ImageMagick (`IMAGEMAGICK_VERSION=`) and the Inter font (`INTER_VERSION=`), each
+  with the SHA-256 of its archive (`…_SHA256=`). Java and Node.js stay within their major version. Each version is a
+  fixed number in the project's files; only the number changes, the files are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
   (:require
    [auto-build.tasks.cooldown :as cooldown]
@@ -36,13 +37,32 @@
    {:tool :java
     :name "Java"
     :patterns [#"(?m)^(\s*java-version:\s*['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"
-               #"(?m)^(JAVA_VERSION=['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}])
+               #"(?m)^(JAVA_VERSION=['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}
+   ;; not `node-version:`: a workflow is out of reach of the upgrades (socle:REQ-MAJ-008), it reads the file
+   {:tool :node
+    :name "Node.js"
+    :patterns [#"(?m)^(NODE_VERSION=['\"]?)([0-9]+\.[0-9]+\.[0-9]+)(['\"]?\s*$)"]}
+   {:tool :chrome
+    :name "Chrome for Testing"
+    :patterns [#"(?m)^(\s*CHROME_VERSION=['\"]?)([0-9]+(?:\.[0-9]+){3})(['\"]?\s*$)"]}
+   {:tool :imagemagick
+    :name "ImageMagick"
+    :patterns [#"(?m)^(\s*IMAGEMAGICK_VERSION=['\"]?)([0-9][0-9.]*-[0-9]+)(['\"]?\s*$)"]}
+   {:tool :inter
+    :name "Inter"
+    :patterns [#"(?m)^(\s*INTER_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}])
 
 (def checksums
   "Each tool whose download is checked: where the SHA-256 of its archive is written, as a regex whose groups 1
   and 3 surround it (group 2). It follows the version of the tool written in the same file."
   [{:tool :fd
-    :pattern #"(?m)^(\s*FD_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
+    :pattern #"(?m)^(\s*FD_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
+   {:tool :chrome
+    :pattern #"(?m)^(\s*CHROME_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
+   {:tool :imagemagick
+    :pattern #"(?m)^(\s*IMAGEMAGICK_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
+   {:tool :inter
+    :pattern #"(?m)^(\s*INTER_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
 
 (defn version-files
   "The files of `app-dir` that may hold a tool version: `.github/tool-versions.env`, read by its workflows, its
@@ -132,11 +152,18 @@
                      (.timeout (java.time.Duration/ofSeconds 60))
                      (.header "User-Agent" "auto-build")
                      .build)
-             resp (.send client req (java.net.http.HttpResponse$BodyHandlers/ofByteArray))]
-         (when (= 200 (.statusCode resp))
-           (->> (.digest (java.security.MessageDigest/getInstance "SHA-256") (.body resp))
-                (map #(format "%02x" (bit-and 0xff %)))
-                (apply str))))
+             resp (.send client req (java.net.http.HttpResponse$BodyHandlers/ofInputStream))]
+         ;; read by blocks: the archive of a browser is over 100 MB
+         (with-open [in ^java.io.InputStream (.body resp)]
+           (when (= 200 (.statusCode resp))
+             (->> (let [digest (java.security.MessageDigest/getInstance "SHA-256")
+                        buffer (byte-array 65536)]
+                    (loop []
+                      (let [n (.read in buffer)]
+                        (when (pos? n) (.update digest buffer 0 n) (recur))))
+                    (.digest digest))
+                  (map #(format "%02x" (bit-and 0xff %)))
+                  (apply str)))))
        (catch Exception _ nil)))
 
 (defn fd-url
@@ -147,6 +174,27 @@
        "/fd-v"
        version
        "-x86_64-unknown-linux-musl.tar.gz"))
+
+(defn chrome-url
+  "The archive of Chrome for Testing `version` the workflows install."
+  [version]
+  (str "https://storage.googleapis.com/chrome-for-testing-public/"
+       version
+       "/linux64/chrome-linux64.zip"))
+
+(defn imagemagick-url
+  "The ImageMagick `version` the workflows install."
+  [version]
+  (str "https://github.com/ImageMagick/ImageMagick/releases/download/"
+       version
+       "/ImageMagick-"
+       version
+       "-x86_64.AppImage"))
+
+(defn inter-url
+  "The archive of the Inter font `version` the workflows install."
+  [version]
+  (str "https://github.com/rsms/inter/releases/download/v" version "/Inter-" version ".zip"))
 
 (defn github-latest-tag
   "The tag of the latest release of the GitHub repository `owner/repo`, without its leading `v`; `nil` when it
@@ -179,8 +227,55 @@
     (str/join ".")
     not-empty))
 
+(defn latest-node
+  "The latest Node.js of the `major` version and its date, `{:version :date}`, from `index`, the list of the releases
+  nodejs.org publishes, latest first."
+  [index major]
+  (when-let [[_ version date] (re-find (re-pattern (str "\"version\":\"v("
+                                                        major
+                                                        "\\.[0-9.]+)\",\"date\":\"([0-9-]+)\""))
+                                       (str index))]
+    {:version version
+     :date date}))
+
+(defn- node-index [] (:body (http-get "https://nodejs.org/dist/index.json")))
+
+(defn- version-numbers [version] (mapv parse-long (re-seq #"\d+" version)))
+
+(defn chrome-candidates
+  "The versions of Chrome for Testing above `version`, latest first, among `known-good`, whose build (its first three
+  numbers) is one of the `stable` versions."
+  [version known-good stable]
+  (let [build #(vec (take 3 (version-numbers %)))
+        stable-builds (set (map build stable))]
+    (->> known-good
+         distinct
+         (filter #(and (stable-builds (build %))
+                       (pos? (compare (version-numbers %) (version-numbers version)))))
+         (sort-by version-numbers #(compare %2 %1)))))
+
+(defn latest-chrome
+  "The latest stable Chrome for Testing published since long enough at `now`, `version` when none is above it. Chrome
+  is published every few days: its very latest version would always be too recent to be adopted."
+  [version now]
+  (let
+    [known-good (:body
+                 (http-get
+                  "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions.json"))
+     stable
+     (:body
+      (http-get
+       "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions"))
+     versions #(map second (re-seq #"\"version\"\s*:\s*\"([0-9.]+)\"" %))]
+    (when (and known-good stable)
+      (or (->> (chrome-candidates version (versions known-good) (versions stable))
+               (filter #(cooldown/old-enough? (cooldown/http-date (chrome-url %)) now))
+               first)
+          version))))
+
 (defn latest-fetcher
-  "A `(latest tool version)` that reads each latest version once: per tool, and per major version for Java."
+  "A `(latest tool version)` that reads each latest version once: per tool, and per major version for Java and
+  Node.js."
   []
   (memoize (fn [tool version]
              (case tool
@@ -189,7 +284,11 @@
                :clj-kondo (github-latest-tag "clj-kondo/clj-kondo")
                :zprint (github-latest-tag "kkinnear/zprint")
                :fd (github-latest-tag "sharkdp/fd")
-               :java (latest-java (java-major version))))))
+               :java (latest-java (java-major version))
+               :node (:version (latest-node (node-index) (java-major version)))
+               :chrome (latest-chrome version (java.time.Instant/now))
+               :imagemagick (github-latest-tag "ImageMagick/ImageMagick")
+               :inter (github-latest-tag "rsms/inter")))))
 
 (defn published-fetcher
   "A `(published tool version)` giving when `version` of `tool` was published, `nil` when unknown."
@@ -203,6 +302,14 @@
        :clj-kondo (cooldown/github-published-on "clj-kondo/clj-kondo" version)
        :zprint (cooldown/github-published-on "kkinnear/zprint" version)
        :fd (cooldown/github-published-on "sharkdp/fd" version)
+       :chrome (cooldown/http-date (chrome-url version))
+       :imagemagick (cooldown/github-published-on "ImageMagick/ImageMagick" version)
+       :inter (cooldown/github-published-on "rsms/inter" version)
+       :node (let [{:keys [date]
+                    :as latest}
+                   (latest-node (node-index) (java-major version))]
+               (when (= version (:version latest))
+                 (java.time.Instant/parse (str date "T00:00:00Z"))))
        :java (let [[major minor security] (str/split version #"\.")
                    next-version (str major "." minor "." (inc (parse-long security)))]
                (some->> (http-get (str
@@ -222,7 +329,10 @@
   []
   (memoize (fn [tool version]
              (case tool
-               :fd (sha256-of-url (fd-url version))))))
+               :fd (sha256-of-url (fd-url version))
+               :chrome (sha256-of-url (chrome-url version))
+               :imagemagick (sha256-of-url (imagemagick-url version))
+               :inter (sha256-of-url (inter-url version))))))
 
 ;; ********************************************************************************
 ;; Update

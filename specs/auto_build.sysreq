@@ -596,12 +596,15 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         ne lisent ces numéros. Ils sont rangés dans .github/tool-versions.env, que les workflows lisent : la mise à jour
         ne touche à aucun workflow (socle:REQ-MAJ-008), ce que le jeton d'un workflow n'a pas le droit de pousser. Ceux
         qu'un workflow ou un script écrit encore suivent aussi. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa seule version majeure, ou le passage à une autre version
-        majeure, relève d'une décision ; une dernière version illisible est signalée sans arrêter les autres mises à
+        majeure, relève d'une décision, comme pour Node.js, dont la version n'est suivie que dans ce fichier. Chrome
+        est publié tous les quelques jours : la version retenue est la plus récente publiée depuis assez longtemps ;
+        une dernière version illisible est signalée sans arrêter les autres mises à
         jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
      version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env, les
-     workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo,
-     zprint et fd, avec le SHA-256 de l'archive de sa nouvelle version, et Java dans sa version majeure."
+     workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
+     Testing, ImageMagick et la police Inter, avec le SHA-256 de l'archive de leur nouvelle version ; Java et Node.js
+     dans leur version majeure."
     priority must
 
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven

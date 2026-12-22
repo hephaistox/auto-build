@@ -87,7 +87,7 @@ actionsGitHub:
   cache:           { action: actions/cache, version: "v6.1.0", exigences: "REQ-NFR-009" }
   statutGit:       { action: CatChen/check-git-status-action, version: "v1.4.4" }
   pullRequest:     { action: peter-evans/create-pull-request, version: "v8.1.4" }
-  node:            { action: actions/setup-node, version: "v7.2.0", node: "26.15.0", exigences: "REQ-DOC-010" }
+  node:            { action: actions/setup-node, version: "v7.2.0", node: "26.15.0 (NODE_VERSION)", exigences: "REQ-DOC-010, REQ-MNT-012" }
 
 outilsCI:
   image:           { version: "ubuntu-24.04" }
