@@ -73,11 +73,13 @@ jobs:
         # At a fixed commit of its public repository (auto-build:REQ-NFR-008); a refused download is tried again 30 then
         # 60 s later (auto-build:REQ-NFR-009)
         run: |
-          SPECY_REF=68d16804b922724f50ebfdb0e6b085fe3e1226fe
+          # The head of https://github.com/specy-ai/specy/pull/1 (dependencies up to date), until it is merged
+          SPECY_REF=fd51cb248e7e5de54ebcdb3f5c40ee22abddc796
           dir="$RUNNER_TEMP/specy"
           for attempt in 1 2 3; do
             rm -rf "$dir"
-            git clone -q --filter=blob:none https://github.com/specy-ai/specy.git "$dir" && git -C "$dir" checkout -q "$SPECY_REF" \
+            git clone -q --filter=blob:none https://github.com/specy-ai/specy.git "$dir" \
+              && git -C "$dir" fetch -q origin "$SPECY_REF" && git -C "$dir" checkout -q "$SPECY_REF" \
               && (cd "$dir/metamodels/src/langium/specy-domain" && npm ci --no-audit --no-fund) && break
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::specy could not be downloaded, tried again in $((attempt * 30)) s"
