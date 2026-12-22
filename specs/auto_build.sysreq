@@ -657,9 +657,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         une fois. Une entrée est retrouvée par son identifiant,
         quel que soit le fichier sous lequel elle est rangée : une exigence déplacée garde son classement"
     "Quand le contrôle des dépendances est lancé sur un projet qui a un registre de conformité au socle, auto-build
-     doit afficher les fichiers du socle qu'il adopte et ceux qui s'appliquent, le nombre d'exigences du socle tenues, en écart et en dérogation, chaque écart avec la date de son
-     classement et son issue, et chaque dérogation avec la date de son classement, l'exigence du projet qui la pose et
-     sa raison."
+     doit afficher les fichiers du socle qu'il adopte et ceux qui s'appliquent, le nombre d'exigences du socle tenues, en écart, en dérogation et sans objet, chaque écart avec la date de son
+     classement et son issue, chaque dérogation avec la date de son classement, l'exigence du projet qui la pose et
+     sa raison, et chaque exigence sans objet avec la date de son classement et sa raison."
     priority must
 
   REQ-MNT-017 "Exigences du socle à classer signalées" : unwanted
@@ -678,10 +678,10 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     depends-on REQ-MNT-016
     source "socle:AC-911-03 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:malformation"
     :: "Un statut sans sa justification n'en est pas un : un écart sans issue est oublié, une dérogation sans exigence
-        du projet n'est pas écrite. Vers main seulement (REQ-MNT-011)"
-    "Si une entrée du registre n'a pas un statut tenue, ecart ou derogation, une date de classement et une empreinte,
+        du projet n'est pas écrite, une exigence dite sans objet sans raison ne se vérifie pas. Vers main seulement (REQ-MNT-011)"
+    "Si une entrée du registre n'a pas un statut tenue, ecart, derogation ou sans-objet, une date de classement et une empreinte,
      si un écart ne nomme pas d'issue, si une dérogation ne donne pas sa raison ou ne nomme pas une exigence que les
-     specs du projet définissent,
+     specs du projet définissent, si une exigence sans objet ne donne pas sa raison,
      si un fichier adopté ou inclus n'existe pas dans le socle, ou si un fichier du socle appliqué n'a pas sa ligne « // Inclut : », alors le contrôle des dépendances doit l'afficher et terminer
      avec le code 1."
     priority must

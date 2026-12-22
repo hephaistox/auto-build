@@ -2,7 +2,8 @@
   "The conformity registry of a project to the socle, `specs/socle.edn`: each requirement of the socle that applies
   to the project, by the files of the socle it adopts (`:adopte`) and those they include, is
   classified there, under the file of the socle defining it, with its title (`:titre`) - `:tenue`, `:ecart` with the `:issue` following it, or
-  `:derogation` with why (`:raison`) and the requirement of the project (`:par`) that sets it aside -, with the date it was classified on
+  `:derogation` with why (`:raison`) and the requirement of the project (`:par`) that sets it aside, or `:sans-objet`
+  with why (`:raison`) when the project has nothing it bears on -, with the date it was classified on
   (`:le`) and the fingerprint of the text read (`:lu`). An entry is found by its id, whatever the file it is under: a
   requirement moved to another file of the socle keeps its classification.
 
@@ -22,7 +23,7 @@
 
 (def registry-path "The registry, in the project." "specs/socle.edn")
 
-(def statuses #{:tenue :ecart :derogation})
+(def statuses #{:tenue :ecart :derogation :sans-objet})
 
 ;; ********************************************************************************
 ;; *** The socle
@@ -145,7 +146,8 @@
     (and (= :ecart statut) (not (pos-int? issue))) "an :ecart names the :issue following it"
     (and (= :derogation statut) (not (contains? own-ids par)))
     (str "a :derogation names in :par a requirement of the project, " par " is not one")
-    (and (= :derogation statut) (str/blank? raison)) "a :derogation gives its :raison"))
+    (and (#{:derogation :sans-objet} statut) (str/blank? raison))
+    (str "a " statut " gives its :raison")))
 
 (defn review
   "Compares the `registry` to the requirements of the socle `socle-reqs`, as `socle-requirements` returns them.
@@ -187,7 +189,9 @@
               (count (:ecart by-status))
               "in gap,"
               (count (:derogation by-status))
-              "set aside")
+              "set aside,"
+              (count (:sans-objet by-status))
+              "without object")
     (doseq [[id {:keys [title issue le]}] (:ecart by-status)]
       (normalln "  Gap:" (uri-str id) (str "« " title " »") "since" le "- issue" (str "#" issue)))
     (doseq [[id {:keys [title par raison le]}] (:derogation by-status)]
@@ -196,7 +200,9 @@
                 (str "« " title " »")
                 "since" le
                 "by" (uri-str par)
-                "-" raison))))
+                "-" raison))
+    (doseq [[id {:keys [title raison le]}] (:sans-objet by-status)]
+      (normalln "  Without object:" (uri-str id) (str "« " title " »") "since" le "-" raison))))
 
 (defn- tell-pending
   [{:keys [uri-str]
@@ -272,20 +278,21 @@
   "The entry of `id` to write under the file of the socle defining it, read on `today`: `statut` is kept when the
   requirement is reclassified, to choose otherwise."
   [id {:keys [title fingerprint statut issue par raison]} today]
-  (str "\""
-       id
-       "\" {:titre "
-       (pr-str title)
-       " :statut "
-       (if statut (str statut) ":?")
-       (when issue (str " :issue " issue))
-       (when par (str " :par \"" par "\""))
-       (when raison (str " :raison " (pr-str raison)))
-       " :le \"" today
-       "\" :lu \"" fingerprint
-       "\"}"
-       (when-not statut
-         " ; :tenue, :ecart avec :issue <n>, ou :derogation avec :par \"REQ-…\" et :raison \"…\"")))
+  (str
+   "\""
+   id
+   "\" {:titre "
+   (pr-str title)
+   " :statut "
+   (if statut (str statut) ":?")
+   (when issue (str " :issue " issue))
+   (when par (str " :par \"" par "\""))
+   (when raison (str " :raison " (pr-str raison)))
+   " :le \"" today
+   "\" :lu \"" fingerprint
+   "\"}"
+   (when-not statut
+     " ; :tenue, :ecart avec :issue <n>, :derogation avec :par \"REQ-…\" et :raison \"…\", ou :sans-objet avec :raison \"…\"")))
 
 (defn pending-markdown
   "The requirements to classify, changed or no longer applying, as markdown with their text and the entry to write,
