@@ -1,7 +1,10 @@
 (ns auto-build.tasks.tidy-test
   (:require
-   [auto-build.tasks.tidy :as sut]
-   [clojure.test          :refer [deftest is testing]]))
+   [auto-build.tasks.repo-state     :as repo-state]
+   [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.tasks.tidy           :as sut]
+   [auto-build.test-helpers         :as th]
+   [clojure.test                    :refer [deftest is testing]]))
 
 (deftest refused-for-consumers?-test
   (testing
@@ -34,3 +37,19 @@
     (testing "REQ-MNT-024 once the consumers are up to date, the release is to run again"
       (is (= "Release to run again:"
              (second (last (sut/report [] (assoc pending :refusals [])))))))))
+
+(deftest tidy-socle-test
+  (let [run (fn [socle-findings]
+              (let [printed (atom [])]
+                (with-redefs [repo-state/facts (constantly {})
+                              socle-registry/findings (constantly socle-findings)]
+                  [(sut/tidy (th/recording-printers printed) "." "main" []) printed])))]
+    (testing "REQ-MNT-024 a clean repository conforming to the socle is told ok"
+      (let [[code printed] (run [])]
+        (is (= 0 code))
+        (is (th/printed? printed :normalln "conforming to the socle"))))
+    (testing "REQ-MNT-024 a clean repository not conforming to the socle fails, the reason told"
+      (let [[code printed] (run [["socle requirement to classify" "REQ-DPT-1 « Vérifié »"]])]
+        (is (= 1 code))
+        (is
+         (th/printed? printed :errorln "socle requirement to classify: REQ-DPT-1 « Vérifié »"))))))
