@@ -116,8 +116,8 @@
                   :lu "f33eb56854c2"}
    "REQ-LIV-005" {:titre "Spécifications publiées à chaque livraison"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "77b793a6800b"}
+                  :le "2026-12-22"
+                  :lu "fd4fe7c597be"}
    "REQ-MAJ-001" {:titre "Mise à jour des dépendances"
                   :statut :tenue
                   :le "2026-12-21"

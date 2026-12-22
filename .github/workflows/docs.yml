@@ -1,8 +1,7 @@
 name: Documentation
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
 # When a version is tagged (`bb deploy` pushes its tag), its documentation is published by `bb docs`: the codox
-# API documentation and the Specy models of `specs/` on GitHub Pages (branch gh-pages), and the Specy models in
-# the project wiki (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
+# API documentation and the Specy models of `specs/`, on GitHub Pages (branch gh-pages) (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
 on:
   push:
     # Version tags only (1.3.2): other tags, such as the release of a demonstrator (demo-montecarlo-v0.1.1), have no
@@ -22,13 +21,13 @@ on:
         type: string
         required: true
 concurrency:
-  # Two publications never push gh-pages or the wiki at the same time
+  # Two publications never push gh-pages at the same time
   group: documentation
   cancel-in-progress: false
 jobs:
   docs:
     permissions:
-      # gh-pages and the wiki are pushed with the token of the workflow
+      # gh-pages is pushed with the token of the workflow
       contents: write
     runs-on: ubuntu-24.04
     env:
@@ -102,15 +101,6 @@ jobs:
             echo "::warning::The dependencies of bb could not be fetched, tried again in $((attempt * 30)) s"
             sleep $((attempt * 30))
           done
-      - name: Clone the wiki
-        # `bb docs` writes the Specy pages in the clone of docs/wiki, then pushes it. A project whose wiki has
-        # no page yet has no wiki repository: its API documentation is published all the same (auto-build:REQ-DOC-009)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "docs/wiki" >> .git/info/exclude
-          git clone -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" docs/wiki \
-            || echo "::warning::No wiki to clone: create its first page on GitHub to publish the specifications there"
       - name: Publish the documentation of the version
         run: |
           git config --global user.name "github-actions[bot]"

@@ -871,7 +871,7 @@ requirements "Documentation d'API" scoped-to Publication {
   REQ-DOC-006 "Spécifications dans la documentation" : event-driven
     depends-on REQ-DOC-003
     source "AC-013-05 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
-    :: "Les modèles Specy remplacent les ADR et les pages de wiki"
+    :: "Les modèles Specy remplacent les ADR et les pages de wiki : la documentation publiée est le seul endroit où les lire hors du dépôt"
     "Quand un développeur lance la publication de la documentation d'un projet qui a des modèles Specy dans son
      répertoire specs, auto-build doit convertir chaque modèle en Markdown avec specy, dans l'ordre fiche produit, exigences, domaine, architecture, et
      l'ajouter comme page de la documentation de la version, à côté des pages écrites à la main."
@@ -885,33 +885,22 @@ requirements "Documentation d'API" scoped-to Publication {
      est installé, et ne pas publier la documentation."
     priority must
 
-  REQ-DOC-008 "Spécifications dans le wiki" : event-driven
-    depends-on REQ-DOC-006
-    source "AC-013-06 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
-    :: "Lire les spécifications là où on cherche la documentation du projet, à jour à chaque version"
-    "Quand la documentation d'une version est générée et que le wiki du projet est cloné dans docs/wiki, auto-build doit
-     y écrire une page par modèle Specy (Fiche-produit, Exigences-système, Modèle-de-domaine, Architecture), et les
-     commiter avec le message de la version puis les pousser si elles ont changé."
-    priority should
-
-  REQ-DOC-009 "Wiki non cloné" : unwanted
-    depends-on REQ-DOC-008
-    source "AC-013-06 ; code : src/auto_build/tasks/docs.clj:publish-wiki-pages"
-    :: "Le wiki ne doit pas empêcher de publier la documentation d'API"
-    "Si le wiki du projet n'est pas cloné dans docs/wiki, alors auto-build doit indiquer de lancer bb init pour y
-     publier les spécifications, et poursuivre la publication de la documentation."
-    priority should
-
   REQ-DOC-010 "Documentation publiée à chaque version" : event-driven
-    depends-on REQ-PUB-009, REQ-DOC-004, REQ-DOC-008
+    depends-on REQ-PUB-009, REQ-DOC-004
     source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-16 ; code : .github/workflows/docs.yml"
-    :: "Le workflow est copié dans les projets
-        par bb copy ; il installe specy à un commit fixé et clone le wiki avec le jeton du workflow. Un projet dont le
-        wiki n'a pas encore de page n'a pas de dépôt de wiki : sa documentation d'API est publiée quand même. Seuls
-        les tags de version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur
-        n'en a pas"
+    :: "Le workflow est copié dans les projets par bb copy ; il installe specy à un commit fixé. Seuls les tags de
+        version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur n'en a pas"
     "Quand le tag d'une version est poussé sur le dépôt d'un projet, la CI doit publier la documentation de cette
-     version, avec le message de son tag, sur la branche de documentation et dans le wiki du projet."
+     version, avec le message de son tag, sur la branche de documentation."
+    priority must
+
+  REQ-DOC-011 "API ClojureScript dans la documentation" : optional
+    depends-on REQ-DOC-003
+    source "AC-013-08 ; socle:REQ-BIB-012 ; code : src/auto_build/tasks/docs.clj:cljs-docs?, cljs-page, docs*"
+    :: "codox ne lit qu'un langage à la fois. L'alias :codox-cljs complète celui de la documentation avec
+        :language :clojurescript et la version de ClojureScript"
+    "Là où le deps.edn du projet a un alias :codox-cljs, auto-build doit aussi générer la documentation de l'API
+     ClojureScript, la publier dans le répertoire cljs de la version, et ajouter à la documentation une page qui y mène."
     priority must
 }
 

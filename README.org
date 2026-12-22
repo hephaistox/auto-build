@@ -4,8 +4,8 @@
 
 [[https://github.com/hephaistox/auto-build/actions/workflows/commit_validation.yml][https://github.com/hephaistox/auto-build/actions/workflows/commit_validation.yml/badge.svg]]  [[https://github.com/hephaistox/auto-build/actions/workflows/pages/pages-build-deployment][https://github.com/hephaistox/auto-build/actions/workflows/pages/pages-build-deployment/badge.svg]]
 
-[[https://github.com/hephaistox/hephaistox/wiki][https://img.shields.io/badge/wiki-hephaistox-blue.svg]] [[https://github.com/hephaistox/auto-build/wiki][https://img.shields.io/badge/wiki-project-blue.svg]] [[https://github.com/hephaistox/auto-build/discussions][https://img.shields.io/badge/discussions-blue.svg]]
-[[https://hephaistox.github.io/auto-build/][https://img.shields.io/badge/api-blue.svg]]
+[[https://github.com/hephaistox/hephaistox/wiki][https://img.shields.io/badge/wiki-hephaistox-blue.svg]] [[https://github.com/hephaistox/auto-build/discussions][https://img.shields.io/badge/discussions-blue.svg]]
+[[https://hephaistox.github.io/auto-build/][https://img.shields.io/badge/documentation-blue.svg]]
 
 `auto-build` library streamlines the creation, development, testing, and publishing of the automaton and cust-apps projects (see [[https://github.com/hephaistox/hephaistox/wiki][definitions]]).
 
@@ -18,7 +18,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 * Main features
 - Build clojure uberjars and deliver web applications to their hosting git remote (`uberjar`, `frontend`, `web/prod-build`)
 - Build clojurescript with shadow-cljs, watch it in development (`repl-fe`, `web/dev-repl`, `web/css`)
-- Build API documentation, with the Specy models of `specs/` as pages, and publish these models in the project wiki (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
+- Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
 - Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, at once for a security fix (`maintenance/upgrade`, `bb deps [--security]`), check that no dependency refers to a local repo (`deps`)
 - Check the dependencies against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`)
 - Check the conformity of the project to the socle, its registry `specs/socle.edn` (`deps-check`, `socle`)
@@ -31,6 +31,14 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Print the versions of the tools in use (`heph-info`)
 - Check a work is over: nothing uncommitted, untracked, stashed or unpushed, no stray branch, no open issue or pull request, the last run of each workflow green; a release waiting only for its consumers is told apart (`tidy`)
 - For cli user interaction, execute commands with feedbacks on the cli, as a sequence of tasks organized as a tree
+
+* How a project uses it
+- Its `bb.edn` pins auto-build by git sha, always the last commit of `main`: `bb bp` and the CI check it before each push.
+- It assembles its own tasks in its `bb.edn`, with its directories, aliases and branches: auto-build gives high level functions, no template nor structure.
+- `bb <task> -h` prints the help of a task; a wrong use returns the code 2.
+
+* Documentation
+The [[https://hephaistox.github.io/auto-build/][published documentation]], one per version, gathers the API and the specifications of [[file:specs/][specs/]]: the product, the system requirements, the domain model and the architecture.
 
 * LICENCE
 Eclipse Public License 2.0, see [[LICENSE.md]].

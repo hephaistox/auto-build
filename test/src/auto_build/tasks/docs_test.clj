@@ -35,62 +35,6 @@
       (is (fs/exists? (fs/path to "index.html")))
       (is (= 1 (count (fs/list-dir to)))))))
 
-(deftest wiki-pages-test
-  (is (= [["specs/a.prd" "Fiche-produit.md"] ["specs/a.arch" "Architecture.md"]]
-         (sut/wiki-pages [["specs/a.prd" "fiche produit"] ["specs/a.arch" "architecture"]])))
-  (is (= [["specs/a.arch" "Architecture-a.md"] ["specs/b.arch" "Architecture-b.md"]]
-         (sut/wiki-pages [["specs/a.arch" "architecture"] ["specs/b.arch" "architecture"]]))
-      "The model name tells apart the models sharing a title"))
-
-(def silent-printers
-  {:subtitle (constantly nil)
-   :normalln (constantly nil)
-   :errorln (constantly nil)
-   :uri-str str})
-
-(defn- git [dir & args] (build-cmd/muted (into ["git"] args) dir))
-
-(deftest publish-wiki-pages-test
-  (let [remote (str (build-file/create-temp-dir "wiki-remote") "wiki.git")
-        app-dir (build-file/create-temp-dir "app")
-        wiki (str (fs/path app-dir sut/wiki-dir))
-        page (str (build-file/create-temp-dir "pages") "Fiche-produit.md")]
-    (git "." "init" "--bare" "-b" "master" remote)
-    (fs/create-dirs (fs/parent wiki))
-    (git "." "clone" remote wiki)
-    (git wiki "config" "user.name" "test")
-    (git wiki "config" "user.email" "test@example.invalid")
-    (git wiki "commit" "--allow-empty" "-m" "init")
-    (git wiki "push" "-u" "origin" "master")
-    (spit page "# Spécification : fiche produit")
-    (testing "REQ-DOC-008 The changed pages are committed and pushed"
-      (let [res (sut/publish-wiki-pages {:status :success
-                                         :wiki-pages [[page "Fiche-produit.md"]]}
-                                        silent-printers
-                                        app-dir
-                                        "0.0.6")]
-        (is (= :success (:status res)))
-        (is (= ["Fiche-produit.md"]
-               (:out-stream (build-cmd/as-string ["git" "ls-tree" "--name-only" "master"]
-                                                 remote))))))
-    (testing "REQ-DOC-008 Unchanged pages are not committed again"
-      (let [res (sut/publish-wiki-pages {:status :success
-                                         :wiki-pages [[page "Fiche-produit.md"]]}
-                                        silent-printers
-                                        app-dir
-                                        "0.0.6")]
-        (is (= :success (:status res)))
-        (is (nil? (:wiki-commit res)))))
-    (testing "REQ-DOC-009 Without wiki clone, `bb init` is suggested and the documentation goes on"
-      (let [printed (atom [])]
-        (is (= :success
-               (:status (sut/publish-wiki-pages {:status :success
-                                                 :wiki-pages [[page "Fiche-produit.md"]]}
-                                                (th/recording-printers printed)
-                                                (th/temp-dir)
-                                                "0.0.6"))))
-        (is (th/printed? printed :normalln "run `bb init`"))))))
-
 (defn- specy-project
   "A temporary project with the specy models `models`."
   [models]
@@ -128,15 +72,21 @@
 
 (def doc-generator
   "A documentation generator called with `clojure -X:doc`, as codox: it writes the version in `index.html`."
-  "(ns doc)\n(defn gen [{:keys [version output-path]}] (spit (str output-path \"/index.html\") version))\n")
+  (str
+   "(ns doc (:require [clojure.java.io :as io]))\n"
+   "(defn gen [{:keys [version output-path language doc-files]}]\n"
+   "  (let [f (io/file output-path \"index.html\")]\n" "    (io/make-parents f)\n"
+   "    (spit f (str version (some->> language name (str \" \"))))\n"
+   "    (doseq [d doc-files] (io/copy (io/file d) (io/file output-path (.getName (io/file d)))))))\n"))
 
 (defn- doc-repo
-  "A temporary project with a documentation generator, a `gh-pages` branch and, when `remote?`, a remote."
-  [remote?]
+  "A temporary project with a documentation generator, a `gh-pages` branch and, when `remote?`, a remote. The
+  aliases `aliases` are added to its `deps.edn`."
+  [remote? & [aliases]]
   (let [dir (th/git-repo remote?)]
     (spit (str (fs/path dir "deps.edn"))
           (pr-str {:paths ["src"]
-                   :aliases {:doc {:exec-fn 'doc/gen}}}))
+                   :aliases (merge {:doc {:exec-fn 'doc/gen}} aliases)}))
     (fs/create-dirs (fs/path dir "src"))
     (spit (str (fs/path dir "src" "doc.clj")) doc-generator)
     (spit (str (fs/path dir ".gitignore")) ".cpcache\n")
@@ -190,6 +140,22 @@
        (is (= ["Documentation de l'API"] (th/git remote "log" "-1" "--format=%s" "gh-pages"))))
      (testing "REQ-DOC-005 The previous branch is back at the end"
        (is (= ["main"] (th/git dir "branch" "--show-current")))))
+   (testing
+     "REQ-DOC-011 Without the clojurescript alias, only the clojure documentation is published"
+     (let [dir (doc-repo true)]
+       (docs* dir)
+       (is (= ["v1/index.html"]
+              (th/git (th/remote-of dir) "ls-tree" "-r" "--name-only" "gh-pages" "v1/")))))
+   (testing
+     "REQ-DOC-011 With the clojurescript alias, its documentation is in `cljs`, and a page leads to it"
+     (let [dir (doc-repo true {:codox-cljs {:exec-args {:language :clojurescript}}})
+           [res _] (docs* dir)
+           remote (th/remote-of dir)]
+       (is (= :success (:status res)))
+       (is (= ["v1"] (th/git remote "show" "gh-pages:v1/index.html")))
+       (is (= ["v1 clojurescript"] (th/git remote "show" "gh-pages:v1/cljs/index.html")))
+       (is (some #(re-find #"\(cljs/index.html\)" %)
+                 (th/git remote "show" "gh-pages:v1/api-clojurescript.md")))))
    (testing "REQ-DOC-005 The previous branch is back even after a failure"
      (let [dir (doc-repo false)
            [res printed] (docs* dir)]
