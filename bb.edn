@@ -2,7 +2,7 @@
  :paths ["src"]
  :tasks
  {:requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
-  ;; The internal consumers proving a version candidate, read by deploy and tidy
+  ;; The internal consumers proving a version candidate before the final version, read by deploy and tidy
   :init (def release-consumers
           {:coordinate "com.github.hephaistox/auto-build"
            :consumers ["hephaistox/auto-core"
@@ -51,7 +51,7 @@
   {:doc
    "Publish a version, by the Release workflow: candidate <v>-rc.<n> first, then <v> on its commit"
    :requires [[auto-build.tasks.deploy :as task-deploy] [auto-build.echo :refer [level1-header]]]
-   ;; Run by the Release workflow only; a candidate once every internal consumer pins it on its validated main
+   ;; Run by the Release workflow only; a candidate once the repository is clean, the final version once every consumer pins it, validated
    :task (-> (task-deploy/deploy level1-header "." "main" (current-task) release-consumers)
              exit)}
   deps
