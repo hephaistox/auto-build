@@ -612,13 +612,14 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         qu'un workflow ou un script écrit encore suivent aussi. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa seule version majeure, ou le passage à une autre version
         majeure, relève d'une décision, comme pour Node.js, dont la version n'est suivie que dans ce fichier. Chrome
         est publié tous les quelques jours : la version retenue est la plus récente publiée depuis assez longtemps ;
+        l'archive d'Ubuntu change chaque jour, elle est prise à la date d'il y a 7 jours (REQ-MNT-022) ;
         une dernière version illisible est signalée sans arrêter les autres mises à
         jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
      version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env, les
      workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
-     Testing, ImageMagick et la police Inter, avec le SHA-256 de l'archive de leur nouvelle version ; Java et Node.js
-     dans leur version majeure."
+     Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version ; Java
+     et Node.js dans leur version majeure ; et la date de l'archive d'Ubuntu d'où viennent les paquets installés."
     priority must
 
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven

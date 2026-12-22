@@ -3,8 +3,9 @@
   Java and Node.js of `.github/tool-versions.env`, which its workflows read (`JAVA_VERSION=`, `NODE_VERSION=`,
   `CLOJURE_CLI_VERSION=`, `BB_VERSION=`, `CLJ_KONDO_VERSION=`, `ZPRINT_VERSION=`, `FD_VERSION=`, `FD_SHA256=`), those
   still written in its GitHub workflows, and what its scripts install: the Clojure CLI (`CLOJURE_VERSION=`), fd, Chrome
-  for Testing (`CHROME_VERSION=`), ImageMagick (`IMAGEMAGICK_VERSION=`) and the Inter font (`INTER_VERSION=`), each
-  with the SHA-256 of its archive (`…_SHA256=`). Java and Node.js stay within their major version. Each version is a
+  for Testing (`CHROME_VERSION=`), ImageMagick (`IMAGEMAGICK_VERSION=`), the Inter font (`INTER_VERSION=`) and
+  shellcheck (`SHELLCHECK_VERSION=`), each with the SHA-256 of its archive (`…_SHA256=`), and the date of the Ubuntu
+  archive its packages come from (`UBUNTU_SNAPSHOT=`). Java and Node.js stay within their major version. Each version is a
   fixed number in the project's files; only the number changes, the files are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
   (:require
@@ -50,7 +51,14 @@
     :patterns [#"(?m)^(\s*IMAGEMAGICK_VERSION=['\"]?)([0-9][0-9.]*-[0-9]+)(['\"]?\s*$)"]}
    {:tool :inter
     :name "Inter"
-    :patterns [#"(?m)^(\s*INTER_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}])
+    :patterns [#"(?m)^(\s*INTER_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+   {:tool :shellcheck
+    :name "shellcheck"
+    :patterns [#"(?m)^(\s*SHELLCHECK_VERSION=['\"]?)([0-9][0-9.]*)(['\"]?\s*$)"]}
+   ;; snapshot.ubuntu.com serves the archive as it was at a date: one version of each package
+   {:tool :ubuntu-snapshot
+    :name "Ubuntu archive"
+    :patterns [#"(?m)^(\s*UBUNTU_SNAPSHOT=['\"]?)([0-9]{8}T[0-9]{6}Z)(['\"]?\s*$)"]}])
 
 (def checksums
   "Each tool whose download is checked: where the SHA-256 of its archive is written, as a regex whose groups 1
@@ -62,7 +70,9 @@
    {:tool :imagemagick
     :pattern #"(?m)^(\s*IMAGEMAGICK_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
    {:tool :inter
-    :pattern #"(?m)^(\s*INTER_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
+    :pattern #"(?m)^(\s*INTER_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
+   {:tool :shellcheck
+    :pattern #"(?m)^(\s*SHELLCHECK_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
 
 (defn version-files
   "The files of `app-dir` that may hold a tool version: `.github/tool-versions.env`, read by its workflows, its
@@ -196,6 +206,35 @@
   [version]
   (str "https://github.com/rsms/inter/releases/download/v" version "/Inter-" version ".zip"))
 
+(defn shellcheck-url
+  "The archive of shellcheck `version` the workflows install."
+  [version]
+  (str "https://github.com/koalaman/shellcheck/releases/download/v"
+       version
+       "/shellcheck-v"
+       version
+       ".linux.x86_64.tar.gz"))
+
+(def ^:private snapshot-format
+  (.withZone (java.time.format.DateTimeFormatter/ofPattern "yyyyMMdd'T'HHmmss'Z'")
+             java.time.ZoneOffset/UTC))
+
+(defn snapshot-date
+  "The `Instant` of a snapshot of the Ubuntu archive (`20261215T000000Z`)."
+  [version]
+  (java.time.Instant/from (.parse ^java.time.format.DateTimeFormatter snapshot-format version)))
+
+(defn latest-ubuntu-snapshot
+  "The snapshot of the Ubuntu archive to adopt at `now`: the midnight (UTC) since long enough, `version` when it is
+  not before. The archive changes every day: its snapshot of today would always be too recent to be adopted."
+  [version now]
+  (let [candidate (-> ^java.time.Instant now
+                      (.minus (java.time.Duration/ofDays cooldown/days))
+                      (.truncatedTo java.time.temporal.ChronoUnit/DAYS))]
+    (if (.isAfter candidate (snapshot-date version))
+      (.format ^java.time.format.DateTimeFormatter snapshot-format candidate)
+      version)))
+
 (defn github-latest-tag
   "The tag of the latest release of the GitHub repository `owner/repo`, without its leading `v`; `nil` when it
   can't be read. Read from the redirect of the release page, which GitHub does not rate limit as its API."
@@ -288,7 +327,9 @@
                :node (:version (latest-node (node-index) (java-major version)))
                :chrome (latest-chrome version (java.time.Instant/now))
                :imagemagick (github-latest-tag "ImageMagick/ImageMagick")
-               :inter (github-latest-tag "rsms/inter")))))
+               :inter (github-latest-tag "rsms/inter")
+               :shellcheck (github-latest-tag "koalaman/shellcheck")
+               :ubuntu-snapshot (latest-ubuntu-snapshot version (java.time.Instant/now))))))
 
 (defn published-fetcher
   "A `(published tool version)` giving when `version` of `tool` was published, `nil` when unknown."
@@ -305,6 +346,8 @@
        :chrome (cooldown/http-date (chrome-url version))
        :imagemagick (cooldown/github-published-on "ImageMagick/ImageMagick" version)
        :inter (cooldown/github-published-on "rsms/inter" version)
+       :shellcheck (cooldown/github-published-on "koalaman/shellcheck" version)
+       :ubuntu-snapshot (snapshot-date version)
        :node (let [{:keys [date]
                     :as latest}
                    (latest-node (node-index) (java-major version))]
@@ -332,7 +375,8 @@
                :fd (sha256-of-url (fd-url version))
                :chrome (sha256-of-url (chrome-url version))
                :imagemagick (sha256-of-url (imagemagick-url version))
-               :inter (sha256-of-url (inter-url version))))))
+               :inter (sha256-of-url (inter-url version))
+               :shellcheck (sha256-of-url (shellcheck-url version))))))
 
 ;; ********************************************************************************
 ;; Update
