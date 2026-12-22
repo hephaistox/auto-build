@@ -1,5 +1,6 @@
 (ns auto-build.tasks.tool-versions-test
   (:require
+   [auto-build.tasks.cooldown      :as cooldown]
    [auto-build.tasks.tool-versions :as sut]
    [auto-build.test-helpers        :as th]
    [babashka.fs                    :as fs]
@@ -193,6 +194,34 @@
           ["158.0.8127.107" "159.0.8154.59" "159.0.8154.107" "159.0.8154.112" "161.0.8219.4"]
           ["159.0.8154.58" "158.0.8127.107"]))
       "above the version, of a stable build, latest first"))
+
+(deftest shellcheck-and-ubuntu-snapshot-test
+  (testing
+    "REQ-MNT-012 shellcheck and the date of the Ubuntu archive follow in the file the workflows read"
+    (let [env (str "SHELLCHECK_VERSION=0.11.0\nSHELLCHECK_SHA256="
+                   (str/join (repeat 64 "e"))
+                   "\nUBUNTU_SNAPSHOT=20261208T000000Z\n")]
+      (is (= [{:tool :shellcheck
+               :version "0.11.0"}
+              {:tool :ubuntu-snapshot
+               :version "20261208T000000Z"}]
+             (sut/occurrences env)))
+      (is (= (str "SHELLCHECK_VERSION=0.12.0\nSHELLCHECK_SHA256="
+                  new-sum
+                  "\nUBUNTU_SNAPSHOT=20261215T000000Z\n")
+             (-> env
+                 (sut/replace-versions (fn [tool _]
+                                         ({:shellcheck "0.12.0"
+                                           :ubuntu-snapshot "20261215T000000Z"}
+                                          tool)))
+                 (sut/replace-checksums (fn [tool _] (when (= :shellcheck tool) new-sum))))))))
+  (testing
+    "REQ-MNT-022 the archive is taken as it was 7 days ago, never at an earlier date than the fixed one"
+    (let [now (java.time.Instant/parse "2026-12-22T15:30:00Z")
+          snapshot (sut/latest-ubuntu-snapshot "20261208T000000Z" now)]
+      (is (= "20261215T000000Z" snapshot))
+      (is (cooldown/old-enough? (sut/snapshot-date snapshot) now))
+      (is (= "20261220T000000Z" (sut/latest-ubuntu-snapshot "20261220T000000Z" now))))))
 
 (deftest cooldown-test
   (testing
