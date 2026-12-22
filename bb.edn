@@ -13,10 +13,7 @@
   bb-test {:doc "Run the tests under babashka, the platform of the tasks"
            :requires [[auto-build.tasks.bb-test :as build-bb-test]
                       [auto-build.echo :refer [level1-header]]]
-           :task (-> (build-bb-test/bb-test level1-header
-                                            "."
-                                            ["test/src" "env/unit/test"]
-                                            ["test/resources" "env/unit/resources"])
+           :task (-> (build-bb-test/bb-test level1-header "." ["test/unit"] ["test/resources"])
                      exit)}
   bp {:doc "To fail fast before git pushing a version"
       :requires [[auto-build.echo :refer [level1-header]]]
@@ -45,7 +42,7 @@
                                                "."
                                                "clj-test-runner:for-clj-repl"
                                                (current-task)
-                                               ["test-bb" "test-unit"])
+                                               ["test-unit"])
                       exit)}
   deploy
   {:doc
@@ -86,8 +83,7 @@
           :task (-> (task-format/format level1-header "." (current-task))
                     exit)}
   gha {:doc "To be run by github action"
-       :task
-       (do (shell "bb clj-test test-unit test-bb -v") (shell "bb bb-test") (shell "bb deps-used"))}
+       :task (do (shell "bb clj-test test-unit -v") (shell "bb bb-test") (shell "bb deps-used"))}
   heph-info {:doc "Hephaistox project info"
              :requires [[auto-build.tasks.heph-info :as heph-info]
                         [auto-build.echo :refer [level1-header]]]
@@ -95,15 +91,13 @@
                        exit)}
   lint {:doc "Lint source code"
         :requires [[auto-build.tasks.lint :as task-lint] [auto-build.echo :refer [level1-header]]]
-        :task (-> (task-lint/lint level1-header ["src" "test" "env/unit/test"] "." (current-task))
+        :task (-> (task-lint/lint level1-header ["src" "test/unit"] "." (current-task))
                   exit)}
-  repl
-  {:doc "Clojure repl based on cider"
-   :override-builtin true
-   :requires [[auto-build.tasks.repl :as build-repl] [auto-build.echo :refer [level1-header]]]
-   :task
-   (-> (build-repl/repl level1-header "." (current-task) [:for-clj-repl :test-unit :test-bb] 7001)
-       exit)}
+  repl {:doc "Clojure repl based on cider"
+        :override-builtin true
+        :requires [[auto-build.tasks.repl :as build-repl] [auto-build.echo :refer [level1-header]]]
+        :task (-> (build-repl/repl level1-header "." (current-task) [:for-clj-repl :test-unit] 7001)
+                  exit)}
   socle
   {:doc
    "Requirements of the socle to classify in specs/socle.edn, with their text and the entry to write"
