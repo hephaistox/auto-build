@@ -17,7 +17,7 @@
 (defn tested
   "The requirements named in the tests, but this one."
   []
-  (->> (concat (fs/glob "test/src" "**.clj") (fs/glob "env/unit/test" "**.clj"))
+  (->> (fs/glob "test/unit" "**.clj")
        (remove #(= "requirements_test.clj" (fs/file-name %)))
        (mapcat #(re-seq req-id (slurp (str %))))
        set))

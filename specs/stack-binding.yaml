@@ -70,7 +70,7 @@ chaineCI:
   - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", bloque: oui, exigences: "REQ-NFR-009" }
   - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-SOC-002" }
   - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "socle:REQ-DPT-001" }
-  - { etape: tests,           outil: "bb gha (clj-test test-unit test-bb)",  bloque: oui, exigences: "REQ-SOC-002" }
+  - { etape: tests,           outil: "bb gha (clj-test test-unit)",  bloque: oui, exigences: "REQ-SOC-002" }
   - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque tag poussé ou à la demande pour un tag)
