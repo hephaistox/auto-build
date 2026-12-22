@@ -154,15 +154,15 @@
     (str repo " " why)))
 
 (defn version-refusals
-  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate from
-  a repository not clean (`repo-findings`, a function, called for a candidate only), a final version not issued from a
-  candidate, or that the internal consumers have not proven (`consumer-states`, a function, called for a final version
+  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate that
+  something blocks in the repository (`repo-findings`, a function, called for a candidate only), a final version not issued
+  from a candidate, or that the internal consumers have not proven (`consumer-states`, a function, called for a final version
   only) (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009, socle:REQ-CHD-015)."
   [tag sha tags-at-head ci? {:keys [repo-findings consumer-states]}]
   (concat (when-not ci? ["a version is published by the chain only: run the Release workflow"])
           (if (candidate? tag)
             (for [[kind detail] (repo-findings)]
-              (str "the repository is not clean, " kind ": " detail))
+              (str "blocked in the repository, " kind ": " detail))
             (if (candidate-of tag tags-at-head)
               (consumer-refusals (consumer-states) sha)
               [(str "the commit is not the one of a published candidate "
@@ -256,8 +256,8 @@
   "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
   `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
   version never changes: an existing tag fails the task. Run by the chain only; a version candidate
-  (`<version>-rc.<n>`) once the repository is clean on GitHub, its branches being the target one and the `kept` ones
-  (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
+  (`<version>-rc.<n>`) once nothing blocks it in the repository on GitHub
+  (`auto-build.tasks.repo-state/candidate-findings`), its branches being the target one and the `kept` ones (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
   `consumers` (`owner/name`, or `owner/name@branch`) pins it, under `coordinate`, on its validated integration branch.
   Returns an exit code."
   ([printers app-dir target-branch-name current-task]

@@ -30,10 +30,10 @@
     :statut :tenue
     :le "2026-12-22"
     :lu "fb969520d9f2"}
-   "REQ-BIB-008" {:titre "Version candidate publiée seulement depuis un dépôt propre"
+   "REQ-BIB-008" {:titre "Version candidate publiée seulement quand rien ne la bloque dans le dépôt"
                   :statut :tenue
                   :le "2026-12-22"
-                  :lu "bf69d9daaf7a"}
+                  :lu "7fb282fab7c3"}
    "REQ-BIB-009"
    {:titre
     "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"

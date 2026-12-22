@@ -822,15 +822,16 @@ requirements "Publication d'une version" scoped-to Publication {
      indiquant de lancer le workflow Release."
     priority must
 
-  REQ-PUB-011 "Version candidate publiée seulement depuis un dépôt propre" : unwanted
+  REQ-PUB-011 "Version candidate publiée seulement quand rien ne la bloque dans le dépôt" : unwanted
     depends-on REQ-PUB-010, REQ-MNT-024
     source "AC-012-09 ; socle:REQ-BIB-008 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/repo_state.clj:candidate-findings"
     :: "Une version candidate porte un tag <version>-rc.<n> et n'attend pas les consommateurs internes. Seul le dépôt
         distant est lu : la chaîne ne voit pas le poste du développeur. Le workflow Release, en cours ou refusé
-        auparavant, n'est pas compté. Ce qui ne peut pas être lu n'est pas supposé propre. Les branches gardées
+        auparavant, n'est pas compté. Ce qui ne peut pas être lu n'est pas supposé propre. Une issue sans le label « bloquant » décrit une évolution à venir : bb tidy la
+        signale (REQ-MNT-024), elle ne retient pas la version. Les branches gardées
         sont données dans la tâche du bb.edn (kept), gh-pages par défaut"
-    "Si le dépôt distant a une branche autre que la branche d'intégration et les branches gardées, une issue ou une pull
-     request ouverte, ou un workflow, publication exceptée, dont la dernière exécution sur la branche d'intégration n'a
+    "Si le dépôt distant a une branche autre que la branche d'intégration et les branches gardées, une issue
+     ouverte qui porte le label « bloquant », une pull request ouverte, ou un workflow, publication exceptée, dont la dernière exécution sur la branche d'intégration n'a
      pas réussi, ou si l'un d'eux ne peut pas être lu, alors auto-build doit refuser de publier une version candidate en
      nommant chaque cause."
     priority must
