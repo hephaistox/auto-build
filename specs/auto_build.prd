@@ -32,8 +32,8 @@ product "auto-build" {
   non-goals {
     "Fournir des gabarits de projet à copier — écarté par ADR-002 (alternative 1)"
     "Imposer une structure aux projets — chaque projet déclare ses répertoires, alias, ports et branches dans son bb.edn (ADR-002, alternative 2)"
-    "Fournir des utilitaires d'exécution aux applications — cela relève d'auto-core (proposé)"
-    "Partager un socle commun avec auto-core — les couches système et affichage restent propres à chaque projet"
+    "Fournir des utilitaires d'exécution aux applications — auto-build est un outil de la chaîne d'intégration, pas du code d'application : aucune de ses fonctions n'est proposée à la réutilisation dans une application ou une bibliothèque, cela relève d'auto-core"
+    "Partager un socle commun avec auto-core — leurs couches système et affichage se ressemblent parce que les deux sont écrits en Clojure ; les factoriser lierait les applications à leur outillage, et l'outillage à une bibliothèque qu'il construit"
     "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
     "Fonctionner sous Windows — hors périmètre"
     "Servir des projets hors Hephaistox — la licence EPL-2.0 le permet, mais la chaîne suit les conventions du monorepo et rien n'y est fait pour d'autres projets"

@@ -78,6 +78,14 @@
                   :statut :tenue
                   :le "2026-12-21"
                   :lu "bc96822f00fb"}
+   "REQ-COD-002"
+   {:titre "Bibliothèques de l'organisation d'abord"
+    :statut :tenue
+    :par "REQ-SOC-003"
+    :le "2026-12-22"
+    :raison
+    "auto-build est un outil de la chaîne d'intégration, pas du code d'application : les bibliothèques de l'organisation, faites pour les applications, n'ont rien qu'il puisse réutiliser sans dépendre d'un projet qu'il construit"
+    :lu "a5fd653cfd45"}
    "REQ-DPT-001" {:titre "Chaque changement vérifié"
                   :statut :tenue
                   :le "2026-12-21"

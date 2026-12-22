@@ -492,6 +492,18 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
      à une version fixée dans son dépôt et la licence EPL-2.0."
     priority must
 
+  REQ-SOC-003 "Outil de la chaîne d'intégration, pas du code d'application" : ubiquitous
+    source "Constraint: Socle ; socle:REQ-COD-002, socle:REQ-LIV-003 ; code : deps.edn, bb.edn des projets"
+    :: "auto-build construit, vérifie et publie les projets ; il ne s'exécute jamais dans ce qu'ils livrent. Il est
+        distribué comme une bibliothèque, d'où son adoption de socle_bibliotheque.sysreq, mais ses fonctions ne sont pas
+        proposées à la réutilisation au sens de socle:REQ-COD-002, et il n'a rien à reprendre des bibliothèques
+        d'application. Certaines de ses fonctions ressemblent à celles d'auto-core parce que les deux sont en Clojure :
+        les factoriser lierait les applications à leur outillage, et l'outillage à une bibliothèque qu'il construit.
+        Vérifiée hors test : à la relecture des deps.edn et des bb.edn"
+    "auto-build doit être déclaré par les projets dans leur bb.edn seulement, jamais dans les dépendances de ce qu'ils
+     livrent, et ne doit dépendre d'aucune bibliothèque de l'organisation."
+    priority must
+
   REQ-SOC-002 "Workflows partagés conformes au socle" : ubiquitous
     depends-on REQ-SOC-001
     source "AC-008-02, AC-022-02 ; Constraint: Socle ; code : .github/workflows, .github/dependabot.yml"
