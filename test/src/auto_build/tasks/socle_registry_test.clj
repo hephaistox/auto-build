@@ -144,6 +144,9 @@
       (is (re-find #":raison"
                    (sut/malformation #{"REQ-SOC-2"}
                                      (assoc ok :statut :derogation :par "REQ-SOC-2"))))
+      (is (nil? (sut/malformation #{} (assoc ok :statut :sans-objet :raison "Aucun code livré"))))
+      (is (re-find #":sans-objet gives its :raison"
+                   (sut/malformation #{} (assoc ok :statut :sans-objet))))
       (is (re-find #":statut" (sut/malformation #{} (assoc ok :statut :oui))))
       (is (re-find #":issue" (sut/malformation #{} (assoc ok :statut :ecart))))
       (is (re-find #"REQ-SOC-9"
@@ -184,6 +187,21 @@
           (is (th/printed? printed
                            :normalln
                            "Gap: `REQ-DPT-1` « Vérifié » since 2026-12-21 - issue #67")))))
+    (testing "REQ-MNT-016 a requirement without object is counted and told with its date and why"
+      (let [printed (atom [])]
+        (is (nil? (sut/check (th/recording-printers printed)
+                             (project {:adopte ["socle_depot.sysreq"]
+                                       :exigences {"socle_depot.sysreq" {"REQ-DPT-1"
+                                                                         {:statut :sans-objet
+                                                                          :raison "Aucun code livré"
+                                                                          :le "2026-12-21"
+                                                                          :lu dpt}}}})
+                             socle)))
+        (is (th/printed? printed :normalln "1 without object"))
+        (is (th/printed?
+             printed
+             :normalln
+             "Without object: `REQ-DPT-1` « Vérifié » since 2026-12-21 - Aucun code livré"))))
     (testing "REQ-MNT-017 a requirement changed in the socle since read is told with both dates"
       (let [p (project {:adopte ["socle_bibliotheque.sysreq"]
                         :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :tenue
