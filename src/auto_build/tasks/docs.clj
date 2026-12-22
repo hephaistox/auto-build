@@ -49,9 +49,9 @@
    ["arch" "architecture"]])
 
 (defn specy-files
-  "Returns the specy models of `app-dir`, as `[file title]`, in the order of `specy-kinds`."
-  [app-dir]
-  (let [dir (build-filename/create-dir-path app-dir specy-dir)]
+  "Returns the specy models in the directory `specs-dir` of `app-dir`, as `[file title]`, in the order of `specy-kinds`."
+  [app-dir specs-dir]
+  (let [dir (build-filename/create-dir-path app-dir specs-dir)]
     (when (fs/directory? dir)
       (for [[ext title] specy-kinds
             file (sort (map str (fs/glob dir (str "*." ext))))]
@@ -89,12 +89,14 @@
 
 (defn specy-pages
   "Converts the specy models of `app-dir` into codox pages in `dir`. Returns the result map, with the
-  pages in `:specy-pages`."
+  pages in `:specy-pages`. The models are read in `specs-dir`, `specy-dir` by default."
   [res
    {:keys [uri-str]
     :as printers}
    app-dir
-   dir]
+   dir
+   &
+   [specs-dir]]
   (reduce
    (fn [res [file title]]
      (let [md-file (str (fs/path dir (specy-page-name file)))
@@ -112,7 +114,7 @@
              (update res :specy-pages (fnil conj []) md-file))
          res)))
    res
-   (specy-files app-dir)))
+   (specy-files app-dir (or specs-dir specy-dir))))
 
 (def cljs-alias
   "The alias of `deps.edn` a project adds to have its clojurescript documented: it completes the documentation

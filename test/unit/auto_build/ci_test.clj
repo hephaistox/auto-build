@@ -12,8 +12,9 @@
 
 (deftest jvm-test
   (testing
-    "REQ-NFR-001 In the JVM, babashka/fs, babashka/process and cheshire are the only additional dependencies"
-    (is (= #{'babashka/fs 'babashka/process 'cheshire/cheshire}
+    "REQ-NFR-001 In the JVM, the only additional dependencies are libraries built in babashka"
+    (is (= #{'babashka/fs 'babashka/process 'cheshire/cheshire 'hiccup/hiccup
+             'io.github.nextjournal/markdown}
            (set (keys (get-in (edn/read-string (slurp "deps.edn"))
                               [:aliases :for-clj-repl :extra-deps])))))))
 

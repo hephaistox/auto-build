@@ -19,6 +19,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Build clojure uberjars and deliver web applications to their hosting git remote (`uberjar`, `frontend`, `web/prod-build`)
 - Build clojurescript with shadow-cljs, watch it in development (`repl-fe`, `web/dev-repl`, `web/css`)
 - Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
+- Build the web pages of the Specy models alone, for a project with no API to document (`specs-site`): each requirement has its identifier as anchor; the chain of the project publishes them
 - Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, at once for a security fix (`maintenance/upgrade`, `bb deps [--security]`), check that no dependency refers to a local repo (`deps`)
 - Check the dependencies against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`)
 - Check that each link to another site, in what a project deploys, answers (`links`)

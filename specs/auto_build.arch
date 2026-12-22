@@ -124,6 +124,8 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         :: "Pins Hephaistox, dépendances locales et shadow-cljs ; bloquant seulement vers main"
       deploy(1: required Printers printers, 2: required string appDir, 3: required string brancheCible) returns CodeDeSortie
       docs(1: required Printers printers, 2: required string appDir, 3: required string brancheDeDoc, 4: required string aliasCodox) returns CodeDeSortie
+      specsSite(1: required Printers printers, 2: required string appDir, 3: required string repertoireDesModeles, 4: required string repertoireDesPages) returns CodeDeSortie
+        :: "Pages web des modèles Specy, écrites sur le disque ; la chaîne du projet les publie"
       uberjar(1: required Printers printers, 2: required Livrable livrable) returns CodeDeSortie
       repl(1: required Printers printers, 2: required string appDir, 3: required list<string> alias, 4: required int port) returns CodeDeSortie
       clean(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiers, 4: required list<string> repertoires) returns CodeDeSortie
@@ -210,6 +212,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-PRJ-001, REQ-PRJ-002,
                      REQ-PUB-001, REQ-PUB-002, REQ-PUB-006, REQ-PUB-008, REQ-PUB-009,
                      REQ-DOC-001, REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005, REQ-DOC-006, REQ-DOC-007, REQ-DOC-011,
+                     REQ-DOC-012, REQ-DOC-013,
                      REQ-LVR-001, REQ-LVR-002, REQ-LVR-003, REQ-LVR-004, REQ-LVR-005, REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008, REQ-DEV-012,
                      REQ-DEV-009, REQ-DEV-011, REQ-CLI-012,
