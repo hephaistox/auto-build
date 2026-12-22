@@ -25,22 +25,25 @@
                   :statut :tenue
                   :le "2026-12-21"
                   :lu "c33b9d568e8e"}
-   "REQ-BIB-006" {:titre "Changement éprouvé par les consommateurs internes"
+   "REQ-BIB-006"
+   {:titre "Nouveau commit épinglé par un consommateur interne une fois ses contrôles réussis"
+    :statut :tenue
+    :le "2026-12-22"
+    :lu "fb969520d9f2"}
+   "REQ-BIB-008" {:titre "Version candidate publiée seulement depuis un dépôt propre"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "237d2a408c06"}
-   "REQ-BIB-008" {:titre "Version candidate après les consommateurs internes"
-                  :statut :tenue
-                  :le "2026-12-21"
-                  :lu "07d3fb292a00"}
-   "REQ-BIB-009" {:titre "Version issue d'une version candidate"
-                  :statut :tenue
-                  :le "2026-12-21"
-                  :lu "975bb667807b"}
+                  :le "2026-12-22"
+                  :lu "bf69d9daaf7a"}
+   "REQ-BIB-009"
+   {:titre
+    "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"
+    :statut :tenue
+    :le "2026-12-22"
+    :lu "a85deb208885"}
    "REQ-BIB-010" {:titre "Version égale à un commit validé"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "3571237e6251"}
+                  :le "2026-12-22"
+                  :lu "e23da9fb82b6"}
    "REQ-BIB-011" {:titre "Version publiée immuable"
                   :statut :tenue
                   :le "2026-12-21"
@@ -72,8 +75,8 @@
                   :lu "4bcefec472f7"}
    "REQ-CHD-015" {:titre "Essai avant la livraison"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "126e4912c93e"}
+                  :le "2026-12-22"
+                  :lu "b9fe6d0c5f66"}
    "REQ-COD-001" {:titre "Code sans historique des modifications"
                   :statut :tenue
                   :le "2026-12-21"

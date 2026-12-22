@@ -1,0 +1,110 @@
+(ns auto-build.tasks.repo-state
+  "The state of a repository, read with git and the GitHub CLI: what is left in progress locally, on `origin` and on
+  GitHub. Read by `auto-build.tasks.tidy`, for a work to be over, and by `auto-build.tasks.deploy`, for a version
+  candidate to be published."
+  (:require
+   [babashka.process :as p]
+   [cheshire.core    :as json]
+   [clojure.string   :as str]))
+
+(def ok-conclusions
+  "A run that ended so is not a failure: a job left out by its condition is skipped."
+  #{"success" "skipped" "neutral"})
+
+(defn last-runs
+  "The last run of each workflow among `runs` (`gh run list --json workflowName,status,conclusion,createdAt`), by name."
+  [runs]
+  (->> runs
+       (group-by #(get % "workflowName"))
+       (map (fn [[wf rs]] [wf (last (sort-by #(get % "createdAt") rs))]))
+       (into (sorted-map))))
+
+(defn green?
+  "Did the last run of a workflow, completed, end without failure?"
+  [{:strs [status conclusion]}]
+  (and (= "completed" status) (contains? ok-conclusions conclusion)))
+
+(def release-workflow "The workflow publishing a version, by its name." "Release")
+
+(defn findings
+  "What is left in progress, as `[kind detail]` pairs, given the `facts` of the repository: `:status` (lines of
+  `git status --porcelain`), `:stashes`, `:unpushed` (commits), `:local-branches`, `:remote-branches`, `:issues` and
+  `:prs` (`{\"number\" \"title\"}`), `:runs` of the integration branch. The branches of the project are `kept`."
+  [{:keys [status stashes unpushed local-branches remote-branches issues prs runs]} kept]
+  (let [kept (set kept)]
+    (concat (for [l status]
+              [(if (str/starts-with? l "??") "untracked file" "uncommitted change")
+               (str/trim (subs l 2))])
+            (for [s stashes] ["stash" s])
+            (for [c unpushed] ["unpushed commit" c])
+            (for [b local-branches :when (not (kept b))] ["local branch" b])
+            (for [b remote-branches :when (not (kept b))] ["remote branch" b])
+            (for [{:strs [number title]} issues] ["open issue" (str "#" number " " title)])
+            (for [{:strs [number title]} prs] ["open pull request" (str "#" number " " title)])
+            (for [[wf
+                   {:strs [status conclusion]
+                    :as run}]
+                  (last-runs runs)
+                  :when (not (green? run))]
+              ["workflow not green" (str wf " " (if (= "completed" status) conclusion status))]))))
+
+(defn out-lines
+  "The non blank lines printed by `cmd` run in `app-dir`, `nil` when it fails."
+  [app-dir & cmd]
+  (let [{:keys [exit out]} (apply p/shell
+                                  {:dir (str app-dir)
+                                   :out :string
+                                   :err :string
+                                   :continue true}
+                                  cmd)]
+    (when (zero? exit) (remove str/blank? (str/split-lines out)))))
+
+(defn- gh-json
+  [app-dir & cmd]
+  (some-> (apply out-lines app-dir "gh" cmd)
+          seq
+          str/join
+          json/parse-string))
+
+(defn remote-facts
+  "The facts of the repository `app-dir` read on `origin` and GitHub, its runs taken on `integration`. A fact that
+  can't be read is `nil`, not empty."
+  [app-dir integration]
+  {:remote-branches (some->> (out-lines app-dir "git" "ls-remote" "--heads" "origin")
+                             (map #(str/replace % #"^.*\trefs/heads/" "")))
+   :issues (gh-json app-dir "issue" "list" "--state" "open" "--json" "number,title")
+   :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
+   :runs (gh-json app-dir
+                  "run" "list"
+                  "--branch" integration
+                  "--limit" "100"
+                  "--json" "databaseId,workflowName,status,conclusion,createdAt")})
+
+(defn facts
+  "The facts of the repository `app-dir` that `findings` reads, its runs taken on `integration`. Fetches `origin`
+  first, so the commits not pushed are known."
+  [app-dir integration]
+  (out-lines app-dir "git" "fetch" "-q" "--prune" "origin")
+  (merge {:status (out-lines app-dir "git" "status" "--porcelain")
+          :stashes (out-lines app-dir "git" "stash" "list")
+          :unpushed (out-lines app-dir "git" "log" "--branches" "--not" "--remotes" "--oneline")
+          :local-branches
+          (out-lines app-dir "git" "for-each-ref" "--format=%(refname:short)" "refs/heads")}
+         (remote-facts app-dir integration)))
+
+(defn without-release
+  "The `facts` without the runs of the workflow publishing a version."
+  [facts]
+  (update facts :runs (partial remove #(= release-workflow (get % "workflowName")))))
+
+(defn candidate-findings
+  "What keeps the repository of `remote-facts` from giving a version candidate, as `findings` tells it, the runs
+  publishing a version left out. A fact that can't be read is told too: it is not known to be clean."
+  [remote-facts kept]
+  (concat (for [[k label] [[:remote-branches "branches"]
+                           [:issues "issues"]
+                           [:prs "pull requests"]
+                           [:runs "workflow runs"]]
+                :when (nil? (get remote-facts k))]
+            ["not readable on GitHub" label])
+          (findings (without-release remote-facts) kept)))

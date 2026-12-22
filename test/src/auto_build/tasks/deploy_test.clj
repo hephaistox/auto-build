@@ -126,38 +126,53 @@
 
 (deftest consumer-branch-test
   (testing
-    "REQ-PUB-011 an internal consumer integrates on main, an application on the branch it names"
+    "REQ-PUB-012 an internal consumer integrates on main, an application on the branch it names"
     (is (= ["o/a" "main"] (sut/consumer-branch "o/a")))
     (is (= ["o/landing" "la"] (sut/consumer-branch "o/landing@la"))))
-  (testing "REQ-PUB-011 the consumer is told with its integration branch"
+  (testing "REQ-PUB-012 the consumer is told with its integration branch"
     (is (= ["o/l does not pin it on its la"]
-           (sut/candidate-refusals [{:repo "o/l"
-                                     :branch "la"
-                                     :pins #{}
-                                     :validation :success}]
-                                   "abc")))))
+           (sut/consumer-refusals [{:repo "o/l"
+                                    :branch "la"
+                                    :pins #{}
+                                    :validation :success}]
+                                  "abc")))))
 
 (deftest version-refusals-test
-  (let [states (fn [& ss] (constantly ss))
-        ok {:repo "o/a"
+  (let [ok {:repo "o/a"
             :pins #{"abc"}
-            :validation :success}]
+            :validation :success}
+        not-called #(throw (ex-info "Not to be read" {}))
+        candidate (fn [ci? & found]
+                    (sut/version-refusals "1.0.0-rc.1"
+                                          "abc"
+                                          []
+                                          ci?
+                                          {:repo-findings (constantly found)
+                                           :consumer-states not-called}))
+        final (fn [tags & states]
+                (sut/version-refusals "1.0.0"
+                                      "abc" tags
+                                      true {:repo-findings not-called
+                                            :consumer-states (constantly states)}))]
     (testing "REQ-PUB-010 a version is published by the chain only"
       (is (= ["a version is published by the chain only: run the Release workflow"]
-             (sut/version-refusals "1.0.0-rc.1" "abc" [] false (states ok)))))
+             (candidate false))))
     (testing
-      "REQ-PUB-011 a candidate once every internal consumer pins its commit on its validated main"
-      (is (empty? (sut/version-refusals "1.0.0-rc.1" "abc" [] true (states ok))))
+      "REQ-PUB-011 a candidate once the repository is clean, without waiting for the consumers"
+      (is (empty? (candidate true)))
+      (is (= ["the repository is not clean, open issue: #3 Bug"]
+             (candidate true ["open issue" "#3 Bug"]))))
+    (testing "REQ-PUB-012 a final version only on the commit of one of its candidates"
+      (is (empty? (final ["1.0.0-rc.2"] ok)))
+      (is (re-find #"publish a candidate first" (first (final ["0.9.0-rc.1"] ok)))))
+    (testing
+      "REQ-PUB-012 a final version once every internal consumer pins its commit on its validated branch"
       (is (= ["o/b does not pin it on its main" "o/c has not validated its main"]
-             (sut/version-refusals "1.0.0-rc.1"
-                                   "abc" []
-                                   true (states ok
-                                                {:repo "o/b"
-                                                 :pins #{"old"}
-                                                 :validation :success}
-                                                {:repo "o/c"
-                                                 :pins #{"abc"}
-                                                 :validation :run-failed})))))
-    (testing "REQ-PUB-012 a version only on the commit of one of its candidates"
-      (is (empty? (sut/version-refusals "1.0.0" "abc" ["1.0.0-rc.2"] true (states))))
-      (is (= 1 (count (sut/version-refusals "1.0.0" "abc" ["0.9.0-rc.1"] true (states))))))))
+             (final ["1.0.0-rc.1"]
+                    ok
+                    {:repo "o/b"
+                     :pins #{"old"}
+                     :validation :success}
+                    {:repo "o/c"
+                     :pins #{"abc"}
+                     :validation :run-failed}))))))

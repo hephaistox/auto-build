@@ -1,13 +1,14 @@
 (ns auto-build.tasks.deploy
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.cmd        :as    build-cmd
-                             :refer [analyze-if-success analyze-res execute-if-success]]
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [babashka.process         :as p]
-   [clojure.edn              :as edn]
-   [clojure.string           :as str]
-   [clojure.walk             :as walk]))
+   [auto-build.os.cli-opts      :as build-cli-opts]
+   [auto-build.os.cmd           :as    build-cmd
+                                :refer [analyze-if-success analyze-res execute-if-success]]
+   [auto-build.os.exit-codes    :as build-exit-codes]
+   [auto-build.tasks.repo-state :as repo-state]
+   [babashka.process            :as p]
+   [clojure.edn                 :as edn]
+   [clojure.string              :as str]
+   [clojure.walk                :as walk]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -140,9 +141,9 @@
                          (or (apply gh-out "-R" repo (rest (gh-run-list-cmd branch head))) "")))))
        :no-run)}))
 
-(defn candidate-refusals
-  "Why the commit `sha` can't become a version candidate, given the `states` of the internal consumers: each must pin it
-  on its main, validated (socle:REQ-BIB-008)."
+(defn consumer-refusals
+  "Why the commit `sha` can't become a final version, given the `states` of the internal consumers: each must pin it
+  on its integration branch, validated (socle:REQ-BIB-009)."
   [states sha]
   (for [{:keys [repo branch pins validation]} states
         :let [branch (or branch "main")
@@ -153,14 +154,17 @@
     (str repo " " why)))
 
 (defn version-refusals
-  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate the
-  internal consumers have not proven (`consumer-states`, a function, called for a candidate only), a version not issued
-  from a candidate (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009, socle:REQ-CHD-015)."
-  [tag sha tags-at-head ci? consumer-states]
+  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate from
+  a repository not clean (`repo-findings`, a function, called for a candidate only), a final version not issued from a
+  candidate, or that the internal consumers have not proven (`consumer-states`, a function, called for a final version
+  only) (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009, socle:REQ-CHD-015)."
+  [tag sha tags-at-head ci? {:keys [repo-findings consumer-states]}]
   (concat (when-not ci? ["a version is published by the chain only: run the Release workflow"])
           (if (candidate? tag)
-            (candidate-refusals (consumer-states) sha)
-            (when-not (candidate-of tag tags-at-head)
+            (for [[kind detail] (repo-findings)]
+              (str "the repository is not clean, " kind ": " detail))
+            (if (candidate-of tag tags-at-head)
+              (consumer-refusals (consumer-states) sha)
               [(str "the commit is not the one of a published candidate "
                     tag
                     "-rc.<n>: publish a candidate first")]))))
@@ -252,8 +256,10 @@
   "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
   `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
   version never changes: an existing tag fails the task. Run by the chain only; a version candidate
-  (`<version>-rc.<n>`) once each internal consumer of `consumers` (`owner/name`, or `owner/name@branch`) pins its
-  commit, under `coordinate`, on its validated integration branch; a version on the commit of one of its candidates. Returns an exit code."
+  (`<version>-rc.<n>`) once the repository is clean on GitHub, its branches being the target one and the `kept` ones
+  (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
+  `consumers` (`owner/name`, or `owner/name@branch`) pins it, under `coordinate`, on its validated integration branch.
+  Returns an exit code."
   ([printers app-dir target-branch-name current-task]
    (deploy printers app-dir target-branch-name current-task {}))
   ([{:keys [errorln title uri-str]
@@ -261,7 +267,8 @@
     app-dir
     target-branch-name
     current-task
-    {:keys [consumers coordinate]}]
+    {:keys [consumers coordinate kept]
+     :or {kept ["gh-pages"]}}]
    (if-let [exit-code (build-cli-opts/enter cli-opts current-task)]
      exit-code
      (let [title-msg (str "Deploy version " (uri-str tag))]
@@ -279,7 +286,11 @@
                          sha
                          tags-at-head
                          (in-ci?)
-                         #(map (fn [repo] (consumer-state repo (symbol coordinate))) consumers))]
+                         {:repo-findings #(repo-state/candidate-findings
+                                           (repo-state/remote-facts app-dir target-branch-name)
+                                           (cons target-branch-name kept))
+                          :consumer-states
+                          #(map (fn [repo] (consumer-state repo (symbol coordinate))) consumers)})]
            (if (seq refusals)
              (do (doseq [r refusals] (errorln "Not published:" r)) build-exit-codes/general-errors)
              (-> (deploy* printers target-branch-name app-dir)
