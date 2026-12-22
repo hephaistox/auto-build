@@ -78,7 +78,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3; do
             if bb deps ${{ inputs.security && '--security' || '' }} 2>&1 | tee "$RUNNER_TEMP/deps.log"; then exit 0; fi
-            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|HTTP 429|status code: 429|Too Many Requests' \
+            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests' \
               "$RUNNER_TEMP/deps.log" || exit 1
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"

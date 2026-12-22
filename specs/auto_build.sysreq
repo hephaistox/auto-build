@@ -1095,8 +1095,8 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
   REQ-NFR-009 "Téléchargements de la chaîne CI repris" : unwanted
     depends-on REQ-SOC-002, REQ-MNT-002
     source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
-    :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un test qui échoue ou un pin en retard n'est pas
-        repris"
+    :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un refus est une erreur 429, une panne une
+        erreur 5xx. Un test qui échoue ou un pin en retard n'est pas repris"
     "Si une source de dépendances refuse un téléchargement ou ne répond pas, alors la chaîne CI d'auto-build doit
      réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
      exécution à l'autre et en passant par un miroir de Maven Central, Maven Central restant en secours."

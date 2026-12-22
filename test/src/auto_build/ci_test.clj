@@ -126,7 +126,7 @@
       (is (re-find (re-pattern
                     (str "for attempt in 1 2 3; do\n            if " command "[^\n]* 2>&1"))
                    wf))
-      (is (str/includes? wf "status code: 429")))))
+      (is (str/includes? wf "(HTTP|status code:) (429|5[0-9][0-9])")))))
 
 (deftest vulnerabilities-test
   (let [wf (workflow "vulnerabilities.yml")]
