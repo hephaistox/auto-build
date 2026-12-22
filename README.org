@@ -49,3 +49,8 @@ availability set forth in the Eclipse Public License, v. 2.0 are satisfied: GNU 
 or any later version.
 
 Copyright © 2020-2025 Hephaistox
+
+** Images
+| File | Subject | Provenance | Licence |
+|------+---------+------------+---------|
+| [[file:docs/img/automaton_duck.png][automaton_duck.png]] | Imaginary interior of Vaucanson's digesting duck | /Scientific American/, 21 January 1899, engraving signed "A. Konby" (uncertain reading), see [[https://commons.wikimedia.org/wiki/File:Digesting_Duck.jpg][Wikimedia Commons]]; caption removed, resized | Public domain in the United States (copyright expired) |

@@ -80,11 +80,10 @@
                   :lu "bc96822f00fb"}
    "REQ-COD-002"
    {:titre "Bibliothèques de l'organisation d'abord"
-    :statut :tenue
-    :par "REQ-SOC-003"
-    :le "2026-12-22"
+    :statut :sans-objet
     :raison
-    "auto-build est un outil de la chaîne d'intégration, pas du code d'application : les bibliothèques de l'organisation, faites pour les applications, n'ont rien qu'il puisse réutiliser sans dépendre d'un projet qu'il construit"
+    "auto-build est un outil de la chaîne d'intégration, pas du code d'application : les bibliothèques de l'organisation, faites pour les applications, n'ont rien qu'il puisse réutiliser sans dépendre d'un projet qu'il construit (REQ-SOC-003)"
+    :le "2026-12-22"
     :lu "a5fd653cfd45"}
    "REQ-DPT-001" {:titre "Chaque changement vérifié"
                   :statut :tenue
@@ -100,12 +99,16 @@
                   :lu "6e1ec0036c51"}
    "REQ-DPT-004" {:titre "Conformité au socle tenue à jour"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "82e27bcdaa89"}
+                  :le "2026-12-22"
+                  :lu "71f14a067a74"}
    "REQ-DPT-005" {:titre "Dépôt propre en fin de travail"
                   :statut :tenue
                   :le "2026-12-22"
                   :lu "8a79c29ac284"}
+   "REQ-DPT-006" {:titre "Images livrées sans donnée personnelle cachée"
+                  :statut :tenue
+                  :le "2026-12-22"
+                  :lu "0d22ea01b9d5"}
    "REQ-EXP-002" {:titre "Licence des ressources livrées"
                   :statut :tenue
                   :le "2026-12-21"
@@ -151,8 +154,10 @@
                   :le "2026-12-21"
                   :lu "85793f7bbfaa"}
    "REQ-MAJ-009" {:titre "Dépendances internes à jour exigées sur la branche d'intégration"
-                  :statut :tenue
-                  :le "2026-12-21"
+                  :statut :sans-objet
+                  :raison
+                  "auto-build ne dépend d'aucune bibliothèque de l'organisation (REQ-SOC-003)"
+                  :le "2026-12-22"
                   :lu "61054d0cd02c"}
    "REQ-SEC-012" {:titre "Aucun secret exposé"
                   :statut :tenue
