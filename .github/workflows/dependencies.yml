@@ -6,7 +6,7 @@ name: Dependencies
 # (.github/dependabot.yml). The changes are
 # proposed on the `deps/weekly` branch with a pull request, « Commit validation » and « Dependencies up to date » are run on that branch
 # (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
-# on main when it succeeds (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
+# on the integration branch, the default one (main for a library, la for an application), when it succeeds (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -124,14 +124,17 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     steps:
-      - name: Merge the validated upgrade on main
+      - name: Merge the validated upgrade
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.upgrade.outputs.number }}
-        # The merge, made by the token of this workflow, triggers no workflow on main, and its commit is a new one:
-        # its checks are started by hand, so the head of main is validated, as a version requires (socle:REQ-BIB-010)
+        # The merge, made by the token of this workflow, triggers no workflow, and its commit is a new one:
+        # its checks are started by hand, so the head of the branch is validated, as a version requires (socle:REQ-BIB-010)
         run: |
           gh pr merge "$PR" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
-          gh workflow run commit_validation.yml --ref main -R "$GITHUB_REPOSITORY"
-          gh workflow run deps_check.yml --ref main -R "$GITHUB_REPOSITORY"
-          gh workflow run vulnerabilities.yml --ref main -R "$GITHUB_REPOSITORY"
+          branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
+          for w in commit_validation deps_check vulnerabilities audit; do
+            # the audit, when the project has one: its Deploy waits for it
+            if [ "$w" = audit ] && ! gh workflow view audit.yml -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then continue; fi
+            gh workflow run "$w.yml" --ref "$branch" -R "$GITHUB_REPOSITORY"
+          done

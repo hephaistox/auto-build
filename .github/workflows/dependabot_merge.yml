@@ -1,5 +1,5 @@
 name: Dependabot merge
-# A Dependabot pull request, security fix or weekly version update, is merged on main as soon as
+# A Dependabot pull request, security fix or weekly version update, is merged on the integration branch, the default one (main for a library, la for an application), as soon as
 # « Commit validation » succeeds on its head commit (socle:REQ-MAJ-003,
 # socle:REQ-MAJ-006, auto-build:REQ-SOC-002). Dependabot's pushes run « Commit validation » like any push; this workflow runs afterwards, with a token that can merge.
 on:
@@ -18,7 +18,7 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     steps:
-      - name: Merge the validated Dependabot pull request on main
+      - name: Merge the validated Dependabot pull request
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -28,8 +28,11 @@ jobs:
                  --json number,headRefOid -q ".[] | select(.headRefOid == \"$SHA\") | .number")
           if [ -z "$pr" ]; then echo "No open Dependabot pull request on $BRANCH at $SHA"; exit 0; fi
           gh pr merge "$pr" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
-          # The merge, made by the token of this workflow, triggers no workflow on main, and its commit is a new one:
-          # its checks are started by hand, so the head of main is validated, as a version requires (socle:REQ-BIB-010)
-          gh workflow run commit_validation.yml --ref main -R "$GITHUB_REPOSITORY"
-          gh workflow run deps_check.yml --ref main -R "$GITHUB_REPOSITORY"
-          gh workflow run vulnerabilities.yml --ref main -R "$GITHUB_REPOSITORY"
+          # The merge, made by the token of this workflow, triggers no workflow, and its commit is a new one:
+          # its checks are started by hand, so the head of the branch is validated, as a version requires (socle:REQ-BIB-010)
+          branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
+          for w in commit_validation deps_check vulnerabilities audit; do
+            # the audit, when the project has one: its Deploy waits for it
+            if [ "$w" = audit ] && ! gh workflow view audit.yml -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then continue; fi
+            gh workflow run "$w.yml" --ref "$branch" -R "$GITHUB_REPOSITORY"
+          done

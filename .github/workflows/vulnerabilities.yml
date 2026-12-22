@@ -3,12 +3,12 @@ name: Vulnerabilities
 # Fails when a dependency the project delivers, Maven or npm, has a published vulnerability of critical or high
 # severity (`bb vulns`; those of the tools and of the npm development packages are told as warnings), on every push and every morning, so a vulnerable
 # dependency is seen as soon as it comes in or is found (socle:REQ-MAJ-004, socle:REQ-SEC-014, auto-build:REQ-MNT-021).
-# A failure on main starts « Dependencies » as a security fix, which proposes the upgrade without waiting 7 days
+# A failure on the integration branch, the default one (main for a library, la for an application), starts « Dependencies » as a security fix, which proposes the upgrade without waiting 7 days
 # (socle:REQ-MAJ-003, socle:REQ-MAJ-007). An advisory accepted after review is declared in vulns-ignore.edn.
 on:
   push:
     branches: '**'
-  # every morning too, on main: an advisory published since the last push is seen
+  # every morning too, on the default branch: an advisory published since the last push is seen
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
@@ -59,10 +59,12 @@ jobs:
             echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"
             sleep $((attempt * 30))
           done
-      - name: Propose a fixed version to main
+      - name: Propose a fixed version
         # The GitHub actions get theirs from Dependabot; the Clojure dependencies from « Dependencies », which
-        # upgrades them all, a security fix not waiting 7 days, and proposes the result to main
-        if: failure() && (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
+        # upgrades them all, a security fix not waiting 7 days, and proposes the result to the integration branch
+        if: failure() && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run dependencies.yml --ref main -f security=true -R "$GITHUB_REPOSITORY"
+        run: |
+          branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
+          gh workflow run dependencies.yml --ref "$branch" -f security=true -R "$GITHUB_REPOSITORY"

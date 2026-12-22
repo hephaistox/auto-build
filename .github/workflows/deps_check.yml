@@ -7,7 +7,7 @@ name: Dependencies up to date
 # commit or a local directory: it is told, not blocked. On la, the branch of an application before production, the
 # check only tells.
 # The conformity registry to the socle (specs/socle.edn) is checked too (auto-build:REQ-MNT-016 to 018). Once a week,
-# and on main, its requirements to classify are listed in one issue, closed when none is left (auto-build:REQ-MNT-020):
+# and on the default branch, its requirements to classify are listed in one issue, closed when none is left (auto-build:REQ-MNT-020):
 # a change of the socle triggers nothing in the projects, the week catches it.
 # « Dependencies » calls it on the branch it proposes, before merging it: a pull request opened and merged with the
 # token of a workflow triggers no workflow, neither on the pull request nor on main (auto-build:REQ-SOC-002). It runs
@@ -83,7 +83,7 @@ jobs:
         # Kept up to date even when the check fails; untouched when the socle can't be read (auto-build:REQ-MNT-020)
         if: >-
           always() && hashFiles('specs/socle.edn') != '' && inputs.ref == '' &&
-          (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
+          (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

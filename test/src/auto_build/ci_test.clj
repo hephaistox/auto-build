@@ -127,12 +127,14 @@
 (deftest vulnerabilities-test
   (let [wf (workflow "vulnerabilities.yml")]
     (testing
-      "REQ-MNT-021 every push and every morning, the dependencies are checked; a failure on main proposes a fix at once"
-      (is (includes-all? wf
-                         ["branches: '**'"
-                          "cron: '0 4 * * *'"
-                          "bb vulns"
-                          "gh workflow run dependencies.yml --ref main -f security=true"])))))
+      "REQ-MNT-021 every push and every morning, the dependencies are checked; a failure on the integration branch proposes a fix at once"
+      (is (includes-all?
+           wf
+           ["branches: '**'"
+            "cron: '0 4 * * *'"
+            "bb vulns"
+            "-q .defaultBranchRef.name"
+            "gh workflow run dependencies.yml --ref \"$branch\" -f security=true"])))))
 
 (deftest release-test
   (let [wf (workflow "release.yml")]
@@ -169,13 +171,13 @@
 
 (deftest merge-validated-on-main-test
   (testing
-    "REQ-SOC-002 a merge by a workflow, which triggers no workflow, starts the checks of main by hand"
+    "REQ-SOC-002 a merge by a workflow, which triggers no workflow, starts the checks of the integration branch by hand"
     (doseq [wf ["dependencies.yml" "dependabot_merge.yml"]]
       (is (includes-all? (workflow wf)
                          ["actions: write"
-                          "gh workflow run commit_validation.yml --ref main"
-                          "gh workflow run deps_check.yml --ref main"
-                          "gh workflow run vulnerabilities.yml --ref main"])
+                          "-q .defaultBranchRef.name"
+                          "for w in commit_validation deps_check vulnerabilities audit"
+                          "gh workflow run \"$w.yml\" --ref \"$branch\""])
           wf))
     (is (str/includes? (workflow "commit_validation.yml") "workflow_dispatch:"))))
 
@@ -190,4 +192,4 @@
                           "gh issue edit"
                           "gh issue create"
                           "gh issue close"
-                          "github.ref_name == 'main'"])))))
+                          "github.ref_name == github.event.repository.default_branch"])))))
