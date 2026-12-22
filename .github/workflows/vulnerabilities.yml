@@ -1,7 +1,7 @@
 name: Vulnerabilities
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
-# Fails when a dependency the project delivers, or an npm package, has a published vulnerability of critical or high
-# severity (`bb vulns`; those of the tools are told as warnings), on every push and every morning, so a vulnerable
+# Fails when a dependency the project delivers, Maven or npm, has a published vulnerability of critical or high
+# severity (`bb vulns`; those of the tools and of the npm development packages are told as warnings), on every push and every morning, so a vulnerable
 # dependency is seen as soon as it comes in or is found (socle:REQ-MAJ-004, socle:REQ-SEC-014, auto-build:REQ-MNT-021).
 # A failure on main starts « Dependencies » as a security fix, which proposes the upgrade without waiting 7 days
 # (socle:REQ-MAJ-003, socle:REQ-MAJ-007). An advisory accepted after review is declared in vulns-ignore.edn.

@@ -5,7 +5,8 @@
     of its aliases and of its bb tooling (`bb.edn`), looked up in OSV.dev, which gathers the GitHub, NVD and ecosystem
     advisories; public, no token needed. A critical or high vulnerability in what the project delivers fails; one in a
     tool, never delivered, is told as a warning. An advisory without a severity counts as high.
-  - npm: `npm audit` over the packages of `package-lock.json`, when there is one.
+  - npm: `npm audit` over the packages of `package-lock.json`, when there is one, with the same rule: a critical or high
+    vulnerability in a delivered package fails, one in a development package (`devDependencies`) is told as a warning.
 
   An advisory accepted after review goes in `vulns-ignore.edn`, `{\"GHSA-...\" \"its reason\"}`: it is then told, not
   failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time."
@@ -139,23 +140,51 @@
                   :else :warnings))
               found)))
 
+(defn npm-found
+  "The advisories of `report`, the output of `npm audit --json` parsed, `{:dep :id :advisory}` each as `classify` reads
+  them, `:dep` being the package and the vulnerable versions; `nil` when `report` is not the one of an audit."
+  [report]
+  (when-let [vulnerabilities (get report "vulnerabilities")]
+    (->> (vals vulnerabilities)
+         (mapcat #(get % "via"))
+         ;; a string names another vulnerable package, whose advisories are listed under it
+         (filter map?)
+         (map (fn [{:strs [name range url title severity]}]
+                {:dep (str name " " range)
+                 :id (last (str/split (str url) #"/"))
+                 :advisory {"summary" title
+                            "database_specific" {"severity" severity}}}))
+         distinct)))
+
 (defn- npm-audit
-  "Runs `npm audit` in `app-dir` when it has a `package-lock.json`: `true` when a critical or high vulnerability is found."
-  [{:keys [normalln errorln]} app-dir]
-  (when (fs/exists? (fs/path app-dir "package-lock.json"))
-    (let [{:keys [exit out]} (p/shell {:dir (str app-dir)
-                                       :out :string
-                                       :continue true}
-                                      "npm audit --audit-level=high --omit=dev")]
-      (normalln "npm:" (last (str/split-lines (str out))))
-      (when-not (zero? exit) (errorln "npm audit found a critical or high vulnerability") true))))
+  "The advisories `npm audit` finds in the packages of the `package-lock.json` of `app-dir`, with the `args`."
+  [app-dir & args]
+  (let [{:keys [out]} (apply p/shell
+                             {:dir (str app-dir)
+                              :out :string
+                              :continue true}
+                             "npm" "audit"
+                             "--json" args)
+        report (try (json/parse-string out) (catch Exception _ nil))]
+    (or (npm-found report)
+        (throw (ex-info "npm audit did not answer" {:error (get report "message")})))))
+
+(defn npm-classify
+  "The advisories `found` in all the npm packages, split as `classify` does: those also in `delivered`, found without
+  the development packages, can block."
+  [found delivered ignored]
+  (let [delivered (set delivered)
+        {in true
+         out false}
+        (group-by #(contains? delivered %) found)]
+    (merge-with into
+                (classify in ignored (map #(str/split (:dep %) #" " 2) in))
+                (classify out ignored #{}))))
 
 (defn vulns
   "Checks the dependencies of `app-dir` against the published vulnerabilities. Returns an exit code: 1 when a
-  dependency the project delivers, or an npm package, has a critical or high one."
-  [{:keys [title errorln normalln uri-str]
-    :as printers}
-   app-dir]
+  dependency the project delivers, Maven or npm, has a critical or high one."
+  [{:keys [title errorln normalln uri-str]} app-dir]
   (title "Known vulnerabilities of the dependencies")
   (let [ignore-file (fs/path app-dir "vulns-ignore.edn")
         ignored (if (fs/exists? ignore-file) (edn/read-string (slurp (str ignore-file))) {})
@@ -166,18 +195,23 @@
                 {:dep (str n " " v)
                  :id id
                  :advisory (advisory id)})
-        {:keys [accepted blocking warnings]} (classify found ignored delivered)
+        npm? (fs/exists? (fs/path app-dir "package-lock.json"))
+        {:keys [accepted blocking warnings]}
+        (merge-with into
+                    (classify found ignored delivered)
+                    (when npm?
+                      (npm-classify (npm-audit app-dir) (npm-audit app-dir "--omit=dev") ignored)))
         line (fn [{:keys [dep id advisory]}]
                [(uri-str id) (severity advisory) "in" dep "-" (get advisory "summary")])]
     (normalln (count delivered)
               "delivered and"
               (count tools)
               "tool Maven dependencies checked against OSV.dev")
+    (when npm? (normalln "npm packages, development ones included, checked by npm audit"))
     (doseq [{:keys [id]
              :as a}
             accepted]
       (apply normalln "Accepted:" (concat (line a) ["-" (get ignored id)])))
     (doseq [a warnings] (apply normalln "Warning:" (line a)))
     (doseq [a blocking] (apply errorln "Vulnerable:" (line a)))
-    (let [npm-failed (npm-audit printers app-dir)]
-      (if (or (seq blocking) npm-failed) build-exit-codes/general-errors build-exit-codes/ok))))
+    (if (seq blocking) build-exit-codes/general-errors build-exit-codes/ok)))

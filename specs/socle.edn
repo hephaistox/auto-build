@@ -124,8 +124,8 @@
                   :lu "5451af40da0b"}
    "REQ-MAJ-004" {:titre "Failles cherchées à chaque changement"
                   :statut :tenue
-                  :le "2026-12-21"
-                  :lu "1be0c7f1ac61"}
+                  :le "2026-12-22"
+                  :lu "6ee54855932b"}
    "REQ-MAJ-005" {:titre "Mise à jour vérifiée avant d'être fusionnée"
                   :statut :tenue
                   :le "2026-12-21"

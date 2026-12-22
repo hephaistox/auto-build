@@ -702,8 +702,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         gravité compte comme haute. Un échec sur main lance la mise à jour des dépendances en correctif de sécurité"
     "Quand un changement est poussé, et chaque matin, la chaîne d'un projet doit chercher dans OSV.dev les
      vulnérabilités publiées de chaque dépendance Maven qu'il livre, de ses alias et de son outillage bb, et, avec
-     npm audit, de ses paquets npm ; elle doit échouer sur une vulnérabilité de gravité critique ou haute d'une
-     dépendance livrée ou d'un paquet npm, et, sur main, lancer la mise à jour de ses dépendances sans délai."
+     npm audit, de ses paquets npm, ceux de développement compris ; elle doit échouer sur une vulnérabilité de gravité
+     critique ou haute d'une dépendance livrée, Maven ou npm, signaler les autres sans échouer, et, en cas d'échec sur
+     main, lancer la mise à jour de ses dépendances sans délai."
     priority must
 
   REQ-MNT-022 "Délai avant d'adopter une version externe" : ubiquitous

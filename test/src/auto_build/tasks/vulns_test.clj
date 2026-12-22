@@ -49,3 +49,32 @@
       (is (= ["G-2" "G-3"] (map :id (:warnings res)))))
     (testing "REQ-MNT-021 an advisory accepted after review is told, not failed on"
       (is (= ["G-4"] (map :id (:accepted res)))))))
+
+(deftest npm-test
+  (let [via (fn [n id sev]
+              {"name" n
+               "range" "<2.0.0"
+               "url" (str "https://github.com/advisories/" id)
+               "title" "T"
+               "severity" sev})
+        report {"vulnerabilities" {"a" {"via" [(via "a" "G-1" "high") (via "a" "G-2" "moderate")]}
+                                   "b" {"via" ["a"]}
+                                   "d" {"via" [(via "d" "G-3" "critical")]}}}
+        delivered (update report "vulnerabilities" dissoc "d")
+        found (sut/npm-found report)]
+    (testing
+      "REQ-MNT-021 each advisory of npm audit once, a package vulnerable by another one left out"
+      (is (= [["a <2.0.0" "G-1"] ["a <2.0.0" "G-2"] ["d <2.0.0" "G-3"]]
+             (map (juxt :dep :id) found))))
+    (testing "REQ-MNT-021 a report without vulnerability is empty, the one of a failed audit is nil"
+      (is (= [] (sut/npm-found {"vulnerabilities" {}})))
+      (is (nil? (sut/npm-found {"message" "ENOTFOUND"}))))
+    (testing
+      "socle:REQ-MAJ-004 a critical or high advisory of a delivered npm package blocks, one of a development package warns"
+      (let [res (sut/npm-classify found (sut/npm-found delivered) {})]
+        (is (= ["G-1"] (map :id (:blocking res))))
+        (is (= #{"G-2" "G-3"} (set (map :id (:warnings res)))))))
+    (testing "socle:REQ-MAJ-004 an advisory accepted after review does not block, for npm too"
+      (let [res (sut/npm-classify found (sut/npm-found delivered) {"G-1" "reviewed"})]
+        (is (empty? (:blocking res)))
+        (is (= ["G-1"] (map :id (:accepted res))))))))
