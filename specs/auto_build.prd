@@ -542,7 +542,7 @@ product "auto-build" {
       }
       US-023 "En tant que mainteneur, je veux vérifier d'une commande que mon dépôt est propre, afin de savoir qu'un travail est vraiment terminé." {
         acceptance-criteria {
-          AC-023-01 "bb tidy affiche ce qui reste en cours (modification, fichier non suivi, remise de côté, commit non poussé, branche en trop en local ou sur GitHub, issue ou pull request ouverte, workflow pas vert sur la branche d'intégration) et échoue s'il y en a ; une publication qui n'attend que ses consommateurs est affichée à part, le projet étant dit en ordre"
+          AC-023-01 "bb tidy affiche ce qui reste en cours (modification, fichier non suivi, remise de côté, commit non poussé, branche en trop en local ou sur GitHub, issue ou pull request ouverte, workflow pas vert sur la branche d'intégration, non-conformité au socle) et échoue s'il y en a ; une publication qui n'attend que ses consommateurs est affichée à part, le projet étant dit en ordre"
         }
       }
     }

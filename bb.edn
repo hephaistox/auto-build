@@ -107,7 +107,7 @@
              exit)}
   tidy
   {:doc
-   "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green"
+   "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green, the socle followed"
    :requires [[auto-build.tasks.tidy :as build-tidy] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-tidy/tidy level1-header "." "main" ["gh-pages"] release-consumers)
              exit)}

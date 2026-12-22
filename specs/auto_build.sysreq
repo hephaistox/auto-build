@@ -735,15 +735,21 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     priority must
 
   REQ-MNT-024 "Dépôt propre" : event-driven
-    source "AC-023-01 ; socle:REQ-DPT-005 ; code : src/auto_build/tasks/tidy.clj, src/auto_build/tasks/repo_state.clj, bb.edn:tidy"
+    depends-on REQ-MNT-016
+    source "AC-023-01 ; socle:REQ-DPT-004, socle:REQ-DPT-005 ; code : src/auto_build/tasks/tidy.clj, src/auto_build/tasks/repo_state.clj, src/auto_build/tasks/socle_registry.clj:findings, bb.edn:tidy"
     :: "Lu avec git et la CLI GitHub ; origin est d'abord relu, pour connaître les commits non poussés. La branche
         d'intégration et les branches gardées sont données dans la tâche du bb.edn (main et gh-pages ici ; la et main
         pour une application). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
-        est lue dans le journal de la publication (REQ-PUB-012), l'état des consommateurs déclarés sur GitHub"
+        est lue dans le journal de la publication (REQ-PUB-012), l'état des consommateurs déclarés sur GitHub. La conformité au socle est celle du registre :
+        le contrôle des dépendances ne fait que signaler une exigence à classer (REQ-MNT-017), pour ne pas bloquer un
+        projet à chaque évolution du socle ; un travail, lui, n'est pas terminé tant qu'elle ne l'est pas. Une
+        dérogation et une exigence sans objet sont conformes, un écart ne l'est pas. Un socle illisible n'est pas
+        supposé respecté"
     "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,
      fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
-     d'intégration et les branches gardées, issue et pull request ouverte, et workflow dont la dernière exécution sur
-     la branche d'intégration n'a pas réussi, puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
+     d'intégration et les branches gardées, issue et pull request ouverte, workflow dont la dernière exécution sur
+     la branche d'intégration n'a pas réussi, et non-conformité au socle (registre absent, exigence à classer, modifiée
+     depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
      publication d'une version finale n'a été refusée qu'à cause des consommateurs internes, auto-build doit l'afficher à part de l'état du
      projet, en nommant les consommateurs pas encore à jour, et terminer avec le code 1."
     priority should

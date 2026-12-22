@@ -271,6 +271,49 @@
      (do (normalln "No conformity registry: the requirements of the socle are not followed") nil))))
 
 ;; ********************************************************************************
+;; *** Conformity
+;; ********************************************************************************
+
+(defn- review-findings
+  "What keeps a project from conforming to the socle, as `[kind detail]` pairs, given its `reviewed` registry."
+  [{:keys [to-classify changed gone misplaced malformed classified]}]
+  (let [titled (fn [id title] (str id " « " title " »"))]
+    (concat
+     (for [[id {:keys [title]}] to-classify] ["socle requirement to classify" (titled id title)])
+     (for [[id {:keys [title]}] changed] ["socle requirement changed since read" (titled id title)])
+     (for [[id] gone] ["socle requirement no longer applying" id])
+     (for [[id {:keys [file]}] misplaced] ["socle requirement moved" (str id " is now in " file)])
+     (for [[id why] malformed] ["malformed entry of the socle registry" (str id ": " why)])
+     (for [[id {:keys [title statut issue]}] classified
+           :when (= :ecart statut)]
+       ["socle requirement in gap" (str (titled id title) " - issue #" issue)]))))
+
+(defn findings
+  "What keeps `app-dir` from conforming to the `main` of the socle, as `[kind detail]` pairs, empty when it does: no
+  registry, a requirement not classified as it is now, in gap, malformed, or cited and not in the socle. A socle that
+  can't be read is told too: the project is not known to conform."
+  ([app-dir] (findings app-dir socle/socle-url))
+  ([app-dir url]
+   (if-let [registry (read-registry app-dir)]
+     (let [tmp (fs/create-temp-dir)]
+       (try (if-let [{:keys [dir]} (socle/clone! url tmp app-dir)]
+              (let [{:keys [files missing without-includes]} (applicable-files dir
+                                                                               (:adopte registry))
+                    defined (socle/socle-definitions dir)]
+                ;; Realized before the clone is deleted
+                (vec (concat (for [f missing] ["not a file of the socle" f])
+                             (for [f without-includes] ["file of the socle without its includes" f])
+                             (for [[id cited-in] (socle/cited-ids app-dir)
+                                   :when (not (contains? defined id))]
+                               ["cited, not in the socle" (str id " in " (str/join ", " cited-in))])
+                             (review-findings (review (socle-requirements dir files)
+                                                      registry
+                                                      (project-requirements app-dir))))))
+              [["socle not readable" url]])
+            (finally (fs/delete-tree tmp))))
+     [["no conformity registry to the socle" registry-path]])))
+
+;; ********************************************************************************
 ;; *** Tasks
 ;; ********************************************************************************
 

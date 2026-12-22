@@ -239,6 +239,59 @@
                              "/nonexistent")))
         (is (th/printed? printed :normalln "Can't read /nonexistent"))))))
 
+(deftest findings-test
+  (let [socle (socle-repo)
+        entry (fn [id m]
+                (merge {:statut :tenue
+                        :le "2026-12-21"
+                        :lu (fingerprint-of socle id)}
+                       m))
+        found (fn [adopted exigences]
+                (sut/findings (project {:adopte adopted
+                                        :exigences exigences})
+                              socle))
+        depot (fn [m] {"socle_depot.sysreq" {"REQ-DPT-1" (entry "REQ-DPT-1" m)}})]
+    (testing "REQ-MNT-024 a requirement held, set aside or without object conforms"
+      (is (empty? (found ["socle_depot.sysreq"] (depot {}))))
+      (is (empty? (found ["socle_depot.sysreq"]
+                         (depot {:statut :derogation
+                                 :par "REQ-SOC-2"
+                                 :raison "Pourquoi"}))))
+      (is (empty? (found ["socle_depot.sysreq"]
+                         (depot {:statut :sans-objet
+                                 :raison "Aucun code"})))))
+    (testing "REQ-MNT-024 what does not conform to the socle is told"
+      (is (= [["socle requirement to classify" "REQ-BIB-1 « Portable »"]]
+             (found ["socle_bibliotheque.sysreq"] (depot {}))))
+      (is (= [["socle requirement changed since read" "REQ-DPT-1 « Vérifié »"]]
+             (found ["socle_depot.sysreq"] (depot {:lu "autre"}))))
+      (is (= [["socle requirement in gap" "REQ-DPT-1 « Vérifié » - issue #67"]]
+             (found ["socle_depot.sysreq"]
+                    (depot {:statut :ecart
+                            :issue 67}))))
+      (is (= ["malformed entry of the socle registry"]
+             (map first (found ["socle_depot.sysreq"] (depot {:statut :oui})))))
+      (is (= [["socle requirement no longer applying" "REQ-SWB-1"]]
+             (found ["socle_depot.sysreq"]
+                    (assoc (depot {}) "socle_web.sysreq" {"REQ-SWB-1" (entry "REQ-SWB-1" {})}))))
+      (is (= [["socle requirement moved" "REQ-DPT-1 is now in socle_depot.sysreq"]]
+             (found ["socle_depot.sysreq"]
+                    {"socle_application.sysreq" {"REQ-DPT-1" (entry "REQ-DPT-1" {})}})))
+      (is (= [["not a file of the socle" "socle_inconnu.sysreq"]]
+             (found ["socle_depot.sysreq" "socle_inconnu.sysreq"] (depot {}))))
+      (is (= ["file of the socle without its includes" "socle requirement to classify"]
+             (map first (found ["socle_depot.sysreq" "socle_vieux.sysreq"] (depot {})))))
+      (let [p (project {:adopte ["socle_depot.sysreq"]
+                        :exigences (depot {})})]
+        (spit (str (fs/path p "specs" "p.prd")) (str "socle" ":REQ-ZZZ-9"))
+        (is (= [["cited, not in the socle" "REQ-ZZZ-9 in specs/p.prd"]] (sut/findings p socle)))))
+    (testing
+      "REQ-MNT-024 without registry, or with a socle not readable, nothing is supposed conform"
+      (is (= [["no conformity registry to the socle" "specs/socle.edn"]]
+             (sut/findings (project nil) socle)))
+      (is (= [["socle not readable" "/nonexistent"]]
+             (sut/findings (project {:adopte ["socle_depot.sysreq"]}) "/nonexistent"))))))
+
 (deftest pending-markdown-test
   (let [socle (socle-repo)
         reviewed (sut/review (sut/socle-requirements socle ["socle_depot.sysreq"])
