@@ -752,6 +752,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     "Si une dépendance des :deps du deps.edn d'un projet ne fournit aucun espace de noms nommé dans ses sources,
      alors auto-build doit l'afficher et terminer avec le code 1."
     priority must
+
+  REQ-MNT-025 "Liens sortants des projets" : unwanted
+    source "AC-022-10 ; socle:REQ-CHD-010 ; code : src/auto_build/tasks/links.clj"
+    :: "Chaque application avait sa copie de ce contrôle, avec ses propres essais et ses propres oublis. Le projet donne ses
+        dossiers déployés, les sources de son serveur qui citent un autre site, et ses propres noms ; les
+        vocabulaires (w3.org, schema.org) ne sont jamais demandés par un navigateur. Un site muet est réessayé pendant deux
+        minutes, un refus deux fois, une limite de débit (429) après le délai demandé, 60 s au plus. Un site qui refuse
+        les robots se déclare dans links-ignore.edn, avec sa raison ; une adresse complétée par un script est signalée"
+    "Si une adresse vers un autre site, citée par ce qu'un projet déploie et non déclarée avec sa raison, ne répond pas
+     avec succès après de nouveaux essais, redirections suivies, alors auto-build doit l'afficher avec les fichiers qui la
+     citent et terminer avec le code 1 ; il doit signaler sans échec une redirection permanente et un site déclaré."
+    priority must
 }
 
 // -----------------------------------------------------------------------------

@@ -582,6 +582,7 @@ product "auto-build" {
           AC-022-07 "Une dépendance livrée vulnérable (gravité critique ou haute) fait échouer la CI, à chaque push et chaque matin, et une mise à jour est alors proposée sans attendre"
           AC-022-08 "Une version externe, bibliothèque ou outil, n'est adoptée que publiée depuis 7 jours, sauf correctif de sécurité"
           AC-022-09 "Une dépendance livrée que le code n'utilise pas fait échouer la CI"
+          AC-022-10 "Un lien vers un autre site qui ne répond pas, dans ce qu'un projet déploie, arrête son déploiement"
           AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
         }
       }
