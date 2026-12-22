@@ -433,7 +433,7 @@ product "auto-build" {
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
           AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
-          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que depuis un dépôt propre sur GitHub, et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche d'intégration validée"
+          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche d'intégration validée"
         }
       }
     }

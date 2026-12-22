@@ -158,9 +158,9 @@
       (is (= ["a version is published by the chain only: run the Release workflow"]
              (candidate false))))
     (testing
-      "REQ-PUB-011 a candidate once the repository is clean, without waiting for the consumers"
+      "REQ-PUB-011 a candidate once nothing blocks it in the repository, without waiting for the consumers"
       (is (empty? (candidate true)))
-      (is (= ["the repository is not clean, open issue: #3 Bug"]
+      (is (= ["blocked in the repository, open issue: #3 Bug"]
              (candidate true ["open issue" "#3 Bug"]))))
     (testing "REQ-PUB-012 a final version only on the commit of one of its candidates"
       (is (empty? (final ["1.0.0-rc.2"] ok)))

@@ -51,7 +51,7 @@
   {:doc
    "Publish a version, by the Release workflow: candidate <v>-rc.<n> first, then <v> on its commit"
    :requires [[auto-build.tasks.deploy :as task-deploy] [auto-build.echo :refer [level1-header]]]
-   ;; Run by the Release workflow only; a candidate once the repository is clean, the final version once every consumer pins it, validated
+   ;; Run by the Release workflow only; a candidate once nothing blocks it in the repository, the final version once every consumer pins it, validated
    :task (-> (task-deploy/deploy level1-header "." "main" (current-task) release-consumers)
              exit)}
   deps

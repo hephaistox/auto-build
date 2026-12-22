@@ -72,7 +72,8 @@
   [app-dir integration]
   {:remote-branches (some->> (out-lines app-dir "git" "ls-remote" "--heads" "origin")
                              (map #(str/replace % #"^.*\trefs/heads/" "")))
-   :issues (gh-json app-dir "issue" "list" "--state" "open" "--json" "number,title")
+   :issues
+   (gh-json app-dir "issue" "list" "--state" "open" "--limit" "1000" "--json" "number,title,labels")
    :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
    :runs (gh-json app-dir
                   "run" "list"
@@ -97,9 +98,19 @@
   [facts]
   (update facts :runs (partial remove #(= release-workflow (get % "workflowName")))))
 
+(def blocking-label
+  "The label of an issue that keeps a version candidate from being published."
+  "bloquant")
+
+(defn blocking?
+  "Does the issue, as `gh issue list --json labels` gives it, have the `blocking-label`?"
+  [{:strs [labels]}]
+  (boolean (some #(= blocking-label (get % "name")) labels)))
+
 (defn candidate-findings
   "What keeps the repository of `remote-facts` from giving a version candidate, as `findings` tells it, the runs
-  publishing a version left out. A fact that can't be read is told too: it is not known to be clean."
+  publishing a version left out, and only the issues with the `blocking-label` told. A fact that
+  can't be read is told too: it is not known to be clean."
   [remote-facts kept]
   (concat (for [[k label] [[:remote-branches "branches"]
                            [:issues "issues"]
@@ -107,4 +118,7 @@
                            [:runs "workflow runs"]]
                 :when (nil? (get remote-facts k))]
             ["not readable on GitHub" label])
-          (findings (without-release remote-facts) kept)))
+          (findings (-> remote-facts
+                        without-release
+                        (update :issues (partial filter blocking?)))
+                    kept)))

@@ -26,7 +26,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Test (clj in the JVM and under babashka, cljs on node and in the browser), lint and format project code, all checked before pushing (`bp`, `bb-test`)
 - Run the Clojure examples of the org documentation and check their results (`examples`)
 - Standardize repl
-- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once the repository is clean on GitHub, then `<v>` on its commit once every internal consumer pins it, validated (`deploy`)
+- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it, validated (`deploy`)
 - Clean temporary files and directories (`clean`)
 - Copy shared files from sibling repositories (`copy`), clone the project wiki (`init`)
 - Print the versions of the tools in use (`heph-info`)

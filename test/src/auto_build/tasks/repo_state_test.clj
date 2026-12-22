@@ -83,8 +83,19 @@
                                          (update :remote-branches conj "feature")
                                          (assoc :issues
                                                 [{"number" 3
-                                                  "title" "Bug"}]))
+                                                  "title" "Bug"
+                                                  "labels" [{"name" "bug"} {"name" "bloquant"}]}]))
                                      kept))))
+    (testing "REQ-PUB-011 an open issue without the blocking label does not keep a candidate back"
+      (is (empty? (sut/candidate-findings (assoc remote
+                                                 :issues
+                                                 [{"number" 4
+                                                   "title" "Idea"
+                                                   "labels" []}
+                                                  {"number" 5
+                                                   "title" "Later"
+                                                   "labels" [{"name" "enhancement"}]}])
+                                          kept))))
     (testing "REQ-PUB-011 a fact that can't be read is not taken as clean"
       (doseq [k [:remote-branches :issues :prs :runs]]
         (is (= ["not readable on GitHub"]
