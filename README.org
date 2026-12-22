@@ -29,6 +29,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Clean temporary files and directories (`clean`)
 - Copy shared files from sibling repositories (`copy`), clone the project wiki (`init`)
 - Print the versions of the tools in use (`heph-info`)
+- Check a work is over: nothing uncommitted, untracked, stashed or unpushed, no stray branch, no open issue or pull request, the last run of each workflow green (`tidy`)
 - For cli user interaction, execute commands with feedbacks on the cli, as a sequence of tasks organized as a tree
 
 * LICENCE

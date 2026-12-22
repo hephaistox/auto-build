@@ -94,6 +94,10 @@
                   :statut :tenue
                   :le "2026-12-21"
                   :lu "82e27bcdaa89"}
+   "REQ-DPT-005" {:titre "Dépôt propre en fin de travail"
+                  :statut :tenue
+                  :le "2026-12-22"
+                  :lu "8a79c29ac284"}
    "REQ-EXP-002" {:titre "Licence des ressources livrées"
                   :statut :tenue
                   :le "2026-12-21"
