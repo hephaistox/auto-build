@@ -715,6 +715,17 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      (--security) ; les dépendances Hephaistox en sont exemptées."
     priority must
 
+  REQ-MNT-024 "Dépôt propre" : event-driven
+    source "AC-023-01 ; socle:REQ-DPT-005 ; code : src/auto_build/tasks/tidy.clj, bb.edn:tidy"
+    :: "Lu avec git et la CLI GitHub ; origin est d'abord relu, pour connaître les commits non poussés. La branche
+        d'intégration et les branches gardées sont données dans la tâche du bb.edn (main et gh-pages ici ; la et main
+        pour une application). Une exécution sautée par sa condition n'est pas un échec"
+    "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,
+     fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
+     d'intégration et les branches gardées, issue et pull request ouverte, et workflow dont la dernière exécution sur
+     la branche d'intégration n'a pas réussi, puis terminer avec le code 1 s'il y en a un, 0 sinon."
+    priority should
+
   REQ-MNT-023 "Dépendances livrées utilisées" : unwanted
     source "AC-022-09 ; socle:REQ-CHD-003, socle:REQ-LIV-003, socle:REQ-DPT-003 ; code : src/auto_build/tasks/deps_used.clj"
     :: "Une dépendance livrée sert si l'un des espaces de noms qu'elle fournit est nommé dans les sources du projet.

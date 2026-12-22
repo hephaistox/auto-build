@@ -112,6 +112,12 @@
               [auto-build.echo :refer [level1-header]]]
    :task (-> (socle-registry/pending level1-header "." (current-task))
              exit)}
+  tidy
+  {:doc
+   "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green"
+   :requires [[auto-build.tasks.tidy :as build-tidy] [auto-build.echo :refer [level1-header]]]
+   :task (-> (build-tidy/tidy level1-header "." "main" ["gh-pages"])
+             exit)}
   vulns {:doc "Fail when a dependency has a published vulnerability of critical or high severity"
          :requires [[auto-build.tasks.vulns :as build-vulns]
                     [auto-build.echo :refer [level1-header]]]

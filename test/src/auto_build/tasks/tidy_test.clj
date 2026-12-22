@@ -1,0 +1,62 @@
+(ns auto-build.tasks.tidy-test
+  (:require
+   [auto-build.tasks.tidy :as sut]
+   [clojure.test          :refer [deftest is testing]]))
+
+(def clean
+  {:status []
+   :stashes []
+   :unpushed []
+   :local-branches ["main" "gh-pages"]
+   :remote-branches ["main" "gh-pages"]
+   :issues []
+   :prs []
+   :runs [{"workflowName" "Commit validation"
+           "status" "completed"
+           "conclusion" "failure"
+           "createdAt" "2026-12-21T10:00:00Z"}
+          {"workflowName" "Commit validation"
+           "status" "completed"
+           "conclusion" "success"
+           "createdAt" "2026-12-22T10:00:00Z"}
+          {"workflowName" "Dependabot merge"
+           "status" "completed"
+           "conclusion" "skipped"
+           "createdAt" "2026-12-22T10:00:00Z"}]})
+
+(deftest findings-test
+  (testing
+    "REQ-MNT-024 a repository whose last runs are green and with only the branches of the project is clean"
+    (is (empty? (sut/findings clean ["main" "gh-pages"]))))
+  (testing "REQ-MNT-024 everything left in progress is told"
+    (is
+     (= [["uncommitted change" "bb.edn"]
+         ["untracked file" "notes.md"]
+         ["stash" "stash@{0}: WIP"]
+         ["unpushed commit" "abc Fix"]
+         ["local branch" "old"]
+         ["remote branch" "feature"]
+         ["open issue" "#3 Bug"]
+         ["open pull request" "#4 Fix"]
+         ["workflow not green" "Commit validation failure"]
+         ["workflow not green" "Release in_progress"]]
+        (sut/findings (-> clean
+                          (assoc :status [" M bb.edn" "?? notes.md"]
+                                 :stashes ["stash@{0}: WIP"]
+                                 :unpushed ["abc Fix"]
+                                 :issues [{"number" 3
+                                           "title" "Bug"}]
+                                 :prs [{"number" 4
+                                        "title" "Fix"}])
+                          (update :local-branches conj "old")
+                          (update :remote-branches conj "feature")
+                          (update :runs
+                                  conj
+                                  {"workflowName" "Commit validation"
+                                   "status" "completed"
+                                   "conclusion" "failure"
+                                   "createdAt" "2026-12-22T11:00:00Z"}
+                                  {"workflowName" "Release"
+                                   "status" "in_progress"
+                                   "createdAt" "2026-12-22T11:00:00Z"}))
+                      ["main" "gh-pages"])))))
