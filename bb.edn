@@ -51,7 +51,6 @@
                                  {:coordinate "com.github.hephaistox/auto-build"
                                   :consumers ["hephaistox/auto-core"
                                               "hephaistox/auto-opti"
-                                              "hephaistox/auto-js"
                                               "hephaistox/auto-web"
                                               "hephaistox/auto-sim"
                                               "hephaistox/landing@la"]})
