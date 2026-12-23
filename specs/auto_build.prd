@@ -3,8 +3,7 @@
 // GitHub et de l'alias :codox, bb.edn des projets qui l'utilisent (relevé du 2026-12-04), et la rétro-spécification
 // de l'issue #34 (auto_build.sysreq).
 // Les ADR (celles d'auto-build, design/adr.org du wiki hephaistox) sont reprises ici, en contraintes et
-// en preuves ; ces pages ont été retirées le 2026-12-05. Le registre decisions.md aussi : chacune de ses
-// décisions est portée par les exigences qu'il citait, par les contraintes ci-dessous ou par auto_build.arch.
+// en preuves ; chaque décision est portée par les exigences, par les contraintes ci-dessous ou par auto_build.arch.
 // Ce qui vient d'une source la cite en commentaire « Source : … ». Ce qui est proposé pour la relecture (issue #36)
 // porte la mention « proposé », dans le texte ou en commentaire.
 // Les fonctionnalités décrivent l'existant (main) : leur statut est delivered.

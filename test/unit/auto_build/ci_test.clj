@@ -44,9 +44,12 @@
                           "create-pull-request"
                           "uses: ./.github/workflows/commit_validation.yml"])))
     (testing "REQ-SOC-002 socle:REQ-MAJ-005 An upgrade is merged only once validated"
-      (is (str/includes? wf "needs: [upgrade, validate, deps-check]"))
-      (is (str/includes? (workflow "dependabot_merge.yml")
-                         "github.event.workflow_run.conclusion == 'success'")))
+      (is (str/includes? wf "needs: [upgrade, validate, deps-check, vulnerabilities]"))
+      (let [dependabot (workflow "dependabot_merge.yml")]
+        (is (str/includes? dependabot "github.event.workflow_run.conclusion == 'success'"))
+        (is (< (str/index-of dependabot "gh pr checks \"$pr\" --watch")
+               (str/index-of dependabot "gh pr merge"))
+            "every other check of the pull request is waited for")))
     (testing
       "REQ-SOC-002 socle:REQ-MAJ-006 A validated upgrade is merged on main without intervention"
       (is (str/includes? wf "gh pr merge"))
@@ -67,7 +70,7 @@
       (is
        (includes-all?
         wf
-        ["tags: ['[0-9]*']" "contents: write" "SPECY_REF=" "bb docs -t \"$TAG\" -m \"$message\""])))
+        ["tags: ['[0-9]*']" "contents: write" "$SPECY_REF" "bb docs -t \"$TAG\" -m \"$message\""])))
     (testing "REQ-DOC-006 The models are read in specs/, as in every hephaistox project"
       (is (= "specs" auto-build.tasks.docs/specy-dir)))))
 
@@ -78,7 +81,7 @@
                   file
                   ": each action at a commit, a fixed image, Java at a full version")
       (is (every? #(re-matches #"(?:[\w.-]+/[\w.-]+@[0-9a-f]{40}|\./.*)" %)
-                  (map second (re-seq #"uses:\s*(\S+)" wf))))
+                  (map second (re-seq #"(?m)^\s*(?:- )?uses:\s*(\S+)" wf))))
       (is (not (str/includes? wf "ubuntu-latest")))
       (is (every? #(= "${{" %) (map second (re-seq #"java-version:\s*(\S+)" wf)))
           "Java read from .github/tool-versions.env")
@@ -96,11 +99,12 @@
                           "CLJ_KONDO_VERSION="
                           "ZPRINT_VERSION="
                           "FD_VERSION="
-                          "FD_SHA256="]))
+                          "FD_SHA256="
+                          "SPECY_REF="]))
       (doseq [file workflows
               :let [wf (workflow file)]]
         (is (not (re-find #"(?m)^\s*(cli|bb|clj-kondo|zprint|java-version):\s*['\"]?\d" wf)) file)
-        (is (not (re-find #"FD_VERSION=\d" wf)) file)
+        (is (not (re-find #"(FD_VERSION|SPECY_REF)=[0-9a-f]" wf)) file)
         (when (re-find #"java-version:|setup-clojure" wf)
           (is (< (str/index-of wf "tool-versions.env >> \"$GITHUB_ENV\"")
                  (str/index-of wf "Install java"))
@@ -113,7 +117,10 @@
            (map :url (vals (sort (:mvn/repos (edn/read-string (slurp "deps.edn")))))))))
   (doseq [[file command] [["commit_validation.yml" "bb gha"]
                           ["dependencies.yml" "bb deps"]
-                          ["deps_check.yml" "bb deps-check"]]
+                          ["deps_check.yml" "bb deps-check"]
+                          ["vulnerabilities.yml" "bb vulns"]
+                          ["release.yml" "bb deps-used"]
+                          ["docs.yml" "bb docs"]]
           :let [wf (workflow file)]]
     (testing (str "REQ-NFR-009 "
                   file
@@ -121,7 +128,10 @@
       (is (< (str/index-of wf "actions/cache@")
              (apply min (keep #(str/index-of wf %) ["run: bb" "if bb"]))))
       (is (re-find (re-pattern
-                    (str "for attempt in 1 2 3; do\n            if " command "[^\n]* 2>&1"))
+                    (str
+                     "for attempt in 1 2 3; do\n(?:            (?:#|git) [^\n]*\n)*            if "
+                     command
+                     "[^\n]* 2>&1"))
                    wf))
       (is (str/includes? wf "(HTTP|status code:) (429|5[0-9][0-9])")))))
 
@@ -147,7 +157,7 @@
                           "bb deps-used"
                           "bb deploy -t \"$TAG\" -m \"$MESSAGE\""
                           "uses: ./.github/workflows/docs.yml"]))
-      (is (< (str/index-of wf "run: bb deps-used") (str/index-of wf "bb deploy -t"))))))
+      (is (< (str/index-of wf "if bb deps-used") (str/index-of wf "bb deploy -t"))))))
 
 (deftest cooldown-workflows-test
   (testing "REQ-MNT-022 Dependabot and the weekly upgrade wait 7 days, a security fix does not"
@@ -165,7 +175,11 @@
       (is (includes-all? wf
                          ["uses: ./.github/workflows/commit_validation.yml"
                           "uses: ./.github/workflows/deps_check.yml"
-                          "needs: [upgrade, validate, deps-check]"])))
+                          "uses: ./.github/workflows/vulnerabilities.yml"
+                          "needs: [upgrade, validate, deps-check, vulnerabilities]"])))
+    (is (includes-all? (workflow "vulnerabilities.yml")
+                       ["workflow_call:" "ref: ${{ inputs.ref }}" "failure() && inputs.ref == ''"])
+        "a vulnerable upgrade does not start the upgrade again")
     (is (includes-all?
          (workflow "deps_check.yml")
          ["workflow_call:" "workflow_dispatch:" "ref: ${{ inputs.ref }}" "inputs.ref == ''"]))))

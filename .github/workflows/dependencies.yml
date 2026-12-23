@@ -4,9 +4,9 @@ name: Dependencies
 # other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
 # latest version (auto-build:REQ-MNT-005, auto-build:REQ-MNT-012); GitHub actions and npm are left to Dependabot
 # (.github/dependabot.yml). The changes are
-# proposed on the `deps/weekly` branch with a pull request, « Commit validation » and « Dependencies up to date » are run on that branch
+# proposed on the `deps/weekly` branch with a pull request, « Commit validation », « Dependencies up to date » and « Vulnerabilities » are run on that branch
 # (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
-# on the integration branch, the default one (main for a library, la for an application), when it succeeds (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
+# on the integration branch, the default one (main for a library, la for an application), when they all succeed (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -78,7 +78,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3; do
             if bb deps ${{ inputs.security && '--security' || '' }} 2>&1 | tee "$RUNNER_TEMP/deps.log"; then exit 0; fi
-            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests' \
+            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests|unable to access|Connection (reset|timed out)' \
               "$RUNNER_TEMP/deps.log" || exit 1
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"
@@ -96,8 +96,8 @@ jobs:
           title: 'Dépendances : mise à jour hebdomadaire'
           body: |
             Proposé par le workflow « Dependencies » (`bb deps`) : auto-build épinglé sur son dernier commit,
-            dépendances clojure mises à jour par antq. « Commit validation » est lancé sur cette branche ;
-            la PR est fusionnée automatiquement s'il réussit.
+            dépendances clojure mises à jour par antq. « Commit validation », « Dependencies up to date »
+            et « Vulnerabilities » sont lancés sur cette branche ; la PR est fusionnée automatiquement s'ils réussissent.
   validate:
     needs: upgrade
     if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
@@ -116,8 +116,18 @@ jobs:
     uses: ./.github/workflows/deps_check.yml
     with:
       ref: deps/weekly
+  vulnerabilities:
+    # An upgrade that brings a vulnerable dependency is not merged (socle:REQ-MAJ-004, socle:REQ-MAJ-005)
+    needs: upgrade
+    if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/vulnerabilities.yml
+    with:
+      ref: deps/weekly
   merge:
-    needs: [upgrade, validate, deps-check]
+    needs: [upgrade, validate, deps-check, vulnerabilities]
     permissions:
       contents: write
       pull-requests: write

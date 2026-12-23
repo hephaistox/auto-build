@@ -5,7 +5,7 @@
   still written in its GitHub workflows, and what its scripts install: the Clojure CLI (`CLOJURE_VERSION=`), fd, Chrome
   for Testing (`CHROME_VERSION=`), ImageMagick (`IMAGEMAGICK_VERSION=`), the Inter font (`INTER_VERSION=`) and
   shellcheck (`SHELLCHECK_VERSION=`), each with the SHA-256 of its archive (`…_SHA256=`), and the date of the Ubuntu
-  archive its packages come from (`UBUNTU_SNAPSHOT=`). Java and Node.js stay within their major version. Each version is a
+  archive its packages come from (`UBUNTU_SNAPSHOT=`), and the commit of specy (`SPECY_REF=`). Java and Node.js stay within their major version. Each version is a
   fixed number in the project's files; only the number changes, the files are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major
   version: both are decisions, not upgrades."
   (:require
@@ -58,7 +58,11 @@
    ;; snapshot.ubuntu.com serves the archive as it was at a date: one version of each package
    {:tool :ubuntu-snapshot
     :name "Ubuntu archive"
-    :patterns [#"(?m)^(\s*UBUNTU_SNAPSHOT=['\"]?)([0-9]{8}T[0-9]{6}Z)(['\"]?\s*$)"]}])
+    :patterns [#"(?m)^(\s*UBUNTU_SNAPSHOT=['\"]?)([0-9]{8}T[0-9]{6}Z)(['\"]?\s*$)"]}
+   ;; specy publishes no version: a commit of its main
+   {:tool :specy
+    :name "specy"
+    :patterns [#"(?m)^(\s*SPECY_REF=['\"]?)([0-9a-f]{40})(['\"]?\s*$)"]}])
 
 (def checksums
   "Each tool whose download is checked: where the SHA-256 of its archive is written, as a regex whose groups 1
@@ -244,6 +248,29 @@
            (re-find #"/releases/tag/v?([^/?#]+)$")
            second))
 
+(defn feed-commits
+  "The commits of `feed`, the Atom feed of a branch GitHub publishes, latest first: `{:sha :date}` each."
+  [feed]
+  (map (fn [[_ sha date]]
+         {:sha sha
+          :date (java.time.Instant/parse date)})
+       (re-seq #"(?s)Commit/([0-9a-f]{40})</id>.*?<updated>([^<]+)</updated>" (str feed))))
+
+(defn latest-commit
+  "Among `commits`, latest first, the latest one published since long enough at `now`; `version` when none is after
+  it. `nil` when there is no commit to read."
+  [version commits now]
+  (when (seq commits)
+    (or (->> commits
+             (take-while #(not= version (:sha %)))
+             (some #(when (cooldown/old-enough? (:date %) now) (:sha %))))
+        version)))
+
+(defn- specy-commits
+  "The last commits of the main of specy. GitHub does not rate limit this feed as its API."
+  []
+  (feed-commits (:body (http-get "https://github.com/specy-ai/specy/commits/main.atom"))))
+
 (defn latest-clojure-cli
   "The stable version of the Clojure CLI, as its installer publishes it."
   []
@@ -329,7 +356,8 @@
                :imagemagick (github-latest-tag "ImageMagick/ImageMagick")
                :inter (github-latest-tag "rsms/inter")
                :shellcheck (github-latest-tag "koalaman/shellcheck")
-               :ubuntu-snapshot (latest-ubuntu-snapshot version (java.time.Instant/now))))))
+               :ubuntu-snapshot (latest-ubuntu-snapshot version (java.time.Instant/now))
+               :specy (latest-commit version (specy-commits) (java.time.Instant/now))))))
 
 (defn published-fetcher
   "A `(published tool version)` giving when `version` of `tool` was published, `nil` when unknown."
@@ -348,6 +376,7 @@
        :inter (cooldown/github-published-on "rsms/inter" version)
        :shellcheck (cooldown/github-published-on "koalaman/shellcheck" version)
        :ubuntu-snapshot (snapshot-date version)
+       :specy (some #(when (= version (:sha %)) (:date %)) (specy-commits))
        :node (let [{:keys [date]
                     :as latest}
                    (latest-node (node-index) (java-major version))]

@@ -1,5 +1,4 @@
-// auto-build — Exigences système rétro-spécifiées depuis le code (issue #34)
-// Rétro-spécifiées sur le code de décembre 2025 (« init task »), puis tenues à jour avec le code de la branche main.
+// auto-build — Exigences système, tenues à jour avec le code de la branche main.
 // Chaque exigence cite le critère d'acceptation (AC) ou la contrainte du PRD qu'elle satisfait, puis le code qui la démontre
 // (« code : fichier:fonction »). Les raisons marquées « déduite » ne sont
 // pas écrites dans le code ni dans la documentation : elles sont à confirmer à la relecture (issue #36).
@@ -7,15 +6,8 @@
 // les projets Hephaistox dans leur bb.edn.
 // Contextes : Exécution des tâches (CLI, CMD, SOR), Qualité du code (QUA, EXM), Configuration de projet (PRJ),
 // Publication (PUB, DOC, LVR), Développement (DEV), exigences non fonctionnelles (NFR), Adoption du socle (SOC).
-// Identifiants RETIRÉS, à ne pas réutiliser, car leur préfixe est celui du socle : REQ-AFF-001 à 005, devenues
-// REQ-SOR-001 à 005, et REQ-LIV-001 à 005, devenues REQ-LVR-001 à 005. REQ-PUB-003 à 005 sont fusionnées dans
-// REQ-PUB-002, et REQ-PUB-007 (remplacement d'un tag) est retirée : une version est immuable (socle:REQ-BIB-011).
-// REQ-MNT-014 (sous-module du socle en
-// retard) est retirée : aucun projet n'embarque le socle (décision d'Anthony Caumond du 2026-12-21). Retirées car le
-// socle les porte (socle_depot.sysreq, socle_bibliotheque.sysreq) : REQ-MNT-006 à 009, REQ-NFR-002 et REQ-NFR-003,
-// devenues socle:REQ-MAJ-002, 003, 005, 006 et socle:REQ-DPT-001.
-// REQ-DEV-010 est retirée : la documentation est publiée avec chaque version (REQ-DOC-006), les projets n'ont plus de
-// dépôt de documentation à cloner.
+// Identifiants réservés, à ne pas attribuer : REQ-AFF-001 à 005 et REQ-LIV-001 à 005, dont le préfixe est celui du
+// socle, REQ-DEV-010, REQ-MNT-006 à 009, REQ-MNT-014, REQ-NFR-002, REQ-NFR-003, REQ-PUB-003 à 005 et REQ-PUB-007.
 // Une exigence d'un autre projet est citée avec son nom : socle:REQ-CHD-012 (dépôt hephaistox/auto-socle).
 
 // -----------------------------------------------------------------------------
@@ -511,9 +503,10 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     source "AC-008-02, AC-022-02 ; Constraint: Socle ; code : .github/workflows, .github/dependabot.yml"
     :: "Les workflows d'auto-build sont copiés dans les projets (bb copy) : ils portent pour chacun la chaîne
         d'intégration et les mises à jour que le socle exige. Une branche poussée par un workflow n'en déclenche aucun
-        autre, et une pull request ouverte ou fusionnée par son jeton non plus : la validation d'une mise à jour proposée et
-        le contrôle de ses dépendances sont lancés explicitement sur sa branche, avant la fusion, puis après, sur la branche d'intégration, qui est la branche par défaut du dépôt,
-        la fusion créant un nouveau commit qu'une version exige validé. Dependabot couvre les actions GitHub
+        autre, et une pull request ouverte ou fusionnée par son jeton non plus : la validation d'une mise à jour proposée,
+        le contrôle de ses dépendances et la recherche de leurs vulnérabilités sont lancés explicitement sur sa branche, avant la fusion, puis après, sur la branche d'intégration, qui est la branche par défaut du dépôt,
+        la fusion créant un nouveau commit qu'une version exige validé. Une mise à jour de Dependabot attend la réussite de
+        chaque contrôle de sa pull request, pas seulement celle des tests. Dependabot couvre les actions GitHub
         et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
         fait sur la branche d'intégration du projet : la pour une application, main pour une bibliothèque
         (socle:REQ-MAJ-006)"
@@ -613,13 +606,14 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         majeure, relève d'une décision, comme pour Node.js, dont la version n'est suivie que dans ce fichier. Chrome
         est publié tous les quelques jours : la version retenue est la plus récente publiée depuis assez longtemps ;
         l'archive d'Ubuntu change chaque jour, elle est prise à la date d'il y a 7 jours (REQ-MNT-022) ;
+        specy ne publie pas de version : le commit retenu est le plus récent de sa branche main publié depuis 7 jours ;
         une dernière version illisible est signalée sans arrêter les autres mises à
         jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
      version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env, les
      workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
      Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version ; Java
-     et Node.js dans leur version majeure ; et la date de l'archive d'Ubuntu d'où viennent les paquets installés."
+     et Node.js dans leur version majeure ; la date de l'archive d'Ubuntu d'où viennent les paquets installés ; et le commit de specy."
     priority must
 
   REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
@@ -1139,7 +1133,7 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     depends-on REQ-SOC-002, REQ-MNT-002
     source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
     :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un refus est une erreur 429, une panne une
-        erreur 5xx. Un test qui échoue ou un pin en retard n'est pas repris"
+        erreur 5xx, une connexion coupée ou sans réponse. Un test qui échoue ou un pin en retard n'est pas repris"
     "Si une source de dépendances refuse un téléchargement ou ne répond pas, alors la chaîne CI d'auto-build doit
      réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
      exécution à l'autre et en passant par un miroir de Maven Central, Maven Central restant en secours."

@@ -2,21 +2,26 @@
   "Properties checked on generated inputs (socle:REQ-STR-001): the invariants of the domain model, the requirements
   that hold for any input, and the round trips."
   (:require
-   [auto-build.code.formatter       :as formatter]
-   [auto-build.os.edn-utils         :as edn-utils]
-   [auto-build.tasks.cooldown       :as cooldown]
-   [auto-build.tasks.deploy         :as deploy]
-   [auto-build.tasks.deps-used      :as deps-used]
-   [auto-build.tasks.examples       :as examples]
-   [auto-build.tasks.maintenance    :as maintenance]
-   [auto-build.tasks.socle-registry :as socle-registry]
-   [auto-build.tasks.tool-versions  :as tool-versions]
-   [babashka.fs                     :as fs]
-   [clojure.string                  :as str]
-   [clojure.test                    :refer [deftest is testing]]
-   [clojure.test.check              :as tc]
-   [clojure.test.check.generators   :as gen]
-   [clojure.test.check.properties   :as prop]))
+   [auto-build.code.formatter        :as formatter]
+   [auto-build.data.fixed-size-queue :as queue]
+   [auto-build.echo.headers          :as headers]
+   [auto-build.os.cli-opts           :as cli-opts]
+   [auto-build.os.edn-utils          :as edn-utils]
+   [auto-build.project.deps          :as deps]
+   [auto-build.tasks.cooldown        :as cooldown]
+   [auto-build.tasks.deploy          :as deploy]
+   [auto-build.tasks.deps-used       :as deps-used]
+   [auto-build.tasks.examples        :as examples]
+   [auto-build.tasks.maintenance     :as maintenance]
+   [auto-build.tasks.repo-state      :as repo-state]
+   [auto-build.tasks.socle-registry  :as socle-registry]
+   [auto-build.tasks.tool-versions   :as tool-versions]
+   [babashka.fs                      :as fs]
+   [clojure.string                   :as str]
+   [clojure.test                     :refer [deftest is testing]]
+   [clojure.test.check               :as tc]
+   [clojure.test.check.generators    :as gen]
+   [clojure.test.check.properties    :as prop]))
 
 (defn- passes?
   "Does `property` hold on `n` generated inputs? The failing case is printed when not."
@@ -197,3 +202,136 @@
                   (= (str/join "." parts)
                      (deps-used/path->ns
                       (str (str/join "/" (map #(str/replace % "-" "_") parts)) "." ext))))))))
+
+(deftest verbosity-property
+  (testing "REQ-CLI-004 the verbosity is the number of -v and --verbose, whatever the other options"
+    (is (passes? 100
+                 (prop/for-all [args (gen/vector (gen/elements ["-v" "--verbose" "-h"]))]
+                               (= (count (remove #{"-h"} args))
+                                  (get-in (cli-opts/parse-cli-args
+                                           args
+                                           (concat cli-opts/help-options cli-opts/verbose-options))
+                                          [:options :verbose]
+                                          0)))))))
+
+(defn- margin
+  "The number of spaces before `text` in `out`, its colors removed."
+  [out text]
+  (let [line (->> (str/split-lines (str/replace out #"\u001b\[[0-9;]*m" ""))
+                  (filter #(str/ends-with? % text))
+                  last)]
+    (count (take-while #{\space} line))))
+
+(deftest indentation-property
+  (testing
+    "REQ-SOR-001 REQ-SOR-003 each level is one space to the right, a message two more than the last title"
+    (is
+     (passes? 100
+              (prop/for-all [levels
+                             (gen/not-empty (gen/vector (gen/elements [1 2 3])))
+                             titles
+                             (gen/vector (gen/fmap #(str "t" %) word) 100)
+                             message
+                             (gen/fmap #(str "m" %) word)]
+                            (every? (fn [[level title]]
+                                      (let [print-title ({1 headers/h1
+                                                          2 headers/h2
+                                                          3 headers/h3}
+                                                         level)
+                                            out (with-out-str (print-title title)
+                                                              (headers/normalln message))]
+                                        (and (str/includes? out (str "* " title))
+                                             (= (dec level) (margin out title))
+                                             ;; the title starts after its margin and `* `
+                                             (= (+ (dec level) 2 2) (margin out message)))))
+                                    (map vector levels titles)))))))
+
+(deftest hephaistox-deps-property
+  (testing
+    "REQ-PRJ-003 REQ-PRJ-011 each hephaistox dependency is given with its path and whether it is local, the others left out"
+    (is
+     (passes?
+      50
+      (prop/for-all
+       [libs
+        (gen/vector-distinct word {:max-elements 6})
+        kinds
+        (gen/vector (gen/tuple gen/boolean gen/boolean) 6)]
+       (let [deps-map (into {}
+                            (map (fn [lib [hephaistox? local?]]
+                                   [(symbol (if hephaistox? "com.github.hephaistox" "org.other")
+                                            (str "l" lib))
+                                    (if local?
+                                      {:local/root (str "../" lib)
+                                       :hephaistox/dir (str "../" lib)}
+                                      {:git/sha lib
+                                       :hephaistox/dir (str "../" lib)})])
+                                 libs
+                                 kinds))
+             expected (into {}
+                            (keep (fn [[lib dep]]
+                                    (when (= "com.github.hephaistox" (namespace lib))
+                                      [[:deps lib] (contains? dep :local/root)])))
+                            deps-map)
+             dir (str (fs/create-temp-dir))
+             by-path #(into {} (map (juxt :path :is-local?)) %)]
+         (spit (str (fs/path dir "bb.edn")) (pr-str {:deps deps-map}))
+         (let [flat (deps/flatten-deps (deps/extract-paths-to-deps {:deps deps-map}) ".")
+               in-bb (deps/bb-hephaistox-deps {} dir)]
+           (fs/delete-tree dir)
+           (and (= expected (by-path flat))
+                (= expected (by-path in-bb))
+                (every? #(= (:hephaistox/dir (:dep %)) (:dir %)) flat)))))))))
+
+(deftest bounded-output-property
+  (testing "REQ-NFR-004 a queue keeps the last lines, never more than its size, whatever the output"
+    (is (passes? 100
+                 (prop/for-all [size (gen/choose 1 20) lines (gen/vector gen/small-integer 0 60)]
+                               (= (take-last size lines)
+                                  (seq (queue/content
+                                        (reduce queue/enqueue (queue/init size) lines)))))))))
+
+(deftest snapshot-round-trip-property
+  (testing "REQ-MNT-012 a date of the Ubuntu archive written then read is the same day at midnight"
+    (is (passes? 100
+                 (prop/for-all [now instant]
+                               (let [written
+                                     (tool-versions/latest-ubuntu-snapshot "19600101T000000Z" now)]
+                                 (= (tool-versions/snapshot-date written)
+                                    (-> ^java.time.Instant now
+                                        (.minus (java.time.Duration/ofDays cooldown/days))
+                                        (.truncatedTo java.time.temporal.ChronoUnit/DAYS)))))))))
+
+(deftest findings-property
+  (testing "REQ-MNT-024 each thing left in progress is told once, the kept branches are not"
+    (is
+     (passes? 100
+              (prop/for-all [stashes
+                             (gen/vector word 0 4)
+                             unpushed
+                             (gen/vector word 0 4)
+                             branches
+                             (gen/vector-distinct word {:max-elements 5})
+                             kept
+                             (gen/vector word 0 2)
+                             numbers
+                             (gen/vector gen/nat 0 4)]
+                            (let [issues (map (fn [n]
+                                                {"number" n
+                                                 "title" "t"})
+                                              numbers)
+                                  found (repo-state/findings {:stashes stashes
+                                                              :unpushed unpushed
+                                                              :local-branches (concat kept branches)
+                                                              :remote-branches branches
+                                                              :issues issues
+                                                              :prs issues}
+                                                             kept)
+                                  told (fn [kind] (map second (filter #(= kind (first %)) found)))
+                                  others (remove (set kept) branches)]
+                              (and (= stashes (told "stash"))
+                                   (= unpushed (told "unpushed commit"))
+                                   (= others (told "local branch") (told "remote branch"))
+                                   (= (count numbers)
+                                      (count (told "open issue"))
+                                      (count (told "open pull request"))))))))))
