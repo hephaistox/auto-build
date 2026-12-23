@@ -218,7 +218,7 @@
   "The number of spaces before `text` in `out`, its colors removed."
   [out text]
   (let [line (->> (str/split-lines (str/replace out #"\u001b\[[0-9;]*m" ""))
-                  (filter #(str/ends-with? % text))
+                  (filter #(str/ends-with? % (str " " text)))
                   last)]
     (count (take-while #{\space} line))))
 

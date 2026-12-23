@@ -14,18 +14,43 @@
     (is (sut/blocking? {}))))
 
 (deftest listed-deps-test
-  (testing "REQ-MNT-021 the Maven dependencies of `clojure -X:deps list`, git ones left out"
-    (is (= #{["org.clojure:clojure" "1.12.4"] ["nrepl:nrepl" "1.8.0"]}
+  (testing
+    "REQ-MNT-021 the Maven and git dependencies of `clojure -X:deps list`, local ones left out"
+    (is (= #{["org.clojure:clojure" "1.12.4"] ["nrepl:nrepl" "1.8.0"] ["io.github.x/y" "abc"]}
            (sut/listed-deps (pr-str {'org.clojure/clojure {:mvn/version "1.12.4"}
                                      'nrepl/nrepl {:mvn/version "1.8.0"}
-                                     'io.github.x/y {:git/sha "abc"}}))))))
+                                     'io.github.x/y {:git/sha "abc"}
+                                     'io.github.x/z {:local/root "../z"}}))))))
 
 (deftest osv-query-test
   (testing "REQ-MNT-021 one query per dependency, in the Maven ecosystem"
     (is (= {"queries" [{"package" {"ecosystem" "Maven"
                                    "name" "nrepl:nrepl"}
                         "version" "1.8.0"}]}
-           (json/parse-string (sut/osv-query [["nrepl:nrepl" "1.8.0"]]))))))
+           (json/parse-string (sut/osv-query [["nrepl:nrepl" "1.8.0"]])))))
+  (testing
+    "REQ-MNT-021 a git dependency is looked up by its commit alone, a tool of the chain by its tag"
+    (is (= {"queries" [{"commit" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+                       {"package" {"ecosystem" "GIT"
+                                   "name" "https://github.com/nodejs/node"}
+                        "version" "v26.15.1"}]}
+           (json/parse-string (sut/osv-query [["io.github.x/y"
+                                               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                                              ["https://github.com/nodejs/node" "v26.15.1"]]))))))
+
+(deftest chain-tools-test
+  (testing
+    "REQ-MNT-021 the tools of the chain are looked up at their fixed version, those OSV.dev does not know are named"
+    (is (= {:covered #{["https://github.com/sharkdp/fd" "v10.5.2"] ["specy" "abc"]}
+            :not-covered #{["Java" "21.0.13"]}}
+           (sut/chain-tools [{:tool :fd
+                              :version "10.5.2"}
+                             {:tool :specy
+                              :version "abc"}
+                             {:tool :java
+                              :version "21.0.13"}
+                             {:tool :java
+                              :version "21.0.13"}])))))
 
 (deftest classify-test
   (let [high {"database_specific" {"severity" "HIGH"}}

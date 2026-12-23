@@ -21,13 +21,13 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
 - Build the web pages of the Specy models alone, for a project with no API to document (`specs-site`): each requirement has its identifier as anchor; the chain of the project publishes them
 - Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, at once for a security fix (`maintenance/upgrade`, `bb deps [--security]`), check that no dependency refers to a local repo (`deps`)
-- Check the dependencies against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`)
+- Check the dependencies, Maven, git and npm, and the tools of the chain against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`)
 - Check that each link to another site, in what a project deploys, answers (`links`)
 - Check the conformity of the project to the socle, its registry `specs/socle.edn` (`deps-check`, `socle`)
 - Test (clj in the JVM and under babashka, cljs on node and in the browser), lint and format project code, all checked before pushing (`bp`, `bb-test`)
 - Run the Clojure examples of the org documentation and check their results (`examples`)
 - Standardize repl
-- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it, validated (`deploy`)
+- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, a label the repository must have, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it, validated (`deploy`)
 - Clean temporary files and directories (`clean`)
 - Copy shared files from sibling repositories (`copy`)
 - Print the versions of the tools in use (`heph-info`)

@@ -3,20 +3,25 @@
 
   - Clojure: every Maven dependency, transitive, of the project (`:deps` of its `deps.edn`: what it delivers), of each
     of its aliases and of its bb tooling (`bb.edn`), looked up in OSV.dev, which gathers the GitHub, NVD and ecosystem
-    advisories; public, no token needed. A critical or high vulnerability in what the project delivers fails; one in a
+    advisories; public, no token needed. A git dependency is looked up by its commit. A critical or high vulnerability in what the project delivers fails; one in a
     tool, never delivered, is told as a warning. An advisory without a severity counts as high.
+  - Tools of the chain, at the version the project fixes (`auto-build.tasks.tool-versions`): those OSV.dev knows by the
+    tag of their GitHub repository are looked up as tools, the others are named as not covered. The npm packages of
+    specy, when its commit is fixed, are read by `npm audit`, as tools. The GitHub actions are
+    left to the alerts of Dependabot.
   - npm: `npm audit` over the packages of `package-lock.json`, when there is one, with the same rule: a critical or high
     vulnerability in a delivered package fails, one in a development package (`devDependencies`) is told as a warning.
 
   An advisory accepted after review goes in `vulns-ignore.edn`, `{\"GHSA-...\" \"its reason\"}`: it is then told, not
   failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time."
   (:require
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [babashka.fs              :as fs]
-   [babashka.process         :as p]
-   [cheshire.core            :as json]
-   [clojure.edn              :as edn]
-   [clojure.string           :as str]))
+   [auto-build.os.exit-codes       :as build-exit-codes]
+   [auto-build.tasks.tool-versions :as tool-versions]
+   [babashka.fs                    :as fs]
+   [babashka.process               :as p]
+   [cheshire.core                  :as json]
+   [clojure.edn                    :as edn]
+   [clojure.string                 :as str]))
 
 (def blocking-severities #{"CRITICAL" "HIGH"})
 
@@ -32,16 +37,18 @@
 (defn blocking? [advisory] (contains? blocking-severities (severity advisory)))
 
 (defn listed-deps
-  "The `[\"group:artifact\" version]` of the Maven dependencies of `clojure -X:deps list` output `edn-text`, git and
-  local dependencies left out."
+  "The `[\"group:artifact\" version]` of the Maven dependencies of `clojure -X:deps list` output `edn-text`, and the
+  `[name commit]` of the git ones; local dependencies left out."
   [edn-text]
   (->> (edn/read-string edn-text)
-       (keep (fn [[lib {:keys [mvn/version]}]]
-               (when version [(str (or (namespace lib) (name lib)) ":" (name lib)) version])))
+       (keep (fn [[lib {:keys [mvn/version git/sha]}]]
+               (cond
+                 version [(str (or (namespace lib) (name lib)) ":" (name lib)) version]
+                 sha [(str lib) sha])))
        set))
 
 (defn- deps-list
-  "The Maven dependencies `clojure -X:deps list` resolves in `dir`, with `aliases`."
+  "The Maven and git dependencies `clojure -X:deps list` resolves in `dir`, with `aliases`."
   [dir aliases]
   (listed-deps (:out (p/shell {:dir (str dir)
                                :out :string}
@@ -51,7 +58,7 @@
                                    " :format :edn")))))
 
 (defn- bb-deps
-  "The Maven dependencies of the bb tooling of `app-dir`, resolved in a directory of their own."
+  "The Maven and git dependencies of the bb tooling of `app-dir`, resolved in a directory of their own."
   [app-dir]
   (let [{:keys [exit out]} (p/shell {:dir (str app-dir)
                                      :out :string
@@ -61,8 +68,37 @@
         dir (fs/create-temp-dir)]
     (if (zero? exit) (do (spit (str (fs/path dir "deps.edn")) out) (deps-list dir nil)) #{})))
 
-(defn maven-deps
-  "`{:delivered #{...} :tools #{...}}`: the Maven dependencies the project delivers, and those of its aliases and of
+(def tool-repositories
+  "The GitHub repository of each tool of the chain OSV.dev knows by its tags, with what precedes the version in them."
+  {:babashka ["babashka/babashka" "v"]
+   :clj-kondo ["clj-kondo/clj-kondo" "v"]
+   :zprint ["kkinnear/zprint" ""]
+   :fd ["sharkdp/fd" "v"]
+   :node ["nodejs/node" "v"]
+   :imagemagick ["ImageMagick/ImageMagick" ""]
+   :inter ["rsms/inter" "v"]
+   :shellcheck ["koalaman/shellcheck" "v"]})
+
+(defn chain-tools
+  "The tools of the chain whose `occurrences` (`{:tool :version}`) are written in a project, split into `:covered`, as
+  the dependencies OSV.dev is asked for, and `:not-covered`, `[tool-name version]` each."
+  [occurrences]
+  (reduce
+   (fn [res {:keys [tool version]}]
+     (let [[repo prefix] (tool-repositories tool)]
+       (cond
+         repo (update res :covered conj [(str "https://github.com/" repo) (str prefix version)])
+         (= :specy tool) (update res :covered conj ["specy" version])
+         :else (update res
+                       :not-covered
+                       conj
+                       [(some #(when (= tool (:tool %)) (:name %)) tool-versions/tools) version]))))
+   {:covered #{}
+    :not-covered (sorted-set)}
+   occurrences))
+
+(defn clojure-deps
+  "`{:delivered #{...} :tools #{...}}`: the Maven and git dependencies the project delivers, and those of its aliases and of
   its bb tooling that it does not."
   [app-dir]
   (let [aliases (some-> (fs/path app-dir "deps.edn")
@@ -86,7 +122,8 @@
                     :error (ex-message e)}))]
       (cond
         (= 200 (:status r)) r
-        (= 5 attempt) (throw (ex-info "OSV.dev did not answer" (select-keys r [:status :error])))
+        (= 5 attempt) (throw (ex-info "A source of advisories did not answer"
+                                      (select-keys r [:status :error])))
         :else (do (Thread/sleep (* 5000 attempt)) (recur (inc attempt)))))))
 
 (defn- http
@@ -106,12 +143,16 @@
       :body (.body resp)})))
 
 (defn osv-query
-  "The body of an OSV.dev batch query for the Maven `deps`."
+  "The body of an OSV.dev batch query for the `deps`: by its commit for a git dependency, by its tag for a GitHub
+  repository, in Maven for the others. Only the commit of a git dependency is sent, not its name."
   [deps]
-  (json/generate-string {:queries (for [[n v] deps]
-                                    {:package {:ecosystem "Maven"
-                                               :name n}
-                                     :version v})}))
+  (json/generate-string
+   {:queries (for [[n v] deps]
+               (if (re-matches #"[0-9a-f]{40}" v)
+                 {:commit v}
+                 {:package {:ecosystem (if (str/starts-with? n "https://github.com/") "GIT" "Maven")
+                            :name n}
+                  :version v}))}))
 
 (defn osv-ids
   "For each of `deps`, in order, the ids of the advisories OSV.dev knows for its version."
@@ -169,6 +210,18 @@
     (or (npm-found report)
         (throw (ex-info "npm audit did not answer" {:error (get report "message")})))))
 
+(defn- specy-npm-audit
+  "The advisories `npm audit` finds in the packages specy is built with, at its commit `sha`."
+  [sha]
+  (let [dir (fs/create-temp-dir)]
+    (try (doseq [f ["package.json" "package-lock.json"]]
+           (spit (str (fs/path dir f))
+                 (:body (with-retries #(http
+                                        (str "https://raw.githubusercontent.com/specy-ai/specy/" sha
+                                             "/metamodels/src/langium/specy-domain/" f))))))
+         (vec (npm-audit dir "--package-lock-only"))
+         (finally (fs/delete-tree dir)))))
+
 (defn npm-classify
   "The advisories `found` in all the npm packages, split as `classify` does: those also in `delivered`, found without
   the development packages, can block."
@@ -188,7 +241,12 @@
   (title "Known vulnerabilities of the dependencies")
   (let [ignore-file (fs/path app-dir "vulns-ignore.edn")
         ignored (if (fs/exists? ignore-file) (edn/read-string (slurp (str ignore-file))) {})
-        {:keys [delivered tools]} (maven-deps app-dir)
+        {:keys [delivered tools]} (clojure-deps app-dir)
+        fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
+                     (tool-versions/version-files app-dir))
+        {:keys [covered not-covered]} (chain-tools fixed-tools)
+        specy (some #(when (= :specy (:tool %)) (:version %)) fixed-tools)
+        tools (into tools covered)
         deps (sort-by first (concat delivered tools))
         found (for [[[n v] ids] (osv-ids deps)
                     id ids]
@@ -199,6 +257,7 @@
         {:keys [accepted blocking warnings]}
         (merge-with into
                     (classify found ignored delivered)
+                    (when specy (classify (specy-npm-audit specy) ignored #{}))
                     (when npm?
                       (npm-classify (npm-audit app-dir) (npm-audit app-dir "--omit=dev") ignored)))
         line (fn [{:keys [dep id advisory]}]
@@ -206,7 +265,10 @@
     (normalln (count delivered)
               "delivered and"
               (count tools)
-              "tool Maven dependencies checked against OSV.dev")
+              "tool dependencies checked against OSV.dev, the tools of the chain included")
+    (when (seq not-covered)
+      (normalln "Not covered by OSV.dev, to follow by their updates:"
+                (str/join ", " (map #(str/join " " %) not-covered))))
     (when npm? (normalln "npm packages, development ones included, checked by npm audit"))
     (doseq [{:keys [id]
              :as a}

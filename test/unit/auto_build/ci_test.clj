@@ -88,6 +88,16 @@
       (is (not (str/includes? wf "apt-get install"))
           "no tool at the version the image happens to have"))))
 
+(deftest permissions-test
+  (doseq [file workflows
+          :let [jobs (second (str/split (workflow file) #"(?m)^jobs:\n"))]]
+    (testing (str "REQ-SOC-002 "
+                  file
+                  ": each job declares the rights it needs, none is left to the default token")
+      (doseq [job (rest (str/split (str "\n" jobs) #"\n(?=  [\w-]+:(?:\n|$))"))]
+        (is (re-find #"(?m)^    permissions:$" job) (first (str/split-lines job))))
+      (is (not (str/includes? jobs "write-all"))))))
+
 (deftest tool-versions-env-test
   (let [env (slurp ".github/tool-versions.env")]
     (testing

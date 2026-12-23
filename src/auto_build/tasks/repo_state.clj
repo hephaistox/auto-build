@@ -74,6 +74,7 @@
                              (map #(str/replace % #"^.*\trefs/heads/" "")))
    :issues
    (gh-json app-dir "issue" "list" "--state" "open" "--limit" "1000" "--json" "number,title,labels")
+   :labels (gh-json app-dir "label" "list" "--limit" "1000" "--json" "name")
    :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
    :runs (gh-json app-dir
                   "run" "list"
@@ -109,15 +110,21 @@
 
 (defn candidate-findings
   "What keeps the repository of `remote-facts` from giving a version candidate, as `findings` tells it, the runs
-  publishing a version left out, and only the issues with the `blocking-label` told. A fact that
+  publishing a version left out, and only the issues with the `blocking-label` told. The label missing
+  from the repository is told: no issue could keep a candidate back. A fact that
   can't be read is told too: it is not known to be clean."
-  [remote-facts kept]
+  [{:keys [labels]
+    :as remote-facts}
+   kept]
   (concat (for [[k label] [[:remote-branches "branches"]
                            [:issues "issues"]
+                           [:labels "labels"]
                            [:prs "pull requests"]
                            [:runs "workflow runs"]]
                 :when (nil? (get remote-facts k))]
             ["not readable on GitHub" label])
+          (when (and labels (not-any? #(= blocking-label (get % "name")) labels))
+            [["missing label" blocking-label]])
           (findings (-> remote-facts
                         without-release
                         (update :issues (partial filter blocking?)))

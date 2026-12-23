@@ -10,6 +10,7 @@
    :local-branches ["main" "gh-pages"]
    :remote-branches ["main" "gh-pages"]
    :issues []
+   :labels [{"name" "bug"} {"name" "bloquant"}]
    :prs []
    :runs [{"workflowName" "Commit validation"
            "status" "completed"
@@ -62,7 +63,7 @@
                       ["main" "gh-pages"])))))
 
 (deftest candidate-findings-test
-  (let [remote (select-keys clean [:remote-branches :issues :prs :runs])
+  (let [remote (select-keys clean [:remote-branches :issues :labels :prs :runs])
         kept ["main" "gh-pages"]]
     (testing
       "REQ-PUB-011 a clean remote repository gives a candidate, whatever its publication runs"
@@ -96,8 +97,12 @@
                                                    "title" "Later"
                                                    "labels" [{"name" "enhancement"}]}])
                                           kept))))
+    (testing
+      "REQ-PUB-011 without the blocking label in the repository, no issue could keep a candidate back"
+      (is (= [["missing label" "bloquant"]]
+             (sut/candidate-findings (assoc remote :labels [{"name" "bug"}]) kept))))
     (testing "REQ-PUB-011 a fact that can't be read is not taken as clean"
-      (doseq [k [:remote-branches :issues :prs :runs]]
+      (doseq [k [:remote-branches :issues :labels :prs :runs]]
         (is (= ["not readable on GitHub"]
                (map first (sut/candidate-findings (assoc remote k nil) kept)))
             k)))))

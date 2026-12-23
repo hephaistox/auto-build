@@ -506,7 +506,8 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
         autre, et une pull request ouverte ou fusionnée par son jeton non plus : la validation d'une mise à jour proposée,
         le contrôle de ses dépendances et la recherche de leurs vulnérabilités sont lancés explicitement sur sa branche, avant la fusion, puis après, sur la branche d'intégration, qui est la branche par défaut du dépôt,
         la fusion créant un nouveau commit qu'une version exige validé. Une mise à jour de Dependabot attend la réussite de
-        chaque contrôle de sa pull request, pas seulement celle des tests. Dependabot couvre les actions GitHub
+        chaque contrôle de sa pull request, pas seulement celle des tests. Chaque job déclare les droits dont il a besoin,
+        pour que le jeton par défaut du dépôt reste en lecture seule. Dependabot couvre les actions GitHub
         et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
         fait sur la branche d'intégration du projet : la pour une application, main pour une bibliothèque
         (socle:REQ-MAJ-006)"
@@ -706,13 +707,16 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-021 "Vulnérabilités des dépendances" : event-driven
     source "AC-022-07 ; socle:REQ-MAJ-003, socle:REQ-MAJ-004, socle:REQ-SEC-014 ; code : src/auto_build/tasks/vulns.clj, .github/workflows/vulnerabilities.yml"
-    :: "OSV.dev rassemble les avis de GitHub, du NVD et des écosystèmes, sans jeton. Une faille d'un outil, jamais
+    :: "OSV.dev rassemble les avis de GitHub, du NVD et des écosystèmes, sans jeton. Une dépendance git y est cherchée
+        par son commit, un outil de la chaîne par le tag de son dépôt GitHub ; Java, la CLI Clojure, Chrome et l'archive
+        d'Ubuntu n'y sont pas : leurs mises à jour les suivent. Les paquets npm de specy sont lus par npm audit. Les actions GitHub relèvent des alertes de Dependabot. Une faille d'un outil, jamais
         livré, est signalée sans échec ; un avis accepté après revue se déclare dans vulns-ignore.edn. Un avis sans
         gravité compte comme haute. Un échec sur main lance la mise à jour des dépendances en correctif de sécurité"
     "Quand un changement est poussé, et chaque matin, la chaîne d'un projet doit chercher dans OSV.dev les
-     vulnérabilités publiées de chaque dépendance Maven qu'il livre, de ses alias et de son outillage bb, et, avec
+     vulnérabilités publiées de chaque dépendance, Maven ou git, qu'il livre, de ses alias et de son outillage bb, et de
+     chaque outil de sa chaîne qu'OSV.dev connaît, nommer les outils qu'il ne connaît pas, et, avec
      npm audit, de ses paquets npm, ceux de développement compris ; elle doit échouer sur une vulnérabilité de gravité
-     critique ou haute d'une dépendance livrée, Maven ou npm, signaler les autres sans échouer, et, en cas d'échec sur
+     critique ou haute d'une dépendance livrée, signaler les autres sans échouer, et, en cas d'échec sur
      main, lancer la mise à jour de ses dépendances sans délai."
     priority must
 
@@ -831,11 +835,11 @@ requirements "Publication d'une version" scoped-to Publication {
     :: "Une version candidate porte un tag <version>-rc.<n> et n'attend pas les consommateurs internes. Seul le dépôt
         distant est lu : la chaîne ne voit pas le poste du développeur. Le workflow Release, en cours ou refusé
         auparavant, n'est pas compté. Ce qui ne peut pas être lu n'est pas supposé propre. Une issue sans le label « bloquant » décrit une évolution à venir : bb tidy la
-        signale (REQ-MNT-024), elle ne retient pas la version. Les branches gardées
+        signale (REQ-MNT-024), elle ne retient pas la version. Sans ce label dans le dépôt, aucune issue ne pourrait la retenir. Les branches gardées
         sont données dans la tâche du bb.edn (kept), gh-pages par défaut"
     "Si le dépôt distant a une branche autre que la branche d'intégration et les branches gardées, une issue
      ouverte qui porte le label « bloquant », une pull request ouverte, ou un workflow, publication exceptée, dont la dernière exécution sur la branche d'intégration n'a
-     pas réussi, ou si l'un d'eux ne peut pas être lu, alors auto-build doit refuser de publier une version candidate en
+     pas réussi, si le label « bloquant » n'existe pas dans le dépôt, ou si l'un d'eux ne peut pas être lu, alors auto-build doit refuser de publier une version candidate en
      nommant chaque cause."
     priority must
 
