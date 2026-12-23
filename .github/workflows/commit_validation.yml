@@ -1,18 +1,18 @@
 name: Commit validation
+# Runs `bb gha`, and nothing else: a new check is added there, never here, so the same ones run on the developer's
+# computer (REQ-QUA-013). Validated once per commit: a branch moved by a fast-forward keeps the validation of its commit.
 on:
-  # Called by « Dependencies » on the branch it proposes, as its own pushes don't trigger workflows
-  workflow_call:
-    inputs:
-      ref:
-        description: Branch to validate, the triggering one when empty
-        type: string
-        required: false
-  # Started on main by « Dependencies » and « Dependabot merge » after their merge, which triggers no workflow
+  # By hand: before a version, on a commit changing texts only. By « Dependencies » and « Dependabot merge » too, whose
+  # pushes trigger no workflow
   workflow_dispatch:
   push:
-     branches: '**'
-     # This setup to commit on commit only - as the check is not tag dependant --> https://stackoverflow.com/questions/64708371/how-to-run-github-workflow-on-every-commit-of-a-push
-     # When the commit is rebase, it is most often creating a new predecessor so a new commit sha. It is made on purpose to test this again, in case the rebasing automatic conflict resolution would create something harmful
+    branches: ['**', '!gh-pages']
+    # Texts only: nothing to validate
+    paths-ignore: ['**.md', '**.org', 'docs/**']
+concurrency:
+  # A new push stops the validation of the former one
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   clojure:
     permissions:
@@ -25,7 +25,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           fetch-depth: 0
       - name: Versions of the tools
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
@@ -39,8 +38,8 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
             ~/.deps.clj
-          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
-          restore-keys: cljdeps-
+          key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -64,8 +63,6 @@ jobs:
             echo "::warning::The dependencies of bb could not be fetched, tried again in $((attempt * 30)) s"
             sleep $((attempt * 30))
           done
-      - name: Lint
-        run: bb lint -v
       - name: Setup zprint
         run: echo "{:search-config? true}" >> ~/.zprintrc
       - name: Install fd
@@ -85,18 +82,7 @@ jobs:
           mkdir -p ~/.local/bin
           cp "$RUNNER_TEMP/fd-v$FD_VERSION-x86_64-unknown-linux-musl/fd" ~/.local/bin/fd
           echo "$HOME/.local/bin" >> $GITHUB_PATH
-      - name: format again to check the code pushed was uptodate
-        run: bb format -v
-      - name: Write git diff - show what has been changed by zprint
-        run: git diff
-      - name: Pushed code should already be formatted
-        # See https://github.com/CatChen/check-git-status-action
-        uses: CatChen/check-git-status-action@145c6862ec36429d009388546d022b5ae4d0ebae # v1.4.4
-        with:
-          fail-if-not-clean: true
-          request-changes-if-not-clean: false
-          push-if-not-clean: false
-      - name: test
+      - name: bb gha
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a failing test is not (REQ-NFR-009, socle:REQ-CHD-011)
         run: |
@@ -109,5 +95,3 @@ jobs:
             echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"
             sleep $((attempt * 30))
           done
-      - name: print infos just for debugging, and the logs
-        run: bb heph-info

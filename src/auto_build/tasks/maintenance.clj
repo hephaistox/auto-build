@@ -394,26 +394,30 @@
                    str/trim
                    not-empty))))))
 
+(defn in-ci? "Is it run by GitHub Actions?" [] (= "true" (System/getenv "GITHUB_ACTIONS")))
+
 (defn check
   "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`,
   none taken from a local directory, shadow-cljs the same in npm and in clojure; and that the requirements of the
   socle its specs cite are in the `main` of the socle (`auto-build.tasks.socle`), and that its conformity registry
   to the socle is well formed (`auto-build.tasks.socle-registry`). Towards `main`
   (`target-branch`), a gap ends with an exit code; on another branch it is only told, so a work branch
-  can pin a given commit or a local directory."
+  can pin a given commit or a local directory. The socle is not a matter of branch: in CI, a gap with it fails
+  whatever the branch."
   ([printers app-dir] (check printers app-dir (target-branch app-dir)))
   ([{:keys [normalln uri-str]
      :as printers}
     app-dir
     branch]
-   (let [results [(check-pins printers app-dir)
-                  (check-local-deps printers app-dir)
-                  (check-shadow-cljs printers app-dir)
-                  (socle/check printers app-dir)
-                  (socle-registry/check printers app-dir)]
-         failed (some identity results)]
+   (let [pins [(check-pins printers app-dir)
+               (check-local-deps printers app-dir)
+               (check-shadow-cljs printers app-dir)]
+         socle [(socle/check printers app-dir) (socle-registry/check printers app-dir)]
+         failed (some identity (concat pins socle))
+         socle-failed (some identity socle)]
      (cond
        (not failed) nil
+       (and socle-failed (in-ci?)) socle-failed
        (= enforced-branch branch) failed
        :else (do (normalln "Not blocking: the target branch is" (uri-str branch)
                            "- the dependencies must be up to date only to go to" (uri-str

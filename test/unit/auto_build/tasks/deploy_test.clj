@@ -45,19 +45,10 @@
 
 (deftest gh-run-list-cmd-test
   (testing
-    "REQ-PUB-002 the validation looked at is the one of the commit to tag, not the last one of the branch"
-    (is (= ["gh"
-            "run"
-            "list"
-            "--branch"
-            "main"
-            "--commit"
-            "abc123"
-            "--workflow"
-            "commit_validation.yml"
-            "--limit"
-            "1"]
-           (sut/gh-run-list-cmd "main" "abc123")))
+    "REQ-PUB-002 the validation looked at is the one of the commit to tag, whatever the branch it ran on"
+    (is (=
+         ["gh" "run" "list" "--commit" "abc123" "--workflow" "commit_validation.yml" "--limit" "1"]
+         (sut/gh-run-list-cmd "abc123")))
     (let [dir (th/git-repo true)]
       (is (= (th/git dir "rev-parse" "HEAD") [(sut/head-commit dir)])))))
 
@@ -125,8 +116,7 @@
              "The remote tag still points to the published commit"))))))
 
 (deftest consumer-branch-test
-  (testing
-    "REQ-PUB-012 an internal consumer integrates on main, an application on the branch it names"
+  (testing "REQ-PUB-012 an internal consumer is read on main, or on the branch it names"
     (is (= ["o/a" "main"] (sut/consumer-branch "o/a")))
     (is (= ["o/landing" "la"] (sut/consumer-branch "o/landing@la"))))
   (testing "REQ-PUB-012 the consumer is told with its integration branch"

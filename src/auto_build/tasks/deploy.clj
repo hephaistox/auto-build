@@ -33,20 +33,10 @@
   "commit_validation.yml")
 
 (defn gh-run-list-cmd
-  "Lists the last run of the validation workflow on `branch` for `commit`, the one to tag: the last run of the branch
-  may be the one of a former commit, the run of the commit just pushed not started yet."
-  [branch commit]
-  ["gh"
-   "run"
-   "list"
-   "--branch"
-   branch
-   "--commit"
-   commit
-   "--workflow"
-   validation-workflow
-   "--limit"
-   "1"])
+  "Lists the last run of the validation workflow for `commit`, the one to tag, whatever the branch it ran on: a commit
+  validated on a branch reaches main unchanged, and is not validated again there."
+  [commit]
+  ["gh" "run" "list" "--commit" commit "--workflow" validation-workflow "--limit" "1"])
 
 (defn head-commit
   "The commit `app-dir` is on, `nil` when it can't be read."
@@ -115,8 +105,8 @@
     (when (zero? exit) (str/trim out))))
 
 (defn consumer-branch
-  "The repository and the integration branch of the internal consumer `consumer`: `owner/name`, on main, or
-  `owner/name@branch` (an application integrates on la)."
+  "The repository and the branch read of the internal consumer `consumer`: `owner/name`, on main, or
+  `owner/name@branch`."
   [consumer]
   (let [[repo branch] (str/split consumer #"@" 2)] [repo (or (not-empty branch) "main")]))
 
@@ -134,12 +124,12 @@
      :branch branch
      :pins (into (pinned-shas (file "bb.edn") coordinate)
                  (pinned-shas (file "deps.edn") coordinate))
-     :validation
-     (if head
-       (:status (last-run-status
-                 (first (str/split-lines
-                         (or (apply gh-out "-R" repo (rest (gh-run-list-cmd branch head))) "")))))
-       :no-run)}))
+     :validation (if head
+                   (:status (last-run-status
+                             (first (str/split-lines
+                                     (or (apply gh-out "-R" repo (rest (gh-run-list-cmd head)))
+                                         "")))))
+                   :no-run)}))
 
 (defn consumer-refusals
   "Why the commit `sha` can't become a final version, given the `states` of the internal consumers: each must pin it
@@ -224,7 +214,7 @@
       (analyze-if-success printers
                           app-dir
                           verbose
-                          (gh-run-list-cmd target-branch-name (head-commit app-dir))
+                          (gh-run-list-cmd (head-commit app-dir))
                           "Last validation of the commit on github runners"
                           (str "The commit to tag on "
                                (uri-str target-branch-name)

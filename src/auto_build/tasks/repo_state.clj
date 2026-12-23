@@ -66,6 +66,24 @@
           str/join
           json/parse-string))
 
+(defn- integration-runs
+  "The runs on the branch `integration`, and those of its last commit on any branch: validated on a branch, it reaches
+  `integration` unchanged and is not validated again there."
+  [app-dir integration]
+  (let [runs (fn [& selection]
+               (apply gh-json
+                      app-dir
+                      "run"
+                      "list" "--limit"
+                      "100" "--json"
+                      "databaseId,workflowName,status,conclusion,createdAt" selection))
+        head (some-> (out-lines app-dir "git" "ls-remote" "origin" (str "refs/heads/" integration))
+                     first
+                     (str/split #"\t")
+                     first)
+        on-branch (runs "--branch" integration)]
+    (when on-branch (distinct (concat on-branch (when head (runs "--commit" head)))))))
+
 (defn remote-facts
   "The facts of the repository `app-dir` read on `origin` and GitHub, its runs taken on `integration`. A fact that
   can't be read is `nil`, not empty."
@@ -76,11 +94,7 @@
    (gh-json app-dir "issue" "list" "--state" "open" "--limit" "1000" "--json" "number,title,labels")
    :labels (gh-json app-dir "label" "list" "--limit" "1000" "--json" "name")
    :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
-   :runs (gh-json app-dir
-                  "run" "list"
-                  "--branch" integration
-                  "--limit" "100"
-                  "--json" "databaseId,workflowName,status,conclusion,createdAt")})
+   :runs (integration-runs app-dir integration)})
 
 (defn facts
   "The facts of the repository `app-dir` that `findings` reads, its runs taken on `integration`. Fetches `origin`

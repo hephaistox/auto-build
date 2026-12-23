@@ -4,21 +4,15 @@ name: Dependencies up to date
 # merged on main, and on main itself, `bb deps-check` fails when a hephaistox pin is behind the main of
 # its repository, a hephaistox dependency is local, shadow-cljs differs between npm and clojure, or the specs cite
 # a requirement of the socle its main does not define (auto-build:REQ-MNT-013). A work branch is free to pin a given
-# commit or a local directory: it is told, not blocked. On la, the branch of an application before production, the
-# check only tells.
-# The conformity registry to the socle (specs/socle.edn) is checked too (auto-build:REQ-MNT-016 to 018). Once a week,
+# commit or a local directory: it is told, not blocked. On la, the branch of an application before production, a late
+# pin is only told.
+# The conformity registry to the socle (specs/socle.edn) is checked too, on every branch, la included: a requirement
+# of the socle not classified, or a gap without an open issue, fails (auto-build:REQ-MNT-016 to 018). Once a week,
 # and on the default branch, its requirements to classify are listed in one issue, closed when none is left (auto-build:REQ-MNT-020):
 # a change of the socle triggers nothing in the projects, the week catches it.
-# « Dependencies » calls it on the branch it proposes, before merging it: a pull request opened and merged with the
-# token of a workflow triggers no workflow, neither on the pull request nor on main (auto-build:REQ-SOC-002). It runs
+# « Dependencies » and « Dependabot merge » start it on the branch they integrate (.github/scripts/integrate.sh). It runs
 # by hand too.
 on:
-  workflow_call:
-    inputs:
-      ref:
-        description: Branch to check, the triggering one when empty; its target stays the caller's branch
-        type: string
-        required: false
   workflow_dispatch:
   pull_request:
     branches: [main, la]
@@ -35,8 +29,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - name: Versions of the tools
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
@@ -49,8 +41,8 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
             ~/.deps.clj
-          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
-          restore-keys: cljdeps-
+          key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -67,6 +59,9 @@ jobs:
         # secret (auto-build:REQ-MNT-013)
         run: git config --global url."https://github.com/hephaistox/auto-socle.git".insteadOf "git@github.com:hephaistox/auto-socle.git"
       - name: Dependencies up to date for main
+        env:
+          # to read whether the issue of a gap is open (auto-build:REQ-MNT-018)
+          GH_TOKEN: ${{ github.token }}
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a pin behind its main is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
@@ -82,7 +77,7 @@ jobs:
       - name: Issue of the requirements of the socle to classify
         # Kept up to date even when the check fails; untouched when the socle can't be read (auto-build:REQ-MNT-020)
         if: >-
-          always() && hashFiles('specs/socle.edn') != '' && inputs.ref == '' &&
+          always() && hashFiles('specs/socle.edn') != '' &&
           (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch))
         env:
           GH_TOKEN: ${{ github.token }}

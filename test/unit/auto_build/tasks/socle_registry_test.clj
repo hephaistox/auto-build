@@ -158,6 +158,38 @@
                                      {:statut :tenue
                                       :lu "abc"}))))))
 
+(deftest gap-test
+  (let [socle (socle-repo)
+        dpt (fingerprint-of socle "REQ-DPT-1")
+        check (fn [state]
+                (let [printed (atom [])]
+                  (with-redefs [sut/issue-state (constantly state)]
+                    [(sut/check (th/recording-printers printed)
+                                (project {:adopte ["socle_depot.sysreq"]
+                                          :exigences {"socle_depot.sysreq" {"REQ-DPT-1"
+                                                                            {:statut :ecart
+                                                                             :issue 67
+                                                                             :le "2026-12-21"
+                                                                             :lu dpt}}}})
+                                socle)
+                     printed])))]
+    (testing "REQ-MNT-018 a gap followed by an open issue is accepted, with a warning"
+      (let [[res printed] (check :open)]
+        (is (nil? res))
+        (is (th/printed? printed
+                         :normalln
+                         "Gap with the socle: REQ-DPT-1 « Vérifié », issue #67 open"))))
+    (testing "REQ-MNT-018 a gap whose issue is closed or does not exist fails"
+      (doseq [[state why] {:closed "is closed"
+                           :missing "does not exist"}]
+        (let [[res printed] (check state)]
+          (is (= 1 res))
+          (is (th/printed? printed :errorln why)))))
+    (testing "REQ-MNT-018 GitHub not answering does not fail"
+      (let [[res printed] (check :unknown)]
+        (is (nil? res))
+        (is (th/printed? printed :normalln "not readable on GitHub"))))))
+
 (deftest check-test
   (let [socle (socle-repo)
         dpt (fingerprint-of socle "REQ-DPT-1")]
@@ -165,16 +197,16 @@
       (let [printed (atom [])]
         (is (nil? (sut/check (th/recording-printers printed) (project nil) socle)))
         (is (th/printed? printed :normalln "No conformity registry"))))
-    (testing "REQ-MNT-017 the requirements to classify are told with their date, without failing"
+    (testing "REQ-MNT-017 a requirement to classify is told with its date, and fails"
       (let [printed (atom [])]
-        (is (nil? (sut/check (th/recording-printers printed)
-                             (project {:adopte ["socle_bibliotheque.sysreq"]
-                                       :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :ecart
-                                                                                      :issue 67
-                                                                                      :le
-                                                                                      "2026-12-21"
-                                                                                      :lu dpt}}}})
-                             socle)))
+        (is (= 1
+               (sut/check (th/recording-printers printed)
+                          (project {:adopte ["socle_bibliotheque.sysreq"]
+                                    :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :ecart
+                                                                                   :issue 67
+                                                                                   :le "2026-12-21"
+                                                                                   :lu dpt}}}})
+                          socle)))
         (is (th/printed? printed :normalln "To classify: `REQ-BIB-1` « Portable »"))
         (testing "REQ-MNT-016 with the files it adopts and those applying"
           (is
@@ -203,7 +235,7 @@
              :normalln
              "Without object: `REQ-DPT-1` « Vérifié » since 2026-12-21 - Aucun code livré"))))
     (testing "REQ-MNT-017 a requirement changed in the socle since read is told with both dates"
-      (let [p (project {:adopte ["socle_bibliotheque.sysreq"]
+      (let [p (project {:adopte ["socle_depot.sysreq"]
                         :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :tenue
                                                                        :le "2026-12-20"
                                                                        :lu dpt}}}})

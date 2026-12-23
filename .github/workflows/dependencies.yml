@@ -4,9 +4,10 @@ name: Dependencies
 # other clojure dependencies with antq, aligns shadow-cljs npm on its jar and the tools of the chain on their
 # latest version (auto-build:REQ-MNT-005, auto-build:REQ-MNT-012); GitHub actions and npm are left to Dependabot
 # (.github/dependabot.yml). The changes are
-# proposed on the `deps/weekly` branch with a pull request, « Commit validation », « Dependencies up to date » and « Vulnerabilities » are run on that branch
-# (a branch pushed by this workflow triggers no workflow by itself), and the pull request is merged
-# on the integration branch, the default one (main for a library, la for an application), when they all succeed (socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
+# proposed on the `deps/weekly` branch with a pull request, every check of the project is run on that branch
+# (a branch pushed by this workflow triggers no workflow by itself), and the integration branch, the default one (main
+# for a library, la for an application), is moved to that very commit when they all succeed
+# (.github/scripts/integrate.sh, socle:REQ-MAJ-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006, auto-build:REQ-SOC-002).
 on:
   schedule:
     - cron: '0 5 * * 1'
@@ -40,8 +41,8 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
             ~/.deps.clj
-          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
-          restore-keys: cljdeps-
+          key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -96,55 +97,21 @@ jobs:
           title: 'Dépendances : mise à jour hebdomadaire'
           body: |
             Proposé par le workflow « Dependencies » (`bb deps`) : auto-build épinglé sur son dernier commit,
-            dépendances clojure mises à jour par antq. « Commit validation », « Dependencies up to date »
-            et « Vulnerabilities » sont lancés sur cette branche ; la PR est fusionnée automatiquement s'ils réussissent.
-  validate:
+            dépendances clojure mises à jour par antq. Les contrôles du projet sont lancés sur cette branche ;
+            la branche principale avance sur ce même commit s'ils réussissent.
+  integrate:
     needs: upgrade
     if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/commit_validation.yml
-    with:
-      ref: deps/weekly
-  deps-check:
-    # Called as « Commit validation » is: the pull request, opened by the token of this workflow, triggers neither
-    needs: upgrade
-    if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
-    permissions:
-      contents: read
-      issues: write
-    uses: ./.github/workflows/deps_check.yml
-    with:
-      ref: deps/weekly
-  vulnerabilities:
-    # An upgrade that brings a vulnerable dependency is not merged (socle:REQ-MAJ-004, socle:REQ-MAJ-005)
-    needs: upgrade
-    if: needs.upgrade.outputs.operation == 'created' || needs.upgrade.outputs.operation == 'updated'
-    permissions:
-      contents: read
-      actions: write
-    uses: ./.github/workflows/vulnerabilities.yml
-    with:
-      ref: deps/weekly
-  merge:
-    needs: [upgrade, validate, deps-check, vulnerabilities]
     permissions:
       contents: write
       pull-requests: write
       actions: write
     runs-on: ubuntu-24.04
     steps:
-      - name: Merge the validated upgrade
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate the upgrade, then move the integration branch to it
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.upgrade.outputs.number }}
-        # The merge, made by the token of this workflow, triggers no workflow, and its commit is a new one:
-        # its checks are started by hand, so the head of the branch is validated, as a version requires (socle:REQ-BIB-010)
-        run: |
-          gh pr merge "$PR" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
-          branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
-          for w in commit_validation deps_check vulnerabilities audit; do
-            # the audit, when the project has one: its Deploy waits for it
-            if [ "$w" = audit ] && ! gh workflow view audit.yml -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then continue; fi
-            gh workflow run "$w.yml" --ref "$branch" -R "$GITHUB_REPOSITORY"
-          done
+        run: .github/scripts/integrate.sh "$PR"

@@ -1,0 +1,540 @@
+(ns auto-build.tasks.ship
+  "The path of a commit, from the developer's computer to `main` and beyond, the same commands in every project:
+
+  - `claude-ship`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
+    then moves the integration branch to that very commit;
+  - `claude-release`: publishes a version by the workflow « Release »;
+  - `claude-promote`: moves an application or a static site to production.
+
+  `claude-propagate`, which pins a library in its consumers, is in the monorepo, the only one knowing them all.
+
+  A project gives its `path`, in its `bb.edn`:
+
+  - `:kind`: `:tool` (reaching main is delivering), `:library` (pushed on main, tested there), `:site` (reaching main
+    puts online), `:application` (a pull request, then la, then main);
+  - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
+  - `:deploy`: the workflow putting online, by its name, for a site or an application;
+  - `:texts`: a regular expression of the files whose change alone does not launch « Commit validation »."
+  (:require
+   [auto-build.os.cli-opts   :as build-cli-opts]
+   [auto-build.os.exit-codes :as build-exit-codes]
+   [auto-build.tasks.deploy  :as build-deploy]
+   [babashka.fs              :as fs]
+   [babashka.process         :as p]
+   [cheshire.core            :as json]
+   [clojure.string           :as str]))
+
+(def validation "The workflow validating a commit, by its name." "Commit validation")
+
+(def ok-conclusions
+  "How a check that does not hold a commit back ends."
+  #{"success" "skipped" "neutral"})
+
+(defn integration
+  "The branch the work of a project of this `kind` goes to."
+  [kind]
+  (if (= :application kind) "la" "main"))
+
+;; ********************************************************************************
+;; *** Shell
+;; ********************************************************************************
+
+(defn sh
+  "Runs `args` in `dir`, returns `{:ok? :out :err}`."
+  [dir & args]
+  (let [{:keys [exit out err]} (apply p/shell
+                                      {:dir (str dir)
+                                       :out :string
+                                       :err :string
+                                       :continue true}
+                                      args)]
+    {:ok? (zero? exit)
+     :out (str/trim out)
+     :err (str/trim err)}))
+
+(defn- stop!
+  "Ends the command, telling `texts`."
+  [& texts]
+  (throw (ex-info (str/join " " texts) {::stop true})))
+
+(defn- git [dir & args] (apply sh dir "git" args))
+
+(defn- git!
+  [dir & args]
+  (let [{:keys [ok? out err]} (apply git dir args)]
+    (when-not ok? (stop! "git" (str/join " " args) "failed:" err))
+    out))
+
+(defn- gh!
+  [dir & args]
+  (let [{:keys [ok? out err]} (apply sh dir "gh" args)]
+    (when-not ok? (stop! "gh" (str/join " " args) "failed:" err))
+    out))
+
+(defn- lines [s] (remove str/blank? (str/split-lines (str s))))
+
+(defn- ancestor? [dir a b] (:ok? (git dir "merge-base" "--is-ancestor" a b)))
+
+(def pause-ms "How long to wait between two readings of GitHub." 15000)
+
+;; ********************************************************************************
+;; *** The commit
+;; ********************************************************************************
+
+(defn message-with-authors
+  "`message`, with the co-authors of the gathered commits, whose messages are `former`."
+  [message former]
+  (let [authors (->> former
+                     (mapcat #(re-seq #"(?im)^co-authored-by: .*$" %))
+                     (map str/trim)
+                     distinct
+                     (remove #(str/includes? message %)))]
+    (cond-> message
+      (seq authors) (str "\n\n" (str/join "\n" authors)))))
+
+(defn branch-name
+  "The name of the branch proposing the commit of this `message`, for a work done on the integration branch itself."
+  [message]
+  (let [ascii (-> (first (str/split-lines message))
+                  (java.text.Normalizer/normalize java.text.Normalizer$Form/NFD)
+                  (str/replace #"\p{M}" "")
+                  str/lower-case
+                  (str/replace #"[^a-z0-9]+" "-"))]
+    (str "ship/"
+         (-> (subs ascii 0 (min 50 (count ascii)))
+             (str/replace #"^-|-$" "")))))
+
+(defn rebase!
+  "Puts the work of `dir` on top of `base`, when it moved."
+  [dir base]
+  (when-not (ancestor? dir base "HEAD")
+    (when-not (:ok? (git dir "rebase" "-q" base))
+      (git dir "rebase" "--abort")
+      (stop! "The work does not rebase on" base "without conflict: rebase it, then run it again"))))
+
+(defn gather!
+  "Gathers the commits of `dir` since `base`, and what the formatting changed, in one commit of this `message`; with
+  `keep?`, the commits stay as they are, the formatting being added to the last one."
+  [dir base message keep?]
+  (let [dirty? (seq (lines (git! dir "status" "--porcelain")))
+        shas (lines (git! dir "rev-list" (str base "..HEAD")))]
+    (when dirty? (git! dir "add" "-A"))
+    (cond
+      (empty? shas) nil
+      keep? (when dirty? (git! dir "commit" "-q" "--amend" "--no-edit"))
+      :else (let [former (map #(git! dir "log" "-1" "--format=%B" %) shas)]
+              (git! dir "reset" "-q" "--soft" base)
+              (git! dir "commit" "-q" "-m" (message-with-authors message former))))
+    (git! dir "rev-parse" "HEAD")))
+
+;; ********************************************************************************
+;; *** The checks of GitHub
+;; ********************************************************************************
+
+(defn checks-state
+  "What the `runs` of a commit (`gh run list --json workflowName,status,conclusion,url,createdAt`) say of the workflows
+  `checks`, the last run of each: `{:failed :pending :missing}`, the first a list of runs, the others of names."
+  [checks runs]
+  (let [last-runs (->> runs
+                       (sort-by :createdAt)
+                       (map (juxt :workflowName identity))
+                       (into {}))]
+    (reduce (fn [acc check]
+              (let [{:keys [status conclusion]
+                     :as run}
+                    (get last-runs check)]
+                (cond
+                  (nil? run) (update acc :missing conj check)
+                  (not= "completed" status) (update acc :pending conj check)
+                  (not (ok-conclusions conclusion)) (update acc :failed conj run)
+                  :else acc)))
+            {:failed []
+             :pending []
+             :missing []}
+            checks)))
+
+(defn runs-of
+  "The runs of the commit `sha` on GitHub."
+  [dir sha]
+  (json/parse-string (gh! dir
+                          "run" "list"
+                          "--commit" sha
+                          "--limit" "100"
+                          "--json" "databaseId,workflowName,status,conclusion,url,createdAt")
+                     true))
+
+(defn wait-checks!
+  "Waits until the workflows `checks` succeeded on `sha`, at most an hour. One that fails ends the command at once.
+  One not started after a minute is told to `on-missing`, which starts it or gives it up, returning the checks still
+  to wait for."
+  [{:keys [normalln]} dir sha checks on-missing]
+  (normalln "Waiting for GitHub on" (subs sha 0 7) (str "- " (str/join ", " checks)))
+  (loop [n 0
+         checks checks]
+    (let [{:keys [failed pending missing]} (checks-state checks (runs-of dir sha))]
+      (cond
+        (seq failed) (stop! "GitHub refuses" (subs sha 0 7)
+                            "-" (str/join ", " (map #(str (:workflowName %) " " (:url %)) failed)))
+        (and (empty? pending) (empty? missing)) (normalln "Every check succeeded")
+        (< 240 n) (stop! "Not over after an hour:" (str/join ", " (concat pending missing)))
+        :else (let [checks (if (and (= 4 n) (seq missing)) (on-missing checks missing) checks)]
+                (Thread/sleep pause-ms)
+                (recur (inc n) checks))))))
+
+(defn dispatch!
+  "Starts the `workflow`, a file, on `ref` with the `inputs`, and follows its run until its end."
+  [{:keys [normalln]} dir workflow ref inputs]
+  (let [ids #(set (map :databaseId
+                       (json/parse-string (gh! dir
+                                               "run" "list"
+                                               "--workflow" workflow
+                                               "--event" "workflow_dispatch"
+                                               "--limit" "20"
+                                               "--json" "databaseId")
+                                          true)))
+        before (ids)]
+    (apply gh!
+           dir
+           "workflow"
+           "run"
+           workflow
+           "--ref"
+           ref
+           (mapcat (fn [[k v]] ["-f" (str (name k) "=" v)]) inputs))
+    (let [id (loop [n 0]
+               (or (first (remove before (ids)))
+                   (if (< 20 n)
+                     (stop! workflow "did not start")
+                     (do (Thread/sleep (quot pause-ms 3)) (recur (inc n))))))
+          url (gh! dir "run" "view" (str id) "--json" "url" "-q" ".url")]
+      (normalln "Following" url)
+      (when-not (:ok? (sh dir "gh" "run" "watch" (str id) "--exit-status" "--interval" "15"))
+        (stop! workflow "failed:" url))
+      (normalln workflow "succeeded"))))
+
+(defn- workflow-file
+  "The file of the workflow named `workflow-name` in `dir`."
+  [dir workflow-name]
+  (some #(when (re-find (re-pattern (str "(?m)^name: ['\"]?"
+                                         (java.util.regex.Pattern/quote workflow-name)
+                                         "['\"]?\\s*$"))
+                        (slurp (str %)))
+           (str (fs/file-name %)))
+        (fs/glob dir ".github/workflows/*.yml")))
+
+(defn text-only?
+  "Do all the `files` match the regular expression `texts`?"
+  [texts files]
+  (boolean (and texts (seq files) (every? #(re-find (re-pattern texts) %) files))))
+
+(defn- on-missing
+  "What to do of the checks not started on the `branch` of `dir`: a change of texts only does not launch « Commit
+  validation », which a version, la or main ask for; it is started by hand unless `optional?`."
+  [{:keys [normalln]} dir branch optional?]
+  (fn [checks missing]
+    (if optional?
+      (do (normalln "Texts only, not launched:" (str/join ", " missing))
+          (remove (set missing) checks))
+      (do (doseq [m missing]
+            (let [file (or (workflow-file dir m) (stop! "No workflow named" m))]
+              (normalln "Not started by the push, started by hand:" m)
+              (gh! dir "workflow" "run" file "--ref" branch)))
+          checks))))
+
+;; ********************************************************************************
+;; *** The path
+;; ********************************************************************************
+
+(defn- deliver-to-main!
+  "Pushes the work of a library on main, and waits for its checks there."
+  [printers dir {:keys [checks texts]} version sha]
+  (let [files (lines (git! dir "diff" "--name-only" "origin/main" sha))]
+    (when-not (= sha (git! dir "rev-parse" "origin/main"))
+      (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+    (wait-checks! printers
+                  dir
+                  sha
+                  checks
+                  (on-missing printers dir "main" (and (nil? version) (text-only? texts files))))))
+
+(defn propose!
+  "Pushes `sha` on `branch`, with a pull request to `target` when `pr?`, waits for its `checks`, then moves `target`
+  to that very commit. Returns `false`, `target` untouched, when it moved meanwhile."
+  [{:keys [normalln]
+    :as printers}
+   dir
+   sha
+   {:keys [branch target checks pr? body]}]
+  (git! dir "push" "-q" "--force-with-lease" "origin" (str sha ":refs/heads/" branch))
+  (when (and pr?
+             (str/blank? (gh! dir
+                              "pr" "list"
+                              "--head" branch
+                              "--base" target
+                              "--state" "open"
+                              "--json" "url"
+                              "-q" ".[].url")))
+    (normalln "Pull request"
+              (gh! dir
+                   "pr" "create"
+                   "--head" branch
+                   "--base" target
+                   "--title" (git! dir "log" "-1" "--format=%s" sha)
+                   "--body" (or body (git! dir "log" "-1" "--format=%b" sha)))))
+  (wait-checks! printers dir sha checks (on-missing printers dir branch false))
+  (git! dir "fetch" "-q" "origin")
+  (if (and (ancestor? dir (str "origin/" target) sha)
+           (:ok? (git dir "push" "-q" "origin" (str sha ":refs/heads/" target))))
+    (do (normalln target "moved to" (subs sha 0 7))
+        (git dir "push" "-q" "origin" "--delete" branch)
+        (git dir "fetch" "-q" "--prune" "origin")
+        true)
+    (do (normalln target "moved meanwhile: the work is rebased and validated again") false)))
+
+(defn- back-on-target!
+  "Brings the local `target` to the commit delivered, and leaves the feature branch `current`."
+  [{:keys [normalln]} dir current target]
+  (when-not (= current target)
+    (if (and (:ok? (git dir "switch" "-q" target))
+             (:ok? (git dir "merge" "-q" "--ff-only" (str "origin/" target))))
+      (git dir "branch" "-q" "-D" current)
+      (normalln "The local"
+                target
+                "is not moved: it is in use elsewhere, or has its own commits"))))
+
+(defn next-candidate
+  "The tag of the next candidate of `version`, given the `tags` of the repository."
+  [version tags]
+  (let [n (->> tags
+               (keep #(second (re-matches (re-pattern (str (java.util.regex.Pattern/quote version)
+                                                           "-rc\\.(\\d+)"))
+                                          %)))
+               (map parse-long)
+               (reduce max 0))]
+    (str version "-rc." (inc n))))
+
+(defn release!
+  "Publishes `tag` by the workflow « Release » and follows it."
+  [printers dir tag message]
+  (dispatch! printers
+             dir
+             "release.yml"
+             "main"
+             {:tag tag
+              :message message}))
+
+(defn promote!
+  "Moves the project of this `path` to production: for a site, `main` to `sha`, validated, then its deployment is
+  followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production."
+  [{:keys [normalln]
+    :as printers}
+   dir
+   {:keys [kind checks deploy]}]
+  (git! dir "fetch" "-q" "origin")
+  (case kind
+    :application (let [sha (git! dir "rev-parse" "origin/la")]
+                   (if (= sha (git! dir "rev-parse" "origin/main"))
+                     (normalln "main is already on" (subs sha 0 7))
+                     (do (wait-checks! printers dir sha checks (on-missing printers dir "la" false))
+                         (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
+    :site
+    (let [sha (git! dir "rev-parse" "HEAD")
+          on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
+      (when-not (on-main?)
+        (wait-checks! printers dir sha checks (fn [_ missing] (stop! "Not validated:" missing)))
+        (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+      (wait-checks! printers dir sha [deploy] (on-missing printers dir "main" false)))
+    (stop! "Nothing to promote: reaching main is delivering")))
+
+(defn- pending-consumers
+  "Why the consumers of `release` do not let `sha` be a final version yet."
+  [{:keys [consumers coordinate]} sha]
+  (build-deploy/consumer-refusals (mapv #(build-deploy/consumer-state % (symbol coordinate))
+                                        consumers)
+                                  sha))
+
+(defn- library-version!
+  "The end of the path of a library: a candidate, its propagation, then, `agreed?`, the final version."
+  [{:keys [normalln]
+    :as printers}
+   dir
+   {:keys [release]}
+   version
+   message
+   agreed?]
+  (let [tags (do (git! dir "fetch" "-q" "--tags" "origin") (lines (git! dir "tag" "-l")))
+        sha (git! dir "rev-parse" "origin/main")
+        candidate (build-deploy/candidate-of version (lines (git! dir "tag" "--points-at" sha)))
+        monorepo (str (fs/path (fs/parent (fs/canonicalize dir))))]
+    (when (some #{version} tags) (stop! "The version" version "exists already"))
+    (when-not candidate (release! printers dir (next-candidate version tags) message))
+    (when (seq (pending-consumers release sha))
+      (if (fs/exists? (fs/path monorepo "resources" "propagate.edn"))
+        (when-not (zero? (:exit (p/shell {:dir monorepo
+                                          :continue true}
+                                         "bb"
+                                         "claude-propagate"
+                                         (str (fs/file-name (fs/canonicalize dir))))))
+          (stop! "The propagation failed: once repaired, run the same command again"))
+        (stop!
+         "Not in the monorepo: run there `bb claude-propagate`, then the same command again")))
+    (if-not agreed?
+      (do
+        (normalln
+         "The candidate is tried everywhere. Your agreement is needed to go on, once your other trials are over:")
+        (normalln "1. `bb claude-promote` in each application using it")
+        (normalln "2."
+                  (str "`bb claude-ship " version " --agreed -m \"…\"`")
+                  "for the final version"))
+      (let [refusals (pending-consumers release sha)]
+        (when (seq refusals) (stop! "Not final yet:" (str/join "; " refusals)))
+        (release! printers dir version message)))))
+
+(defn- warn-socle!
+  "Tells the gaps and the requirements of the socle not treated, before GitHub refuses the commit."
+  [{:keys [normalln errorln]} dir]
+  (let [{:keys [ok? out err]} (sh dir "bb" "deps-check")]
+    (when-not ok? (errorln "`bb deps-check` fails, GitHub may refuse the commit:"))
+    (doseq [l (concat (lines out) (when-not ok? (lines err)))
+            :when (or (not ok?)
+                      (re-find #"Gap:|To classify:|Changed since read:|No longer applies:" l))]
+      (normalln l))))
+
+(defn ship!
+  "Delivers the work of `dir` along its `path`, see [[ship]]."
+  [{:keys [normalln subtitle]
+    :as printers}
+   dir
+   {:keys [kind checks]
+    :as path}
+   {:keys [message version keep? agreed?]}]
+  (let [target (integration kind)
+        base (str "origin/" target)
+        current (git! dir "branch" "--show-current")]
+    (when (str/blank? current) (stop! "Not on a branch"))
+    (when (seq (lines (git! dir "status" "--porcelain")))
+      (stop! "Some changes are not committed: commit them, or put them aside, then run it again"))
+    (git! dir "fetch" "-q" "origin")
+    (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
+      (normalln "No commit to deliver," target
+                "is already on" (subs (git! dir "rev-parse" base) 0 7))
+      (loop [n 0]
+        (rebase! dir base)
+        (when (empty? (lines (git! dir "rev-list" (str base "..HEAD"))))
+          (stop! "No commit to deliver: the work is behind" base))
+        (subtitle "Fast tests: bb bp")
+        (when-not (zero? (:exit (p/shell {:dir (str dir)
+                                          :continue true}
+                                         "bb bp")))
+          (stop! "`bb bp` fails, nothing is pushed"))
+        (warn-socle! printers dir)
+        (let [sha (gather! dir base message keep?)]
+          (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
+          (if (= :library kind)
+            (deliver-to-main! printers dir path version sha)
+            (when-not (propose! printers
+                                dir
+                                sha
+                                {:branch (if (= current target)
+                                           (branch-name (or message
+                                                            (git! dir "log" "-1" "--format=%s")))
+                                           current)
+                                 :target target
+                                 :checks checks
+                                 :pr? (= :application kind)})
+              (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
+    (when-not (= :library kind) (back-on-target! printers dir current target))
+    (case kind
+      :site (promote! printers dir path)
+      :library (when version (library-version! printers dir path version message agreed?))
+      :application (normalln "la has it: try it there, then, once agreed, `bb claude-promote`")
+      nil)))
+
+;; ********************************************************************************
+;; *** Tasks
+;; ********************************************************************************
+
+(defn- with-defaults [path] (update path :checks #(or % [validation])))
+
+(defn- run-task
+  [{:keys [title errorln]} title-msg f]
+  (title title-msg)
+  (try (f)
+       build-exit-codes/ok
+       (catch clojure.lang.ExceptionInfo e
+         (if (::stop (ex-data e))
+           (do (errorln (ex-message e)) build-exit-codes/general-errors)
+           (throw e)))))
+
+(def ^:private message-opt [["-m" "--message MESSAGE" "Message of the commit, or of the version"]])
+
+(defn- misuse
+  [{:keys [errorln normalln]} usage & texts]
+  (apply errorln texts)
+  (normalln "Usage:" usage)
+  build-exit-codes/misuse)
+
+(def ^:private version-re #"\d+\.\d+\.\d+")
+
+(defn ship
+  "Task `bb claude-ship [version] -m <message>`: delivers the commits of `app-dir` along its `path` (see the
+  namespace). Stops at the first check that fails; run again, it goes on. Launching it is the agreement for all it
+  does; for a library with a version, it stops before the production of the applications and the final version, a second
+  agreement (`--agreed`) being needed. Returns an exit code."
+  [{:keys [normalln]
+    :as printers}
+   app-dir
+   path]
+  (let [{:keys [options arguments errors summary]}
+        (build-cli-opts/parse-cli-args
+         (concat build-cli-opts/help-options
+                 message-opt
+                 [["-k" "--keep" "Keep the commits as they are, one per feature already"]
+                  ["-a" "--agreed" "Second agreement: publish the final version of a library"]]))
+        usage "bb claude-ship [<version>] -m \"<message>\" [--keep]"
+        {:keys [help message keep agreed]} options
+        version (first arguments)]
+    (cond
+      help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
+      errors (misuse printers usage (str/join ", " errors))
+      (and (nil? message) (or version (not keep))) (misuse printers usage "Message is mandatory")
+      (or (next arguments)
+          (and version (or (not= :library (:kind path)) (not (re-matches version-re version)))))
+      (misuse printers usage "Only a library has a version, as 1.2.3:" (str/join " " arguments))
+      :else (run-task printers
+                      "Delivery of the work"
+                      #(ship! printers
+                              app-dir
+                              (with-defaults path)
+                              {:message message
+                               :version version
+                               :keep? keep
+                               :agreed? agreed})))))
+
+(defn release
+  "Task `bb claude-release <version> -m <message>`: publishes a candidate, `1.2.3-rc.1`, or the final version, by the
+  workflow « Release », which refuses it while something holds it back. Returns an exit code."
+  [{:keys [normalln]
+    :as printers}
+   app-dir]
+  (let [{:keys [options arguments errors summary]}
+        (build-cli-opts/parse-cli-args (concat build-cli-opts/help-options message-opt))
+        usage "bb claude-release <version> -m \"<message>\""
+        [version & more] arguments]
+    (cond
+      (:help options) (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
+      errors (misuse printers usage (str/join ", " errors))
+      (or more (not (re-matches #"\d+\.\d+\.\d+(-rc\.\d+)?" (str version))))
+      (misuse printers usage "A version is 1.2.3-rc.1 or 1.2.3")
+      (nil? (:message options)) (misuse printers usage "Message is mandatory")
+      :else (run-task printers
+                      (str "Version " version)
+                      #(release! printers app-dir version (:message options))))))
+
+(defn promote
+  "Task `bb claude-promote`: moves an application, or a static site, to production, see [[promote!]]. Returns an exit
+  code."
+  [printers app-dir path]
+  (let [cli-opts (build-cli-opts/parse-cli-args build-cli-opts/help-options)]
+    (or (build-cli-opts/enter cli-opts (build-cli-opts/current-task))
+        (run-task printers "To production" #(promote! printers app-dir (with-defaults path))))))

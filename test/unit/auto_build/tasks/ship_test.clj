@@ -1,0 +1,174 @@
+(ns auto-build.tasks.ship-test
+  (:require
+   [auto-build.tasks.ship   :as sut]
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
+   [cheshire.core           :as json]
+   [clojure.string          :as str]
+   [clojure.test            :refer [deftest is testing]]))
+
+(defn- run-of
+  [workflow conclusion]
+  {:workflowName workflow
+   :status (if conclusion "completed" "in_progress")
+   :conclusion conclusion
+   :url "http://run"
+   :createdAt "2026-12-23T10:00:00Z"})
+
+(def green [(run-of sut/validation "success")])
+
+(defn- project
+  "A repository whose fast tests are the command `bp`, with a branch la, and the work commits `messages`."
+  ([messages] (project messages "true"))
+  ([messages bp]
+   (let [dir (th/git-repo true)]
+     (spit (str (fs/path dir "bb.edn"))
+           (pr-str {:tasks {'bp (list 'shell bp)
+                            'deps-check (list 'println "Gap: REQ-A-1")}}))
+     (th/git dir "add" "-A")
+     (th/git dir "commit" "-q" "-m" "tasks")
+     (th/git dir "push" "-q" "origin" "main" "main:la")
+     (doseq [[i m] (map-indexed vector messages)]
+       (spit (str (fs/path dir (str "f" i ".txt"))) m)
+       (th/git dir "add" "-A")
+       (th/git dir "commit" "-q" "-m" m))
+     dir)))
+
+(defn- ship
+  "Delivers `dir` along `path`, GitHub answering the `runs` and recording the other `gh` commands. Returns
+  `{:exit :printed :gh}`."
+  [dir path runs & cli-args]
+  (let [printed (atom [])
+        gh (atom [])
+        sh sut/sh]
+    (with-redefs [sut/pause-ms 0
+                  sut/sh (fn [d & [cmd & args :as all]]
+                           (if (= "gh" cmd)
+                             (do (when-not (= ["run" "list"] (take 2 args))
+                                   (swap! gh conj (vec args)))
+                                 {:ok? true
+                                  :out (if (= "run" (first args)) (json/generate-string runs) "")
+                                  :err ""})
+                             (apply sh d all)))]
+      (binding [*command-line-args* cli-args]
+        {:exit (sut/ship (th/recording-printers printed) dir path)
+         :printed printed
+         :gh @gh}))))
+
+(defn- remote-log
+  [dir branch]
+  (th/git dir "fetch" "-q" "origin")
+  (th/git dir "log" "--format=%s" (str "origin/" branch)))
+
+(defn- remote-branches
+  [dir]
+  (set (map #(str/replace % #".*refs/heads/" "") (th/git dir "ls-remote" "--heads" "origin"))))
+
+(deftest branch-name-test
+  (is (= "ship/ecran-d-accueil-refait" (sut/branch-name "Écran d'accueil : refait\n\nsuite"))))
+
+(deftest message-with-authors-test
+  (testing "REQ-SHP-002 the co-authors of the gathered commits are kept, once"
+    (is (= "M\n\nCo-Authored-By: A <a@x>"
+           (sut/message-with-authors "M"
+                                     ["1\n\nCo-Authored-By: A <a@x>"
+                                      "2\n\nCo-Authored-By: A <a@x>"])))
+    (is (= "M" (sut/message-with-authors "M" ["1"])))))
+
+(deftest checks-state-test
+  (testing "REQ-SHP-003 the last run of each check decides"
+    (is (= {:failed []
+            :pending ["B"]
+            :missing ["C"]}
+           (sut/checks-state ["A" "B" "C"]
+                             [(assoc (run-of "A" "failure") :createdAt "2026-12-22T10:00:00Z")
+                              (run-of "A" "success")
+                              (run-of "B" nil)])))
+    (is (= ["A"]
+           (map :workflowName (:failed (sut/checks-state ["A"] [(run-of "A" "cancelled")])))))))
+
+(deftest text-only-test
+  (is (sut/text-only? "\\.md$" ["a.md" "b/c.md"]))
+  (is (not (sut/text-only? "\\.md$" ["a.md" "b.clj"])))
+  (is (not (sut/text-only? nil ["a.md"]))))
+
+(deftest next-candidate-test
+  (testing "REQ-SHP-005 a new candidate follows the former ones of its version"
+    (is (= "1.2.3-rc.1" (sut/next-candidate "1.2.3" ["1.2.2-rc.4" "1.2.2"])))
+    (is (= "1.2.3-rc.11" (sut/next-candidate "1.2.3" ["1.2.3-rc.2" "1.2.3-rc.10"])))))
+
+(deftest ship-test
+  (testing
+    "REQ-SHP-001 REQ-SHP-002 a tool: the work is one commit, validated on a branch, then on main"
+    (let [dir (project ["wip 1" "wip 2"])
+          {:keys [exit printed]} (ship dir {:kind :tool} green "-m" "Fonction A")]
+      (is (= 0 exit) @printed)
+      (is (= ["Fonction A" "tasks" "init"] (remote-log dir "main")))
+      (is (= #{"main" "la"} (remote-branches dir)) "The branch is deleted once main has the commit")
+      (testing "REQ-SHP-004 the gaps with the socle are told before the push"
+        (is (th/printed? printed :normalln "Gap: REQ-A-1")))))
+  (testing "REQ-SHP-002 with --keep, the commits stay as they are"
+    (let [dir (project ["A" "B"])]
+      (is (= 0 (:exit (ship dir {:kind :library} green "--keep"))))
+      (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))))
+  (testing "REQ-SHP-001 the fast tests failing, nothing is pushed"
+    (let [dir (project ["A"] "false")
+          {:keys [exit]} (ship dir {:kind :library} green "-m" "A")]
+      (is (= 1 exit))
+      (is (= ["tasks" "init"] (remote-log dir "main")))))
+  (testing "REQ-SHP-001 changes not committed are not delivered"
+    (let [dir (project ["A"])]
+      (spit (str (fs/path dir "README.md")) "changed")
+      (is (= 1 (:exit (ship dir {:kind :library} green "-m" "A"))))
+      (is (= ["tasks" "init"] (remote-log dir "main")))))
+  (testing
+    "REQ-SHP-003 a check failing on GitHub, main does not move, the branch stays to be repaired"
+    (let [dir (project ["A"])
+          {:keys [exit printed]}
+          (ship dir {:kind :tool} [(run-of sut/validation "failure")] "-m" "A")]
+      (is (= 1 exit))
+      (is (th/printed? printed :errorln "GitHub refuses"))
+      (is (= ["tasks" "init"] (remote-log dir "main")))
+      (is (contains? (remote-branches dir) "ship/a"))))
+  (testing "REQ-SHP-006 an application: a pull request, then la, never main"
+    (let [dir (project [])]
+      (th/git dir "switch" "-q" "-c" "ecran" "origin/la")
+      (spit (str (fs/path dir "a.txt")) "a")
+      (th/git dir "add" "-A")
+      (th/git dir "commit" "-q" "-m" "wip")
+      (let [{:keys [exit gh]} (ship dir {:kind :application} green "-m" "Écran")]
+        (is (= 0 exit))
+        (is (some #(= ["pr" "create" "--head" "ecran" "--base" "la"] (take 6 %)) gh))
+        (is (= ["Écran" "tasks" "init"] (remote-log dir "la")))
+        (is (= ["tasks" "init"] (remote-log dir "main")))
+        (is (= ["la"] (th/git dir "branch" "--show-current"))))))
+  (testing "REQ-SHP-001 the work is put on top of a branch that moved"
+    (let [dir (project ["A"])
+          other (str (fs/path (th/temp-dir) "other"))]
+      (th/git "." "clone" "-q" (th/remote-of dir) other)
+      (th/git other
+              "-c"
+              "user.name=o" "-c"
+              "user.email=o@x" "commit"
+              "-q" "--allow-empty"
+              "-m" "other")
+      (th/git other "push" "-q" "origin" "main")
+      (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "A"))))
+      (is (= ["A" "other" "tasks" "init"] (remote-log dir "main")))))
+  (testing "REQ-SHP-007 a library without version stops once main is validated"
+    (let [dir (project ["A"])
+          {:keys [exit gh]} (ship dir {:kind :library} green "-m" "A")]
+      (is (= 0 exit))
+      (is (empty? gh))
+      (is (= ["A" "tasks" "init"] (remote-log dir "main")))))
+  (testing "A wrong use ends with 2"
+    (doseq [[kind args] {:tool ["1.2.3" "-m" "M"]
+                         :library []
+                         :site ["--unknown"]}]
+      (is (= 2 (:exit (apply ship "." {:kind kind} [] args)))))))
+
+(deftest release-test
+  (testing "A version has its form and its message"
+    (doseq [args [["1.2"] ["1.2.3"] ["1.2.3-beta" "-m" "M"] []]]
+      (binding [*command-line-args* args]
+        (is (= 2 (sut/release (th/recording-printers (atom [])) ".")) args)))))

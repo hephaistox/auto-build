@@ -16,6 +16,7 @@
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.tasks.socle   :as socle]
    [babashka.fs              :as fs]
+   [babashka.process         :as p]
    [clojure.edn              :as edn]
    [clojure.string           :as str])
   (:import (java.security MessageDigest)
@@ -204,6 +205,51 @@
     (doseq [[id {:keys [title raison le]}] (:sans-objet by-status)]
       (normalln "  Without object:" (uri-str id) (str "« " title " »") "since" le "-" raison))))
 
+(defn issue-state
+  "The state on GitHub of the issue `n` of `app-dir`: `:open`, `:closed`, `:missing`, or `:unknown` when GitHub can't
+  be read."
+  [app-dir n]
+  (let [{:keys [exit out err]} (try (p/shell {:dir (str app-dir)
+                                              :out :string
+                                              :err :string
+                                              :continue true}
+                                             "gh" "issue"
+                                             "view" (str n)
+                                             "--json" "state"
+                                             "-q" ".state")
+                                    (catch java.io.IOException e
+                                      {:exit 1
+                                       :out ""
+                                       :err (ex-message e)}))]
+    (cond
+      (and (zero? exit) (= "OPEN" (str/trim out))) :open
+      (zero? exit) :closed
+      (str/includes? err "Could not resolve to an issue") :missing
+      :else :unknown)))
+
+(defn- untreated-gaps
+  "The requirements in gap among `classified` whose issue does not follow them any more, each with why. Tells those
+  followed, and those whose issue can't be read."
+  [printers app-dir classified]
+  (let [gaps (filter (comp #{:ecart} :statut second) classified)
+        states (into {}
+                     (pmap (fn [n] [n (issue-state app-dir n)])
+                           (distinct (map (comp :issue second) gaps))))]
+    (vec (for [[id {:keys [title issue]}] gaps
+               :let [state (get states issue)
+                     why (case state
+                           :closed (str "its issue #" issue " is closed")
+                           :missing (str "its issue #" issue " does not exist")
+                           (do (socle/warn printers
+                                           "Gap with the socle:"
+                                           id
+                                           (str "« " title " »,")
+                                           (str "issue #" issue)
+                                           (if (= :open state) "open" "not readable on GitHub"))
+                               nil))]
+               :when why]
+           [id why]))))
+
 (defn- tell-pending
   [{:keys [uri-str]
     :as printers}
@@ -239,9 +285,10 @@
                 "- move its entry from under" (uri-str under))))
 
 (defn check
-  "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements to classify, changed
-  since read or no longer applying, without failing; returns an exit code when an entry is malformed, a file
-  unknown to the socle or without its line `// Inclut : ...`. A project without registry is told so."
+  "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements changed since read or no
+  longer applying, without failing; returns an exit code when a requirement is not classified, a gap not followed by an
+  open issue, an entry malformed, a file unknown to the socle or without its line `// Inclut : ...`. A project without
+  registry is told so."
   ([printers app-dir] (check printers app-dir socle/socle-url))
   ([{:keys [errorln normalln subtitle uri-str]
      :as printers}
@@ -250,24 +297,42 @@
    (subtitle "Check the conformity registry to the socle" (uri-str registry-path))
    (if-let [registry (read-registry app-dir)]
      (let [tmp (fs/create-temp-dir)]
-       (try (if-let [{:keys [dir]} (socle/clone! url tmp app-dir)]
-              (let [{:keys [files missing without-includes]} (applicable-files dir
-                                                                               (:adopte registry))
-                    {:keys [malformed classified]
-                     :as reviewed}
-                    (review (socle-requirements dir files) registry (project-requirements app-dir))]
-                (normalln "Adopted" (str/join ", " (map uri-str (:adopte registry)))
-                          "- applies" (str/join " → " files))
-                (tell-classified printers classified)
-                (tell-pending printers dir reviewed)
-                (doseq [f missing] (errorln (uri-str f) "is not a file of the socle"))
-                (doseq [f without-includes]
-                  (errorln "The file" (uri-str f) "of the socle has no line `// Inclut : ...`"))
-                (doseq [[id why] malformed] (errorln "The entry" (uri-str id) "is malformed:" why))
-                (when (or (seq malformed) (seq missing) (seq without-includes))
-                  build-exit-codes/general-errors))
-              (do (socle/warn printers "Can't read" url "- the registry is not checked") nil))
-            (finally (fs/delete-tree tmp))))
+       (try
+         (if-let [{:keys [dir]} (socle/clone! url tmp app-dir)]
+           (let [{:keys [files missing without-includes]} (applicable-files dir (:adopte registry))
+                 {:keys [malformed classified to-classify]
+                  :as reviewed}
+                 (review (socle-requirements dir files) registry (project-requirements app-dir))
+                 malformed-ids (set (map first malformed))
+                 untreated
+                 (untreated-gaps printers app-dir (remove (comp malformed-ids first) classified))]
+             (normalln "Adopted" (str/join ", " (map uri-str (:adopte registry)))
+                       "- applies" (str/join " → " files))
+             (tell-classified printers classified)
+             (tell-pending printers dir reviewed)
+             (doseq [f missing] (errorln (uri-str f) "is not a file of the socle"))
+             (doseq [f without-includes]
+               (errorln "The file" (uri-str f) "of the socle has no line `// Inclut : ...`"))
+             (doseq [[id why] malformed] (errorln "The entry" (uri-str id) "is malformed:" why))
+             (doseq [[id why] untreated]
+               (errorln "The gap"
+                        (uri-str id)
+                        "is not followed:"
+                        why
+                        "- open an issue, or classify it again"))
+             (when (seq to-classify)
+               (errorln (count to-classify)
+                        "requirement(s) of the socle to classify in"
+                        (uri-str registry-path)
+                        "- `bb socle` gives the entries to write"))
+             (when (or (seq malformed)
+                       (seq missing)
+                       (seq without-includes)
+                       (seq untreated)
+                       (seq to-classify))
+               build-exit-codes/general-errors))
+           (do (socle/warn printers "Can't read" url "- the registry is not checked") nil))
+         (finally (fs/delete-tree tmp))))
      (do (normalln "No conformity registry: the requirements of the socle are not followed") nil))))
 
 ;; ********************************************************************************

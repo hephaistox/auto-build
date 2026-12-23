@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Shared by the hephaistox projects, copied from auto-build by `bb copy`.
+# integrate.sh <pull request>: the last step of « Dependencies » and « Dependabot merge ». Waits for every check of the
+# project on the head commit of the pull request, then moves the integration branch, the default one (main, la for an
+# application), to that very commit, by a fast-forward: the commit validated is the one that arrives, not validated
+# again there (auto-build:REQ-SOC-002, socle:REQ-MAJ-005, socle:REQ-MAJ-006). When the branch moved meanwhile, the
+# pull request is rebased and validated again.
+# Needs GH_TOKEN, and the permissions contents, pull-requests and actions in writing.
+set -euo pipefail
+pr=$1
+repo=$GITHUB_REPOSITORY
+target=$(gh repo view "$repo" --json defaultBranchRef -q .defaultBranchRef.name)
+branch=$(gh pr view "$pr" -R "$repo" --json headRefName -q .headRefName)
+
+has_workflow() { gh api "repos/$repo/contents/.github/workflows/$1.yml?ref=$target" --silent 2>/dev/null; }
+checks=()
+for w in commit_validation deps_check vulnerabilities audit links; do if has_workflow "$w"; then checks+=("$w"); fi; done
+
+# The last run of the workflow $1 on the commit $2: its conclusion, its status while it runs, empty when it has none
+state() {
+  gh api "repos/$repo/actions/workflows/$1.yml/runs?head_sha=$2&per_page=50" \
+    -q '.workflow_runs | sort_by(.created_at) | last | if . == null then "" else (.conclusion // .status) end'
+}
+
+for _ in 1 2 3; do
+  sha=$(gh api "repos/$repo/git/ref/heads/$branch" -q .object.sha)
+  echo "Validation of $sha: ${checks[*]}"
+  # A branch pushed by a workflow starts none by itself, and a change of texts only starts no validation
+  for w in "${checks[@]}"; do
+    if [ -z "$(state "$w" "$sha")" ]; then gh workflow run "$w.yml" --ref "$branch" -R "$repo"; fi
+  done
+  for _ in $(seq 180); do
+    sleep 20
+    left=''
+    for w in "${checks[@]}"; do
+      s=$(state "$w" "$sha")
+      case "$s" in
+        success | skipped | neutral) ;;
+        '' | queued | in_progress | waiting | pending | requested) left="$left $w" ;;
+        *) echo "::error::$w: $s on $sha, the pull request #$pr stays open"; exit 1 ;;
+      esac
+    done
+    [ -n "$left" ] || break
+  done
+  [ -z "$left" ] || { echo "::error::not over after an hour:$left"; exit 1; }
+  # Not forced: refused unless it is a fast-forward. Through the API: a git push with this token is refused when a
+  # commit changes a workflow, moving the branch is not.
+  if [ "$(gh api "repos/$repo/compare/$target...$sha" -q .behind_by)" = 0 ] \
+    && gh api -X PATCH "repos/$repo/git/refs/heads/$target" -f sha="$sha" -F force=false --silent; then
+    echo "$target is on $sha"
+    gh api -X DELETE "repos/$repo/git/refs/heads/$branch" --silent || true
+    # Moved with the token of a workflow, the branch starts none: what follows a commit is started by hand
+    for w in documentation deploy_prod; do
+      if has_workflow "$w"; then gh workflow run "$w.yml" --ref "$target" -R "$repo"; fi
+    done
+    exit 0
+  fi
+  echo "$target moved meanwhile: rebased, then validated again"
+  gh pr update-branch "$pr" --rebase -R "$repo"
+  sleep 10
+done
+echo "::error::$target moves too often, the pull request #$pr stays open"
+exit 1

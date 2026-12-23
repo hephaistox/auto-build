@@ -12,13 +12,8 @@ on:
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
-  # Called by « Release », and by « Dependencies » on the branch it proposes, whose pushes trigger no workflow
+  # Called by « Release »
   workflow_call:
-    inputs:
-      ref:
-        description: Branch to check, the triggering one when empty
-        type: string
-        required: false
 jobs:
   vulnerabilities:
     permissions:
@@ -28,8 +23,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - name: Versions of the tools
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
@@ -42,8 +35,8 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
             ~/.deps.clj
-          key: cljdeps-${{ hashFiles('deps.edn', 'bb.edn') }}
-          restore-keys: cljdeps-
+          key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
+          restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -71,7 +64,7 @@ jobs:
         # The GitHub actions get theirs from Dependabot; the Clojure dependencies from « Dependencies », which
         # upgrades them all, a security fix not waiting 7 days, and proposes the result to the integration branch
         # Not on the branch « Dependencies » proposes: it would start itself again
-        if: failure() && inputs.ref == '' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+        if: failure() && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

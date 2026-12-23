@@ -344,8 +344,8 @@ product "auto-build" {
       }
       US-008 "En tant que mainteneur, je veux une commande qui fasse avant le push ce que fera la CI, afin d'échouer vite et en local." {
         acceptance-criteria {
-          AC-008-01 "Une commande enchaîne formatage, lint, contrôle des dépendances locales et tous les tests, jusqu'au premier échec"
-          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI (lint, format, tests) avec des versions d'outils fixées"
+          AC-008-01 "Une commande enchaîne formatage, lint et tests rapides, jusqu'au premier échec ; la CI lance tous les tests"
+          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI avec des versions d'outils fixées, par une seule tâche, bb gha, que l'on peut lancer à l'identique sur le poste ; un changement de textes seuls n'est pas validé"
           AC-008-03 "La CI échoue si le code poussé n'était pas déjà formaté"
         }
       }
@@ -432,7 +432,19 @@ product "auto-build" {
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
           AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
-          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche d'intégration validée"
+          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche main validée"
+        }
+      }
+      US-013 "En tant que mainteneur, je veux livrer un travail d'une commande, du commit local à la production,
+              afin que chaque projet suive le même parcours." {
+        acceptance-criteria {
+          AC-013-01 "bb claude-ship place le travail sur la dernière version de la branche principale, lance les tests rapides et ne pousse rien s'ils échouent"
+          AC-013-02 "Les commits de travail sont réunis en un seul par fonctionnalité"
+          AC-013-03 "Le commit validé sur GitHub est celui qui arrive sur la branche principale, sans changer"
+          AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
+          AC-013-05 "bb claude-release publie un candidat ou une version finale par la chaîne et suit la publication"
+          AC-013-06 "Une application arrive sur la par une pull request ; bb claude-promote, après accord, la met en production"
+          AC-013-07 "Un second accord est toujours demandé avant la version finale d'une bibliothèque"
         }
       }
     }

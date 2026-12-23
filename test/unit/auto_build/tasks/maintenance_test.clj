@@ -1,12 +1,13 @@
 (ns auto-build.tasks.maintenance-test
   (:require
-   [auto-build.os.cmd            :as build-cmd]
-   [auto-build.tasks.maintenance :as sut]
-   [auto-build.test-helpers      :as th]
-   [babashka.fs                  :as fs]
-   [clojure.edn                  :as edn]
-   [clojure.string               :as str]
-   [clojure.test                 :refer [deftest is testing]]))
+   [auto-build.os.cmd               :as build-cmd]
+   [auto-build.tasks.maintenance    :as sut]
+   [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.test-helpers         :as th]
+   [babashka.fs                     :as fs]
+   [clojure.edn                     :as edn]
+   [clojure.string                  :as str]
+   [clojure.test                    :refer [deftest is testing]]))
 
 (deftest parse-ls-remote-test
   (is (= "abc123" (sut/parse-ls-remote ["abc123\trefs/heads/main"])))
@@ -249,6 +250,13 @@
                        (is (nil? (sut/check (th/recording-printers printed) dir "feature")))
                        (is (th/printed? printed :errorln pinned))
                        (is (th/printed? printed :normalln "Not blocking"))))))
+    (testing "REQ-MNT-011 In CI, a gap with the socle fails whatever the branch, unlike a late pin"
+      (with-latest {sut/auto-build-url latest}
+                   (fn []
+                     (with-redefs [sut/in-ci? (constantly true)]
+                       (is (nil? (sut/check (th/recording-printers (atom [])) dir "la")))
+                       (with-redefs [socle-registry/check (constantly 1)]
+                         (is (= 1 (sut/check (th/recording-printers (atom [])) dir "la"))))))))
     (testing "REQ-MNT-011 A local hephaistox dependency fails towards main"
       (is (= 1
              (with-latest {}

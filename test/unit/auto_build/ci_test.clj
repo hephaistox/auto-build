@@ -21,39 +21,53 @@
 (deftest commit-validation-test
   (let [wf (workflow "commit_validation.yml")]
     (testing
-      "REQ-SOC-002 socle:REQ-DPT-001 Each push on any branch is linted, its format checked and tested, on Ubuntu with Java 21"
+      "REQ-SOC-002 socle:REQ-DPT-001 Each push on any branch is tested, on Ubuntu with Java 21"
       (is (includes-all? wf
                          ["push:"
-                          "branches: '**'"
+                          "branches: ['**', '!gh-pages']"
                           "ubuntu-24.04"
                           "java-version: ${{ env.JAVA_VERSION }}"
-                          "bb lint"
-                          "bb format"
                           "bb gha"]))
       (is (re-find #"(?m)^JAVA_VERSION=21\." (slurp ".github/tool-versions.env"))))
-    (testing "REQ-SOC-002 socle:REQ-DPT-001 The CI fails when its formatting changes a file"
-      (is (< (str/index-of wf "bb format") (str/index-of wf "fail-if-not-clean: true"))))))
+    (testing
+      "REQ-QUA-013 the workflow runs bb gha only, so every check runs the same on the computer"
+      (is (= #{"prepare" "gha"}
+             (set (map second (re-seq #"(?<![\w`])bb ([a-z][\w-]*)(?= 2>&1| &&)" wf)))))
+      (let [tasks (:tasks (edn/read-string (slurp "bb.edn")))
+            gha (pr-str (get tasks 'gha))]
+        (is (includes-all? gha ["bb lint" "bb clj-test" "bb bb-test" "bb deps-used"]))
+        (is (= '(do (shell "bb format") (shell "bb lint") (shell "bb test"))
+               (get-in tasks ['bp :task])))))
+    (testing "REQ-SOC-002 a new push stops the validation of the former one, never a publication"
+      (is (str/includes? wf "cancel-in-progress: true"))
+      (doseq [f ["release.yml" "docs.yml"]]
+        (is (str/includes? (workflow f) "cancel-in-progress: false") f)))))
 
 (deftest dependencies-test
-  (let [wf (workflow "dependencies.yml")]
+  (let [wf (workflow "dependencies.yml")
+        dependabot (workflow "dependabot_merge.yml")
+        script (slurp ".github/scripts/integrate.sh")]
     (testing
-      "REQ-SOC-002 socle:REQ-MAJ-002 Once a week, the dependencies are upgraded, proposed in a pull request and validated"
-      (is (includes-all? wf
-                         ["cron: '0 5 * * 1'"
-                          "bb deps"
-                          "create-pull-request"
-                          "uses: ./.github/workflows/commit_validation.yml"])))
-    (testing "REQ-SOC-002 socle:REQ-MAJ-005 An upgrade is merged only once validated"
-      (is (str/includes? wf "needs: [upgrade, validate, deps-check, vulnerabilities]"))
-      (let [dependabot (workflow "dependabot_merge.yml")]
-        (is (str/includes? dependabot "github.event.workflow_run.conclusion == 'success'"))
-        (is (< (str/index-of dependabot "gh pr checks \"$pr\" --watch")
-               (str/index-of dependabot "gh pr merge"))
-            "every other check of the pull request is waited for")))
+      "REQ-SOC-002 socle:REQ-MAJ-002 Once a week, the dependencies are upgraded and proposed in a pull request"
+      (is (includes-all? wf ["cron: '0 5 * * 1'" "bb deps" "create-pull-request"])))
     (testing
-      "REQ-SOC-002 socle:REQ-MAJ-006 A validated upgrade is merged on main without intervention"
-      (is (str/includes? wf "gh pr merge"))
-      (is (str/includes? (workflow "dependabot_merge.yml") "gh pr merge")))))
+      "REQ-SOC-002 socle:REQ-MAJ-005 An upgrade is integrated only once every check of the project succeeded on it"
+      (is (str/includes? wf ".github/scripts/integrate.sh \"$PR\""))
+      (is (str/includes? dependabot ".github/scripts/integrate.sh \"$pr\""))
+      (is (str/includes? dependabot "github.event.workflow_run.conclusion == 'success'"))
+      (is (includes-all? script
+                         ["for w in commit_validation deps_check vulnerabilities audit links"
+                          "gh workflow run \"$w.yml\" --ref \"$branch\""]))
+      (is (< (str/index-of script "exit 1 ;;") (str/index-of script "gh api -X PATCH"))))
+    (testing
+      "REQ-SOC-002 socle:REQ-MAJ-006 The integration branch moves to the commit validated, never rebased nor forced"
+      (is (includes-all? script ["-q .defaultBranchRef.name" "force=false"]))
+      (doseq [s [wf dependabot script]] (is (not (str/includes? s "gh pr merge")))))
+    (testing
+      "REQ-SOC-002 the branch having moved meanwhile, the upgrade is rebased and validated again"
+      (is (str/includes? script "gh pr update-branch \"$pr\" --rebase")))
+    (testing "REQ-SOC-002 what follows a commit, documentation or deployment, is started by hand"
+      (is (str/includes? script "for w in documentation deploy_prod")))))
 
 (def ^:private workflows
   ["commit_validation.yml"
@@ -179,32 +193,19 @@
     (is (includes-all? (slurp ".github/dependabot.yml") ["package-ecosystem: github-actions"]))))
 
 (deftest weekly-upgrade-checked-test
-  (testing
-    "REQ-SOC-002 the upgrade proposed is validated and its dependencies checked on its branch before it is merged"
-    (let [wf (workflow "dependencies.yml")]
-      (is (includes-all? wf
-                         ["uses: ./.github/workflows/commit_validation.yml"
-                          "uses: ./.github/workflows/deps_check.yml"
-                          "uses: ./.github/workflows/vulnerabilities.yml"
-                          "needs: [upgrade, validate, deps-check, vulnerabilities]"])))
-    (is (includes-all? (workflow "vulnerabilities.yml")
-                       ["workflow_call:" "ref: ${{ inputs.ref }}" "failure() && inputs.ref == ''"])
-        "a vulnerable upgrade does not start the upgrade again")
-    (is (includes-all?
-         (workflow "deps_check.yml")
-         ["workflow_call:" "workflow_dispatch:" "ref: ${{ inputs.ref }}" "inputs.ref == ''"]))))
+  (testing "REQ-SOC-002 the checks can be started by hand on the branch of an upgrade"
+    (doseq [f ["commit_validation.yml" "deps_check.yml" "vulnerabilities.yml"]]
+      (is (str/includes? (workflow f) "workflow_dispatch:") f)))
+  (testing "REQ-SOC-002 a vulnerable upgrade does not start the upgrade again"
+    (is (str/includes? (workflow "vulnerabilities.yml")
+                       "github.ref_name == github.event.repository.default_branch)"))))
 
-(deftest merge-validated-on-main-test
-  (testing
-    "REQ-SOC-002 a merge by a workflow, which triggers no workflow, starts the checks of the integration branch by hand"
-    (doseq [wf ["dependencies.yml" "dependabot_merge.yml"]]
-      (is (includes-all? (workflow wf)
-                         ["actions: write"
-                          "-q .defaultBranchRef.name"
-                          "for w in commit_validation deps_check vulnerabilities audit"
-                          "gh workflow run \"$w.yml\" --ref \"$branch\""])
-          wf))
-    (is (str/includes? (workflow "commit_validation.yml") "workflow_dispatch:"))))
+(deftest cache-test
+  (testing "REQ-SOC-002 each workflow has its own cache"
+    (doseq [file workflows
+            :let [wf (workflow file)]
+            :when (str/includes? wf "actions/cache@")]
+      (is (str/includes? wf "key: cljdeps-${{ github.workflow }}-") file))))
 
 (deftest socle-issue-test
   (let [wf (workflow "deps_check.yml")]

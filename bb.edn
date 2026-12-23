@@ -1,31 +1,41 @@
 {:deps {}
  :paths ["src"]
  :tasks
- {:requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
-  ;; The internal consumers proving a version candidate before the final version, read by deploy and tidy
-  :init (def release-consumers
-          {:coordinate "com.github.hephaistox/auto-build"
-           :consumers ["hephaistox/auto-core"
-                       "hephaistox/auto-opti"
-                       "hephaistox/auto-web"
-                       "hephaistox/auto-sim"
-                       "hephaistox/landing@la"]})
+ {:init (do
+          ;; The internal consumers proving a version candidate on their main before the final version, read by
+          ;; deploy, claude-ship and tidy
+          (def release-consumers
+            {:coordinate "com.github.hephaistox/auto-build"
+             :consumers ["hephaistox/auto-core"
+                         "hephaistox/auto-opti"
+                         "hephaistox/auto-web"
+                         "hephaistox/auto-sim"
+                         "hephaistox/auto-network-design"
+                         "hephaistox/landing"
+                         "hephaistox/agora"]})
+          ;; The path of a commit, read by claude-ship
+          (def path
+            {:kind :library
+             :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
+             :texts "\\.(md|org)$|^docs/"
+             :release release-consumers}))
+  :requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
   bb-test {:doc "Run the tests under babashka, the platform of the tasks"
            :requires [[auto-build.tasks.bb-test :as build-bb-test]
                       [auto-build.echo :refer [level1-header]]]
            :task (-> (build-bb-test/bb-test level1-header "." ["test/unit"] ["test/resources"])
                      exit)}
-  bp {:doc "To fail fast before git pushing a version"
-      :requires [[auto-build.echo :refer [level1-header]]]
-      :task (binding [exit (fn [exit-code & _] (when-not (zero? exit-code) exit-code))]
-              (-> (or (run 'format)
-                      (run 'lint)
-                      (run 'deps-check)
-                      (binding [*command-line-args* (conj *command-line-args* "all")]
-                        (run 'clj-test))
-                      (run 'bb-test)
-                      auto-build.os.exit-codes/ok)
-                  System/exit))}
+  bp {:doc "Fast tests before pushing, run by claude-ship: the rest is tested on GitHub"
+      :task (do (shell "bb format") (shell "bb lint") (shell "bb test"))}
+  claude-release
+  {:doc "Publish a version, candidate 1.2.3-rc.1 or final 1.2.3, by the Release workflow"
+   :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
+   :task (exit (ship/release level1-header "."))}
+  claude-ship
+  {:doc
+   "Deliver the work: one commit, tested, pushed on main, validated; with a version, up to its publication"
+   :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
+   :task (exit (ship/ship level1-header "." path))}
   clean {:doc "Clean temporary files"
          :requires [[auto-build.tasks.clean :as task-clean]
                     [auto-build.echo :refer [level1-header]]]
@@ -82,8 +92,12 @@
                      [auto-build.echo :refer [level1-header]]]
           :task (-> (task-format/format level1-header "." (current-task))
                     exit)}
-  gha {:doc "To be run by github action"
-       :task (do (shell "bb clj-test test-unit -v") (shell "bb bb-test") (shell "bb deps-used"))}
+  gha {:doc
+       "Every test, exactly what the workflow « Commit validation » runs: a new one is added here"
+       :requires [[auto-build.tasks.gha :as gha] [auto-build.echo :refer [level1-header]]]
+       :task (exit (gha/gha level1-header
+                            "."
+                            ["bb lint" "bb clj-test test-unit -v" "bb bb-test" "bb deps-used"]))}
   heph-info {:doc "Hephaistox project info"
              :requires [[auto-build.tasks.heph-info :as heph-info]
                         [auto-build.echo :refer [level1-header]]]
@@ -105,12 +119,16 @@
               [auto-build.echo :refer [level1-header]]]
    :task (-> (socle-registry/pending level1-header "." (current-task))
              exit)}
+  test {:doc "Fast tests: the Clojure ones"
+        :task (shell "bb clj-test all")}
   tidy
   {:doc
    "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green, the socle followed"
    :requires [[auto-build.tasks.tidy :as build-tidy] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-tidy/tidy level1-header "." "main" ["gh-pages"] release-consumers)
              exit)}
+  try {:doc "Try by hand, before delivering: a REPL on the tasks and their tests"
+       :task (shell "bb repl")}
   vulns {:doc "Fail when a dependency has a published vulnerability of critical or high severity"
          :requires [[auto-build.tasks.vulns :as build-vulns]
                     [auto-build.echo :refer [level1-header]]]
