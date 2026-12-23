@@ -33,24 +33,36 @@
                 false))))
 
 (defn gha
-  "Runs the formatting check with `:format` (`bb format` by default, `nil` for none), then each command of `cmds` in
-  `app-dir`, until the first one that fails. Returns an exit code."
-  ([printers app-dir cmds] (gha printers app-dir cmds {:format "bb format"}))
+  "Runs the formatting check with `:format` (`bb format` by default, `nil` for none), then each command of `checks` in
+  `app-dir`, until the first one that fails. `checks` is the list of the commands, or `[part commands]` pairs:
+  `bb gha <part>` runs this part only, so the chain runs the parts side by side, and `bb gha` all of them, one after
+  the other; the formatting is checked with the first part. Returns an exit code."
+  ([printers app-dir checks] (gha printers app-dir checks {}))
   ([{:keys [title errorln]
      :as printers}
     app-dir
-    cmds
-    {format-cmd :format}]
-   (title "Commit validation:"
-          (str/join ", "
-                    (cond->> cmds
-                      format-cmd (cons format-cmd))))
-   (if (and format-cmd (not (formatted? printers app-dir format-cmd)))
-     build-exit-codes/general-errors
-     (or (some (fn [cmd]
-                 (let [{:keys [exit]} (p/shell {:dir (str app-dir)
-                                                :continue true}
-                                               cmd)]
-                   (when-not (zero? exit) (errorln "Failed:" cmd) exit)))
-               cmds)
-         build-exit-codes/ok))))
+    checks
+    {format-cmd :format
+     :or {format-cmd "bb format"}}]
+   (let [parts (if (string? (first checks)) [[nil checks]] checks)
+         [part & more] *command-line-args*
+         asked (if part (filter #(= part (first %)) parts) parts)
+         format-cmd (when (= (first parts) (first asked)) format-cmd)
+         cmds (mapcat second asked)]
+     (if (or more (empty? asked))
+       (do (errorln "Usage: bb gha"
+                    (when (ffirst parts) (str "[" (str/join "|" (map first parts)) "]")))
+           build-exit-codes/misuse)
+       (do (title "Commit validation:"
+                  (str/join ", "
+                            (cond->> cmds
+                              format-cmd (cons format-cmd))))
+           (if (and format-cmd (not (formatted? printers app-dir format-cmd)))
+             build-exit-codes/general-errors
+             (or (some (fn [cmd]
+                         (let [{:keys [exit]} (p/shell {:dir (str app-dir)
+                                                        :continue true}
+                                                       cmd)]
+                           (when-not (zero? exit) (errorln "Failed:" cmd) exit)))
+                       cmds)
+                 build-exit-codes/ok)))))))
