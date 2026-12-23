@@ -66,6 +66,9 @@
     (testing
       "REQ-SOC-002 the branch having moved meanwhile, the upgrade is rebased and validated again"
       (is (str/includes? script "gh pr update-branch \"$pr\" --rebase")))
+    (testing
+      "REQ-SOC-002 a check that GitHub holds, for a pull request opened by a workflow, is no result: it is started by hand"
+      (is (str/includes? script "select(.conclusion != \"action_required\")")))
     (testing "REQ-SOC-002 what follows a commit, documentation or deployment, is started by hand"
       (is (str/includes? script "for w in documentation deploy_prod")))))
 

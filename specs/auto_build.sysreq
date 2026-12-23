@@ -513,7 +513,8 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     :: "Les workflows d'auto-build sont copiés dans les projets (bb copy) : ils portent pour chacun la chaîne
         d'intégration et les mises à jour que le socle exige. Une branche poussée par un workflow n'en déclenche aucun
         autre, et une pull request ouverte ou fusionnée par son jeton non plus : les contrôles du projet
-        sont lancés explicitement sur la branche d'une mise à jour proposée. Une fois tous réussis, la branche
+        sont lancés explicitement sur la branche d'une mise à jour proposée, y compris celui que GitHub retient en
+        attente d'approbation (action_required), qui n'a rien contrôlé. Une fois tous réussis, la branche
         d'intégration, celle par défaut du dépôt, avance sur ce même commit, sans rebase : il est déjà validé, comme une
         version l'exige. Si elle a bougé entre-temps, la proposition est rebasée et validée de nouveau
         (.github/scripts/integrate.sh). Un nouveau push arrête la validation du précédent, jamais une publication. Chaque
@@ -754,8 +755,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         d'intégration et les branches gardées sont données dans la tâche du bb.edn (main et gh-pages ici ; la et main
         pour une application). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
         est lue dans le journal de la publication (REQ-PUB-012), l'état des consommateurs déclarés sur GitHub. La conformité au socle est celle du registre :
-        le contrôle des dépendances ne fait que signaler une exigence à classer (REQ-MNT-017), pour ne pas bloquer un
-        projet à chaque évolution du socle ; un travail, lui, n'est pas terminé tant qu'elle ne l'est pas. Une
+        le contrôle des dépendances refuse une exigence à classer (REQ-MNT-017), mais seulement signale une exigence
+        modifiée ; un travail, lui, n'est pas terminé tant qu'elle n'est pas relue. Une
         dérogation et une exigence sans objet sont conformes, un écart ne l'est pas. Un socle illisible n'est pas
         supposé respecté"
     "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,

@@ -16,10 +16,12 @@ has_workflow() { gh api "repos/$repo/contents/.github/workflows/$1.yml?ref=$targ
 checks=()
 for w in commit_validation deps_check vulnerabilities audit links; do if has_workflow "$w"; then checks+=("$w"); fi; done
 
-# The last run of the workflow $1 on the commit $2: its conclusion, its status while it runs, empty when it has none
+# The last run of the workflow $1 on the commit $2: its conclusion, its status while it runs, empty when it has none.
+# GitHub holds what a pull request opened by a workflow triggers, `action_required`: nothing of it ran, so it is no
+# result, and the check is started by hand like the others
 state() {
   gh api "repos/$repo/actions/workflows/$1.yml/runs?head_sha=$2&per_page=50" \
-    -q '.workflow_runs | sort_by(.created_at) | last | if . == null then "" else (.conclusion // .status) end'
+    -q '[.workflow_runs[] | select(.conclusion != "action_required")] | sort_by(.created_at) | last | if . == null then "" else (.conclusion // .status) end'
 }
 
 for _ in 1 2 3; do
