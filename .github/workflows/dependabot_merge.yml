@@ -1,6 +1,6 @@
 name: Dependabot merge
 # A Dependabot pull request, security fix or weekly version update, is merged on the integration branch, the default one (main for a library, la for an application), as soon as
-# « Commit validation » succeeds on its head commit (socle:REQ-MAJ-003,
+# « Commit validation » and every other check succeed on its head commit (socle:REQ-MAJ-003, socle:REQ-MAJ-005,
 # socle:REQ-MAJ-006, auto-build:REQ-SOC-002). Dependabot's pushes run « Commit validation » like any push; this workflow runs afterwards, with a token that can merge.
 on:
   workflow_run:
@@ -16,6 +16,9 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+      # read to wait for the other checks of the pull request
+      checks: read
+      statuses: read
     runs-on: ubuntu-24.04
     steps:
       - name: Merge the validated Dependabot pull request
@@ -27,6 +30,8 @@ jobs:
           pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --author 'app/dependabot' --state open \
                  --json number,headRefOid -q ".[] | select(.headRefOid == \"$SHA\") | .number")
           if [ -z "$pr" ]; then echo "No open Dependabot pull request on $BRANCH at $SHA"; exit 0; fi
+          # The other checks (dependencies, vulnerabilities...) may still run: one that fails keeps it from being merged
+          gh pr checks "$pr" --watch --interval 20 -R "$GITHUB_REPOSITORY"
           gh pr merge "$pr" --rebase --delete-branch -R "$GITHUB_REPOSITORY"
           # The merge, made by the token of this workflow, triggers no workflow, and its commit is a new one:
           # its checks are started by hand, so the head of the branch is validated, as a version requires (socle:REQ-BIB-010)

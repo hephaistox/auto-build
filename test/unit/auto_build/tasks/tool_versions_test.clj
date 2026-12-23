@@ -223,6 +223,32 @@
       (is (cooldown/old-enough? (sut/snapshot-date snapshot) now))
       (is (= "20261220T000000Z" (sut/latest-ubuntu-snapshot "20261220T000000Z" now))))))
 
+(deftest specy-test
+  (let [sha #(str/join (repeat 40 %))
+        entry (fn [c date]
+                (str "<entry>\n<id>tag:github.com,2008:Grit::Commit/"
+                     (sha c)
+                     "</id>\n<title>t</title>\n<updated>"
+                     date
+                     "</updated>\n</entry>"))
+        commits (sut/feed-commits (str "<feed><updated>2026-12-20T00:00:00Z</updated>"
+                                       (entry "c" "2026-12-20T00:00:00Z")
+                                       (entry "b" "2026-12-10T00:00:00Z")
+                                       (entry "a" "2026-12-01T00:00:00Z")
+                                       "</feed>"))
+        now (java.time.Instant/parse "2026-12-23T00:00:00Z")]
+    (testing "REQ-MNT-012 the commit of specy follows in the file the workflows read"
+      (is (= [{:tool :specy
+               :version (sha "a")}]
+             (sut/occurrences (str "SPECY_REF=" (sha "a") "\n"))))
+      (is (= [(sha "c") (sha "b") (sha "a")] (map :sha commits))))
+    (testing "REQ-MNT-022 the latest commit published since 7 days, never one before the fixed one"
+      (is (= (sha "b") (sut/latest-commit (sha "a") commits now)))
+      (is (= (sha "b") (sut/latest-commit (sha "b") commits now)))
+      (is (= (sha "c") (sut/latest-commit (sha "c") commits now)))
+      (is (= (sha "b") (sut/latest-commit (sha "9") commits now)) "too old to be in the feed"))
+    (is (nil? (sut/latest-commit (sha "a") (sut/feed-commits nil) now)) "unreadable")))
+
 (deftest cooldown-test
   (testing
     "REQ-MNT-022 a tool version published less than 7 days ago is not adopted yet, an older one is"

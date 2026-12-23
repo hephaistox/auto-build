@@ -12,7 +12,13 @@ on:
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
+  # Called by « Release », and by « Dependencies » on the branch it proposes, whose pushes trigger no workflow
   workflow_call:
+    inputs:
+      ref:
+        description: Branch to check, the triggering one when empty
+        type: string
+        required: false
 jobs:
   vulnerabilities:
     permissions:
@@ -22,6 +28,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - name: Versions of the tools
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
@@ -53,7 +61,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3; do
             if bb vulns 2>&1 | tee "$RUNNER_TEMP/vulns.log"; then exit 0; fi
-            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests' \
+            grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests|unable to access|Connection (reset|timed out)' \
               "$RUNNER_TEMP/vulns.log" || exit 1
             [ "$attempt" = 3 ] && exit 1
             echo "::warning::A dependency source refused a download, run again in $((attempt * 30)) s"
@@ -62,7 +70,8 @@ jobs:
       - name: Propose a fixed version
         # The GitHub actions get theirs from Dependabot; the Clojure dependencies from « Dependencies », which
         # upgrades them all, a security fix not waiting 7 days, and proposes the result to the integration branch
-        if: failure() && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+        # Not on the branch « Dependencies » proposes: it would start itself again
+        if: failure() && inputs.ref == '' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
