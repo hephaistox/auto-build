@@ -9,13 +9,17 @@
    [auto-build.os.edn-utils          :as edn-utils]
    [auto-build.project.deps          :as deps]
    [auto-build.tasks.cooldown        :as cooldown]
+   [auto-build.tasks.copy            :as copy]
    [auto-build.tasks.deploy          :as deploy]
    [auto-build.tasks.deps-used       :as deps-used]
    [auto-build.tasks.examples        :as examples]
    [auto-build.tasks.maintenance     :as maintenance]
    [auto-build.tasks.repo-state      :as repo-state]
+   [auto-build.tasks.resources       :as resources]
    [auto-build.tasks.socle-registry  :as socle-registry]
+   [auto-build.tasks.steps           :as steps]
    [auto-build.tasks.tool-versions   :as tool-versions]
+   [auto-build.tasks.vulns           :as vulns]
    [babashka.fs                      :as fs]
    [clojure.string                   :as str]
    [clojure.test                     :refer [deftest is testing]]
@@ -335,3 +339,96 @@
                                    (= (count numbers)
                                       (count (told "open issue"))
                                       (count (told "open pull request"))))))))))
+
+(deftest wildcard-property
+  (testing "REQ-EXM-003 a line with ... accepts any line, whatever is around it"
+    (is (passes? 200
+                 (prop/for-all
+                  [before gen/string-ascii after gen/string-ascii actual gen/string-ascii]
+                  (nil? (examples/drift [(str before "..." after)] [actual])))))))
+
+(def version (gen/fmap #(str/join "." %) (gen/vector (gen/choose 0 30) 1 4)))
+
+(deftest step-versions-property
+  (testing
+    "REQ-MNT-028 an advisory reaches a version from the one introducing it to the one fixing it, excluded"
+    (is (passes? 300
+                 (prop/for-all
+                  [[introduced fixed]
+                   (gen/fmap #(sort steps/compare-versions %) (gen/tuple version version))
+                   v
+                   version]
+                  (= (and (<= 0 (steps/compare-versions v introduced))
+                          (neg? (steps/compare-versions v fixed)))
+                     (steps/affected? {"affected" [{"package" {"ecosystem" steps/ecosystem
+                                                               "name" "a/b"}
+                                                    "ranges" [{"events" [{"introduced" introduced}
+                                                                         {"fixed" fixed}]}]}]}
+                                      "a/b"
+                                      v))))))
+  (testing "REQ-MNT-028 the order of the versions is one"
+    (is (passes? 300
+                 (prop/for-all [a version b version]
+                               (and (zero? (steps/compare-versions a (str a ".0")))
+                                    (= (steps/compare-versions a b)
+                                       (- (steps/compare-versions b a)))))))))
+
+(def env-file
+  (gen/fmap (fn [m] (str (str/join "\n" (map (fn [[k v]] (str "# " v "\n" k "=" v)) m)) "\n"))
+            (gen/map (gen/fmap #(str "K" %) (gen/choose 0 12)) word {:min-elements 1})))
+
+(deftest merge-env-property
+  (testing
+    "REQ-DEV-007 the copy of an env file gives the values of the source, and keeps the others of the project"
+    (let [env #(into {} (map (comp vec rest)) (re-seq #"(?m)^(\w+)=(.*)$" %))]
+      (is (passes? 200
+                   (prop/for-all [source env-file text env-file]
+                                 (let [merged (copy/merge-env source text)]
+                                   (and (= (merge (env text) (env source)) (env merged))
+                                        (= merged (copy/merge-env source merged))))))))))
+
+(deftest compiled-closure-property
+  (testing
+    "REQ-MNT-026 a dependency declared compiled is delivered with all it brings, and nothing else"
+    (is
+     (passes?
+      200
+      (prop/for-all
+       [edges
+        (gen/vector (gen/tuple (gen/choose 0 9) (gen/choose 0 9)) 0 20)
+        libs
+        (gen/not-empty (gen/vector (gen/choose 0 9)))]
+       (let [dependents
+             (reduce (fn [acc [requiring lib]] (update acc lib (fnil conj #{}) requiring)) {} edges)
+             delivered (vulns/with-dependencies libs dependents)]
+         (and (every? delivered libs)
+              ;; what a delivered one requires is delivered
+              (every? (fn [[requiring lib]] (or (not (delivered requiring)) (delivered lib))) edges)
+              ;; and is delivered only what one requires, or what is declared
+              (every? (fn [lib] (or (some #{lib} libs) (some delivered (dependents lib))))
+                      delivered))))))))
+
+(deftest resources-property
+  (testing "REQ-MNT-029 a resource is told exactly when the list does not give its path"
+    (is (passes? 200
+                 (prop/for-all
+                  [listed (gen/vector-distinct word) others (gen/vector-distinct word)]
+                  (let [path #(str "img/" % ".png")
+                        others (remove (set listed) others)
+                        text (str/join "\n" (map #(str "| " (path %) " | CC0 |") listed))]
+                    (= (sort (map path others))
+                       (resources/missing (map path (concat listed others)) ["img"] text))))))))
+
+(deftest undeclared-consumers-property
+  (testing "REQ-PUB-013 every repository pinning the library is either declared or told"
+    (is (passes? 200
+                 (prop/for-all
+                  [using (gen/vector-distinct word) declared (gen/vector-distinct word)]
+                  (let [repo #(str "o/" %)
+                        told (deploy/declaration-gaps {:consumers (map repo declared)}
+                                                      (zipmap (map repo (concat using declared))
+                                                              (repeat "main"))
+                                                      (map repo using))]
+                    (= (set (map #(str (repo %) " pins it without being declared")
+                                 (remove (set declared) using)))
+                       (set told))))))))

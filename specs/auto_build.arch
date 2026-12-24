@@ -271,7 +271,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
           satisfies [REQ-SOC-002, REQ-NFR-008, REQ-NFR-009, REQ-QUA-010] {
         requires LancementDesTaches
       }
-      component ControleDesDependances :: "deps_check.yml : bb deps-check sur chaque pull request vers main et sur main"
+      component ControleDesDependances :: "deps_check.yml : bb deps-check à chaque push et sur chaque pull request, bloquant vers la branche d'intégration"
           satisfies [REQ-MNT-002, REQ-MNT-011, REQ-NFR-008, REQ-NFR-009] {
         requires LancementDesTaches
       }

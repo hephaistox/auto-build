@@ -141,7 +141,10 @@
   (testing "REQ-NFR-009 Maven Central through a mirror, Central itself as a fallback"
     (is (= ["https://maven-central.storage-download.googleapis.com/maven2/"
             "https://repo1.maven.org/maven2/"]
-           (map :url (vals (sort (:mvn/repos (edn/read-string (slurp "deps.edn")))))))))
+           (map :url (vals (sort (:mvn/repos (edn/read-string (slurp "deps.edn"))))))))
+    (is (= (:mvn/repos (edn/read-string (slurp "deps.edn")))
+           (:mvn/repos (edn/read-string (slurp "bb.edn"))))
+        "the tasks too"))
   (doseq [[file command] [["commit_validation.yml" "bb gha"]
                           ["dependencies.yml" "bb deps"]
                           ["deps_check.yml" "bb deps-check"]
@@ -166,13 +169,36 @@
   (let [wf (workflow "vulnerabilities.yml")]
     (testing
       "REQ-MNT-021 every push and every morning, the dependencies are checked; a failure on the integration branch proposes a fix at once"
+      (is (includes-all? wf
+                         ["branches: '**'"
+                          "cron: '0 4 * * *'"
+                          "bb vulns"
+                          "-q .defaultBranchRef.name"
+                          "gh workflow run dependencies.yml --ref \"$branch\" -f security=true"])))
+    (testing
+      "REQ-MNT-027 the fix of a tool or a step is proposed every morning, not at each push, and the chain does not fail"
       (is (includes-all?
            wf
-           ["branches: '**'"
-            "cron: '0 4 * * *'"
-            "bb vulns"
-            "-q .defaultBranchRef.name"
-            "gh workflow run dependencies.yml --ref \"$branch\" -f security=true"])))))
+           ["(success() && github.event_name == 'schedule' && steps.vulns.outputs.fix == 'true')"
+            "github.event_name == 'schedule' && steps.vulns.outputs.steps == 'true'"
+            "gh workflow run deps_check.yml --ref \"$branch\""])))
+    (testing
+      "REQ-MNT-027 « Release » calls it with these permissions, one more would keep it from starting"
+      (doseq [file ["vulnerabilities.yml" "release.yml"]]
+        (is
+         (str/includes?
+          (workflow file)
+          "  vulnerabilities:\n    permissions:\n      contents: read\n      actions: write\n    ")
+         file)))
+    (testing "REQ-MNT-027 one issue gives the steps to fix, closed when none is left"
+      (is (includes-all? (workflow "deps_check.yml")
+                         ["Étapes tierces de la chaîne à corriger"
+                          "bb -m auto-build.tasks.vulns >"
+                          "gh issue close \"$number\" --comment \"Aucune étape"])))))
+
+(deftest deps-check-every-branch-test
+  (testing "REQ-MNT-011 the check runs at each push, whatever the branch"
+    (is (str/includes? (workflow "deps_check.yml") "    branches: ['**', '!gh-pages']\n"))))
 
 (deftest release-test
   (let [wf (workflow "release.yml")]

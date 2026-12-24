@@ -496,7 +496,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       domain service MaintenanceDesDependances :: "Dépendances Hephaistox sur le main de leur dépôt, autres dépendances et outils de la chaîne à jour (bb deps, bb deps-check)" {
         satisfies [REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
         operations {
-          controler(projet: Projet, brancheVisee: string) : boolean :: "Pins Hephaistox, dépendances locales et shadow-cljs ; un écart n'échoue que si la branche visée est main" { safe idempotent }
+          controler(projet: Projet, brancheVisee: string) : boolean :: "Pins Hephaistox, dépendances locales et shadow-cljs ; un écart n'échoue que si la branche visée est la branche d'intégration du projet, ou main" { safe idempotent }
           mettreAJour(projet: Projet) : Projet :: "Pins Hephaistox, autres dépendances Clojure, paquet npm shadow-cljs, versions des outils de la chaîne (avec le SHA-256 de fd)" { unsafe }
         }
       }

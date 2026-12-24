@@ -52,6 +52,59 @@
                              {:tool :java
                               :version "21.0.13"}])))))
 
+(deftest compiled-deps-test
+  (let [deps (pr-str {'reagent/reagent {:mvn/version "2.0.1"
+                                        :parents #{[]}}
+                      'cljsjs/react {:mvn/version "18"
+                                     :dependents ['reagent/reagent]}
+                      'x/y {:mvn/version "1"
+                            :dependents ['cljsjs/react]}
+                      'thheller/shadow-cljs {:mvn/version "3"
+                                             :parents #{[]}}})]
+    (testing
+      "REQ-MNT-026 a dependency declared compiled is delivered with all it brings, and them only"
+      (is (= #{["reagent:reagent" "2.0.1"] ["cljsjs:react" "18"] ["x:y" "1"]}
+             (sut/compiled-deps deps ['reagent/reagent])
+             (sut/compiled-deps deps ["reagent/reagent"]))
+          "written as a symbol, or as a text in a bb.edn"))
+    (testing "REQ-MNT-026 a name that is no dependency is refused"
+      (is (thrown? clojure.lang.ExceptionInfo (sut/compiled-deps deps ['reagnt/reagent])))))
+  (let [lock {"packages" {"" {"devDependencies" {"react-dom" "^20"}}
+                          "node_modules/react-dom" {"dependencies" {"scheduler" "^1"}}
+                          "node_modules/scheduler" {"optionalDependencies" {"@x/y" "1"}}
+                          "node_modules/a/node_modules/@x/y" {}
+                          "node_modules/vite" {"dependencies" {"rollup" "4"}}
+                          "node_modules/rollup" {}}}]
+    (testing "REQ-MNT-026 the same for a npm package"
+      (is (= #{"react-dom" "scheduler" "@x/y"} (sut/npm-with-dependencies lock ["react-dom"])))
+      (is (thrown? clojure.lang.ExceptionInfo (sut/npm-with-dependencies lock ["react"]))))))
+
+(deftest fixing-test
+  (testing
+    "socle:REQ-MAJ-007 a version fixes when it removes an advisory of the project and adds none"
+    (is (sut/fixing? #{"G-1"} #{"G-1" "G-2"} #{"G-2"}))
+    (is (not (sut/fixing? #{"G-1"} #{"G-1"} #{"G-1"})))
+    (is (not (sut/fixing? #{"G-1"} #{"G-1"} #{"G-3"})))
+    (is (not (sut/fixing? #{"G-1"} #{"G-2"} #{})))))
+
+(deftest chain-outputs-test
+  (let [advisory (fn [severity event]
+                   {:advisory {"database_specific" {"severity" severity}
+                               "affected" [{"ranges" [{"events" [{"introduced" "0"} event]}]}]}})
+        outputs #(sut/chain-outputs % [])]
+    (testing
+      "REQ-MNT-027 the fix of a tool is proposed when a grave advisory has a published one, or for specy"
+      (doseq [[fix? found] [[true (advisory "HIGH" {"fixed" "2"})]
+                            [false (advisory "MODERATE" {"fixed" "2"})]
+                            [false (advisory "HIGH" {"last_affected" "2"})]
+                            [true (assoc (advisory "HIGH" {"last_affected" "2"}) :specy? true)]]]
+        (is (= (str "fix=" fix? "\nsteps=false\n") (outputs [found]))))
+      (is (= "fix=false\nsteps=false\n" (outputs []))))
+    (testing "REQ-MNT-027 the third-party steps to fix are told apart"
+      (is (= "fix=false\nsteps=true\n"
+             (sut/chain-outputs [] [(advisory "HIGH" {"last_affected" "2"})])))
+      (is (= "fix=false\nsteps=false\n" (sut/chain-outputs [] [(advisory "LOW" {"fixed" "2"})]))))))
+
 (deftest classify-test
   (let [high {"database_specific" {"severity" "HIGH"}}
         low {"database_specific" {"severity" "LOW"}}
@@ -99,6 +152,10 @@
       (let [res (sut/npm-classify found (sut/npm-found delivered) {})]
         (is (= ["G-1"] (map :id (:blocking res))))
         (is (= #{"G-2" "G-3"} (set (map :id (:warnings res)))))))
+    (testing "REQ-MNT-026 one of a development package compiled in a delivered file blocks"
+      (is (= #{"G-1" "G-3"}
+             (set (map :id
+                       (:blocking (sut/npm-classify found (sut/npm-found delivered) {} #{"d"})))))))
     (testing "socle:REQ-MAJ-004 an advisory accepted after review does not block, for npm too"
       (let [res (sut/npm-classify found (sut/npm-found delivered) {"G-1" "reviewed"})]
         (is (empty? (:blocking res)))

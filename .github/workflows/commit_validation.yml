@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
   push:
     branches: ['**', '!gh-pages']
-    # Texts only: nothing to validate
-    paths-ignore: ['**.md', '**.org', 'docs/**']
+    # Texts only: nothing to validate. README.org is no such text, `bb resources` reads it, nor the images of docs/
+    paths-ignore: ['**.md']
 concurrency:
   # A new push stops the validation of the former one
   group: validation-${{ github.ref }}

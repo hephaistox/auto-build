@@ -1,10 +1,15 @@
 name: Vulnerabilities
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
 # Fails when a dependency the project delivers, Maven or npm, has a published vulnerability of critical or high
-# severity (`bb vulns`; those of the tools and of the npm development packages are told as warnings), on every push and every morning, so a vulnerable
-# dependency is seen as soon as it comes in or is found (socle:REQ-MAJ-004, socle:REQ-SEC-014, auto-build:REQ-MNT-021).
-# A failure on the integration branch, the default one (main for a library, la for an application), starts « Dependencies » as a security fix, which proposes the upgrade without waiting 7 days
-# (socle:REQ-MAJ-003, socle:REQ-MAJ-007). An advisory accepted after review is declared in vulns-ignore.edn.
+# severity (`bb vulns`; those of the tools, of the third-party steps and of the npm development packages are told as
+# warnings), on every push and every morning, so a vulnerable dependency is seen as soon as it comes in or is found
+# (socle:REQ-MAJ-004, socle:REQ-SEC-014, auto-build:REQ-MNT-021, auto-build:REQ-MNT-028).
+# A failure on the integration branch, the default one (main for a library, la for an application), and every morning a
+# vulnerability of a tool whose fix is published, start « Dependencies » as a security fix: it proposes the version that
+# fixes, that one only without waiting 7 days (socle:REQ-MAJ-003, socle:REQ-MAJ-007, auto-build:REQ-MNT-027). A
+# vulnerable third-party step starts « Dependencies up to date », which gives the line to write in an issue.
+# An advisory accepted after review is declared in vulns-ignore.edn.
+# « Release » calls this workflow with the permissions below: one more would make it refuse to start.
 on:
   push:
     branches: '**'
@@ -48,6 +53,7 @@ jobs:
           cli: ${{ env.CLOJURE_CLI_VERSION }}
           bb: ${{ env.BB_VERSION }}
       - name: Known vulnerabilities
+        id: vulns
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a vulnerability is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
@@ -61,12 +67,23 @@ jobs:
             sleep $((attempt * 30))
           done
       - name: Propose a fixed version
-        # The GitHub actions get theirs from Dependabot; the Clojure dependencies from « Dependencies », which
-        # upgrades them all, a security fix not waiting 7 days, and proposes the result to the integration branch
+        # « Dependencies » upgrades the Clojure dependencies and the tools, and proposes the result to the integration
+        # branch. For a tool, every morning only: a push would start it at each commit while the fix is not adopted.
         # Not on the branch « Dependencies » proposes: it would start itself again
-        if: failure() && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+        if: >-
+          (failure() && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)) ||
+          (success() && github.event_name == 'schedule' && steps.vulns.outputs.fix == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
           gh workflow run dependencies.yml --ref "$branch" -f security=true -R "$GITHUB_REPOSITORY"
+      - name: Propose the fix of the third-party steps
+        # No token of a workflow may change a workflow (socle:REQ-MAJ-008), and Dependabot does not alert for a step fixed by
+        # a commit: the line to write is given in an issue, kept by « Dependencies up to date »
+        if: always() && github.event_name == 'schedule' && steps.vulns.outputs.steps == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef -q .defaultBranchRef.name)
+          gh workflow run deps_check.yml --ref "$branch" -R "$GITHUB_REPOSITORY"

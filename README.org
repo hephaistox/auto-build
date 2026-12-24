@@ -20,23 +20,25 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Build clojurescript with shadow-cljs, watch it in development (`repl-fe`, `web/dev-repl`, `web/css`)
 - Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
 - Build the web pages of the Specy models alone, for a project with no API to document (`specs-site`): each requirement has its identifier as anchor; the chain of the project publishes them
-- Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, at once for a security fix (`maintenance/upgrade`, `bb deps [--security]`), check that no dependency refers to a local repo (`deps`)
-- Check the dependencies, Maven, git and npm, and the tools of the chain against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`)
+- Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, the one that fixes a vulnerability at once (`maintenance/upgrade`, `bb deps [--security]`), check that no dependency refers to a local repo (`deps`)
+- Check the dependencies, Maven, git and npm, the tools of the chain and its third-party steps against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`). A dependency kept in an alias or in `devDependencies` but compiled in a delivered file is declared, and delivered then: `(vulns level1-header "." {:compiled {:clojure {:cljs-deps ["reagent/reagent"]} :npm ["react" "react-dom"]}})`
+- Check that each delivered image, font or sound is in the list of resources of the project (`resources`)
+- Integrate a pull request by the script of the version pinned, for a project that does not copy it (`bb -m auto-build.tasks.integrate "$PR"`)
 - Check that each link to another site, in what a project deploys, answers (`links`)
 - Check the conformity of the project to the socle, its registry `specs/socle.edn` (`deps-check`, `socle`)
 - Test (clj in the JVM and under babashka, cljs on node and in the browser), lint and format project code, the fast tests before pushing (`bp`), all of them in one task that the chain runs as is (`gha`)
 - Run the Clojure examples of the org documentation and check their results (`examples`)
 - Standardize repl
-- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, a label the repository must have, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it, validated (`deploy`)
+- Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, a label the repository must have, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it, validated (`deploy`). The project declares them all, `:consumers`, `owner/name` or `owner/name@la`, and `:not-awaited`, those a final version does not wait for, each with its reason
 - Deliver a work in one command, the same in every project (`ship`, `bb claude-ship`): fast tests, one commit per feature, checks of GitHub, then the integration branch moved to that very commit; publish a version (`bb claude-release`) and move an application or a site to production (`bb claude-promote`). The path is described in [[https://hephaistox.github.io/monorepo/livraison.html][Du commit local à la production]]
 - Clean temporary files and directories (`clean`)
-- Copy shared files from sibling repositories (`copy`)
+- Copy shared files from sibling repositories (`copy`); `.github/tool-versions.env` keeps the versions only the project sets
 - Print the versions of the tools in use (`heph-info`)
 - Check a work is over: nothing uncommitted, untracked, stashed or unpushed, no stray branch, no open issue or pull request, the last run of each workflow green, every requirement of the socle classified in =specs/socle.edn= and none in gap; a final version waiting only for its consumers is told apart (`tidy`)
 - For cli user interaction, execute commands with feedbacks on the cli, as a sequence of tasks organized as a tree
 
 * How a project uses it
-- Its `bb.edn` pins auto-build by git sha, always the last commit of `main`: the CI checks it on each push.
+- Its `bb.edn` pins auto-build by git sha, always the last commit of `main`: the CI checks it on each push, and refuses a late one towards the integration branch (`main`, `la` for an application), a pull request to it or a `ship/` branch.
 - The tasks have the same names in every project: `bb try` (what is tried by hand), `bb bp` (`bb format`, `bb lint`, `bb test`), `bb gha` (every test, exactly what « Commit validation » runs), `bb deps-check`, `bb vulns`, `bb claude-ship`.
 - Its registry `specs/socle.edn` classifies every requirement of the socle: `bb deps-check` refuses one not classified, or a gap without an open issue.
 - It assembles its own tasks in its `bb.edn`, with its directories, aliases and branches: auto-build gives high level functions, no template nor structure.

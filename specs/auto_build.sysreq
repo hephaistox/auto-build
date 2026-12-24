@@ -496,7 +496,7 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
     priority must
 
   REQ-SOC-003 "Outil de la chaîne d'intégration, pas du code d'application" : ubiquitous
-    source "Constraint: Socle ; socle:REQ-COD-002, socle:REQ-LIV-003 ; code : deps.edn, bb.edn des projets"
+    source "Constraint: Socle ; socle:REQ-COD-002, socle:REQ-COD-003, socle:REQ-LIV-003 ; code : deps.edn, bb.edn des projets"
     :: "auto-build construit, vérifie et publie les projets ; il ne s'exécute jamais dans ce qu'ils livrent. Il est
         distribué comme une bibliothèque, d'où son adoption de socle_bibliotheque.sysreq, mais ses fonctions ne sont pas
         proposées à la réutilisation au sens de socle:REQ-COD-002, et il n'a rien à reprendre des bibliothèques
@@ -517,7 +517,9 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
         attente d'approbation (action_required), qui n'a rien contrôlé. Une fois tous réussis, la branche
         d'intégration, celle par défaut du dépôt, avance sur ce même commit, sans rebase : il est déjà validé, comme une
         version l'exige. Si elle a bougé entre-temps, la proposition est rebasée et validée de nouveau
-        (.github/scripts/integrate.sh). Un nouveau push arrête la validation du précédent, jamais une publication. Chaque
+        (.github/scripts/integrate.sh). Un projet qui ne copie pas ce script lance celui de la version d'auto-build qu'il
+        épingle (bb -m auto-build.tasks.integrate) : cet outil de la chaîne ne change qu'avec son épinglage
+        (socle:REQ-CHD-012). Un nouveau push arrête la validation du précédent, jamais une publication. Chaque
         workflow a son propre cache. Chaque job déclare les droits dont il a besoin,
         pour que le jeton par défaut du dépôt reste en lecture seule. Dependabot couvre les actions GitHub
         et les paquets npm, bb deps les dépendances Clojure et les outils (REQ-MNT-005, REQ-MNT-012). La fusion se
@@ -615,7 +617,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     :: "Le socle veut des outils à version fixée, et des versions qui suivent les mises à jour : ni Dependabot ni antq
         ne lisent ces numéros. Ils sont rangés dans .github/tool-versions.env, que les workflows lisent : la mise à jour
         ne touche à aucun workflow (socle:REQ-MAJ-008), ce que le jeton d'un workflow n'a pas le droit de pousser. Ceux
-        qu'un workflow ou un script écrit encore suivent aussi. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa seule version majeure, ou le passage à une autre version
+        qu'un script écrit suivent aussi ; un workflow qui en écrit un n'est pas modifié, il est signalé. Seul le numéro change, le fichier n'est pas réécrit. Une version de Java donnée par sa seule version majeure, ou le passage à une autre version
         majeure, relève d'une décision, comme pour Node.js, dont la version n'est suivie que dans ce fichier. Chrome
         est publié tous les quelques jours : la version retenue est la plus récente publiée depuis assez longtemps ;
         l'archive d'Ubuntu change chaque jour, elle est prise à la date d'il y a 7 jours (REQ-MNT-022) ;
@@ -623,20 +625,23 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         une dernière version illisible est signalée sans arrêter les autres mises à
         jour"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
-     version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env, les
-     workflows GitHub et les scripts shell du projet : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
-     Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version ; Java
+     version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env et les scripts
+     shell du projet, et signaler celle qu'un workflow GitHub fixe, sans le modifier : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
+     Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version ; clever-tools ; Java
      et Node.js dans leur version majeure ; la date de l'archive d'Ubuntu d'où viennent les paquets installés ; et le commit de specy."
     priority must
 
-  REQ-MNT-011 "Contrôle bloquant seulement vers main" : state-driven
+  REQ-MNT-011 "Contrôle bloquant seulement vers la branche d'intégration" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
     source "AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
-    :: "La branche visée est la base de la pull request en CI, sinon la branche courante. Le dépôt étant sur l'offre
+    :: "La branche d'intégration est celle par défaut du dépôt : main, la pour une application, dont main, la production,
+        reste contrôlée. La branche visée est la base de la pull request en CI, sinon la branche courante ; une branche
+        qui propose un commit (ship/, deps/, dependabot/) vise la branche d'intégration. La chaîne lance le contrôle à
+        chaque push, sur toute branche : un retard se voit pendant le travail, pas à la livraison. Le dépôt étant sur l'offre
         gratuite de GitHub, le contrôle signale sans pouvoir interdire la fusion. Les règles du socle ne dépendent pas
         de la branche : sur GitHub, un écart non traité échoue partout, la compris (décision d'Anthony Caumond du 2026-12-23)"
-    "Tant que la branche visée n'est pas main, le contrôle des dépendances doit signaler un pin Hephaistox en retard,
-     une dépendance Hephaistox locale ou un écart de version de shadow-cljs sans échouer ; vers main, et dans la chaîne
+    "Tant que la branche visée n'est ni la branche d'intégration du projet ni main, le contrôle des dépendances doit signaler un pin Hephaistox en retard,
+     une dépendance Hephaistox locale ou un écart de version de shadow-cljs sans échouer ; vers elles, et dans la chaîne
      CI quelle que soit la branche pour le contrôle du socle, il doit terminer avec le code 1."
     priority must
 
@@ -725,27 +730,71 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-022-07 ; socle:REQ-MAJ-003, socle:REQ-MAJ-004, socle:REQ-SEC-014 ; code : src/auto_build/tasks/vulns.clj, .github/workflows/vulnerabilities.yml"
     :: "OSV.dev rassemble les avis de GitHub, du NVD et des écosystèmes, sans jeton. Une dépendance git y est cherchée
         par son commit, un outil de la chaîne par le tag de son dépôt GitHub ; Java, la CLI Clojure, Chrome et l'archive
-        d'Ubuntu n'y sont pas : leurs mises à jour les suivent. Les paquets npm de specy sont lus par npm audit. Les actions GitHub relèvent des alertes de Dependabot. Une faille d'un outil, jamais
+        d'Ubuntu n'y sont pas : leurs mises à jour les suivent. Les paquets npm de specy sont lus par npm audit. Les étapes
+        tierces sont cherchées à part (REQ-MNT-028). Une faille d'un outil, jamais
         livré, est signalée sans échec ; un avis accepté après revue se déclare dans vulns-ignore.edn. Un avis sans
-        gravité compte comme haute. Un échec sur main lance la mise à jour des dépendances en correctif de sécurité"
+        gravité compte comme haute. Un échec sur la branche d'intégration lance la mise à jour des dépendances en correctif
+        de sécurité"
     "Quand un changement est poussé, et chaque matin, la chaîne d'un projet doit chercher dans OSV.dev les
      vulnérabilités publiées de chaque dépendance, Maven ou git, qu'il livre, de ses alias et de son outillage bb, et de
      chaque outil de sa chaîne qu'OSV.dev connaît, nommer les outils qu'il ne connaît pas, et, avec
      npm audit, de ses paquets npm, ceux de développement compris ; elle doit échouer sur une vulnérabilité de gravité
      critique ou haute d'une dépendance livrée, signaler les autres sans échouer, et, en cas d'échec sur
-     main, lancer la mise à jour de ses dépendances sans délai."
+     la branche d'intégration, lancer aussitôt la mise à jour de ses dépendances en correctif de sécurité (REQ-MNT-022)."
+    priority must
+
+  REQ-MNT-028 "Vulnérabilités des étapes tierces de la chaîne" : event-driven
+    depends-on REQ-MNT-021
+    source "AC-022-11 ; socle:REQ-MAJ-004 ; code : src/auto_build/tasks/steps.clj, src/auto_build/tasks/vulns.clj"
+    :: "GitHub n'alerte pas pour une étape fixée par un commit, comme socle:REQ-CHD-012 le demande. Sa version est celle
+        du commentaire qui suit le commit (# v7.0.1), sinon celle de son tag ; un tag mobile (v4) compte pour la première
+        version qu'il peut désigner. OSV.dev ne compare pas les versions de l'écosystème « GitHub Actions » : tous les avis
+        de l'étape sont demandés, puis comparés ici. Une étape locale (./) n'est pas tierce"
+    "Quand les vulnérabilités d'un projet sont cherchées, auto-build doit chercher dans OSV.dev celles de chaque étape
+     tierce que ses workflows et ses actions composites appellent, à la version de son commentaire ou de son tag, les
+     signaler sans échouer, et nommer parmi les outils non couverts une étape dont la version ne se lit pas."
+    priority must
+
+  REQ-MNT-026 "Dépendance de développement compilée dans un fichier livré" : optional
+    depends-on REQ-MNT-021
+    source "AC-022-12 ; socle:REQ-SEC-014, socle:REQ-MAJ-004 ; code : src/auto_build/tasks/vulns.clj:clojure-deps"
+    :: "React ou Reagent, rangés dans un alias ou dans devDependencies, finissent dans le fichier JavaScript envoyé au
+        navigateur : leur faille atteint l'utilisateur. Seul le projet sait ce qu'il compile, il le déclare (:compiled).
+        Un nom mal écrit laisserait passer une faille : il est refusé"
+    "Là où un projet déclare des dépendances d'un alias de son deps.edn ou de son package.json comme compilées dans un
+     fichier livré, auto-build doit traiter chacune, et tout ce qu'elle amène, comme une dépendance livrée, et échouer
+     si l'une d'elles n'est pas une dépendance du projet."
+    priority must
+
+  REQ-MNT-027 "Correctif d'un outil ou d'une étape tierce proposé" : event-driven
+    depends-on REQ-MNT-021, REQ-MNT-022, REQ-MNT-028
+    source "AC-022-13 ; socle:REQ-MAJ-003, socle:REQ-MAJ-008 ; code : .github/workflows/vulnerabilities.yml, .github/workflows/deps_check.yml, src/auto_build/tasks/vulns.clj:chain-outputs"
+    :: "La faille d'un outil n'arrête pas la chaîne, mais n'attend pas la mise à jour de la semaine. La mise à jour est
+        lancée le matin seulement : lancée à chaque push, elle tournerait tant que le correctif n'est pas adopté. Le jeton
+        d'un workflow ne peut pas et ne doit pas modifier un workflow (socle:REQ-MAJ-008) : la correction d'une étape
+        tierce est donnée dans une issue, avec la ligne à écrire, le commit compris. L'issue est tenue par le contrôle
+        des dépendances, qui en a déjà le droit : le workflow des vulnérabilités est appelé par celui des versions, avec
+        des droits fixes"
+    "Quand la recherche du matin trouve une vulnérabilité critique ou haute, non écartée, d'un outil dont un correctif est
+     publié, la chaîne du projet doit lancer la mise à jour de ses dépendances en correctif de sécurité ; quand elle en
+     trouve une dans une étape tierce, elle doit ouvrir, ou mettre à jour, une issue unique donnant pour chaque étape la
+     première version corrigée et son commit, et la fermer quand il n'y en a plus."
     priority must
 
   REQ-MNT-022 "Délai avant d'adopter une version externe" : ubiquitous
     depends-on REQ-MNT-005, REQ-MNT-012
-    source "AC-022-08 ; socle:REQ-MAJ-007 ; code : src/auto_build/tasks/cooldown.clj, src/auto_build/tasks/maintenance.clj:cooldown-excluded, .github/dependabot.yml"
+    source "AC-022-08 ; socle:REQ-MAJ-007 ; code : src/auto_build/tasks/cooldown.clj, src/auto_build/tasks/maintenance.clj:cooldown-excluded, src/auto_build/tasks/maintenance.clj:security-excluded, .github/dependabot.yml"
     :: "La date de publication d'une version Maven est celle de son pom dans Clojars ou Maven Central ; celle d'un
         outil, de sa release GitHub, de l'installeur de la CLI Clojure ou de Temurin pour Java. Une date inconnue
         n'est pas assez ancienne. antq propose alors la dernière version assez ancienne. Dependabot attend par son
-        cooldown, qui ne retient pas un correctif de sécurité"
+        cooldown, qui ne retient pas un correctif de sécurité. Un correctif de sécurité (--security) ne lève le délai que
+        pour ce qui est vulnérable : la dépendance dont la version assez ancienne garde une faille critique ou haute du
+        projet, que la plus ancienne des versions trop récentes corrige sans en ajouter ; l'outil dont la dernière version
+        corrige la faille. Le reste attend ses 7 jours"
     "auto-build ne doit adopter, à la mise à jour des dépendances, qu'une version d'une dépendance externe ou d'un
-     outil publiée depuis au moins 7 jours, sauf quand la mise à jour est lancée comme correctif de sécurité
-     (--security) ; les dépendances Hephaistox en sont exemptées."
+     outil publiée depuis au moins 7 jours, sauf, quand la mise à jour est lancée comme correctif de sécurité
+     (--security), la version qui corrige une vulnérabilité critique ou haute de cette dépendance ou de cet outil ; les
+     dépendances Hephaistox en sont exemptées."
     priority must
 
   REQ-MNT-024 "Dépôt propre" : event-driven
@@ -774,6 +823,15 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         Une bibliothèque Java, sans espace de noms Clojure, ne peut pas en être jugée : elle est signalée"
     "Si une dépendance des :deps du deps.edn d'un projet ne fournit aucun espace de noms nommé dans ses sources,
      alors auto-build doit l'afficher et terminer avec le code 1."
+    priority must
+
+  REQ-MNT-029 "Ressources livrées toutes listées" : unwanted
+    source "AC-022-14 ; socle:REQ-EXP-002, socle:REQ-EXP-015 ; code : src/auto_build/tasks/resources.clj"
+    :: "La liste donne l'auteur, la provenance et la licence de chaque ressource ; tenue à la main, elle prend du retard.
+        Le contrôle voit une ressource absente, pas une provenance fausse. Le projet donne ses dossiers livrés et ses
+        fichiers de liste, README.org par défaut ; un chemin y est écrit en entier"
+    "Si une image, une police, une icône ou un son suivi par git dans les dossiers livrés d'un projet n'a pas son chemin
+     dans la liste des ressources du projet, alors auto-build doit l'afficher et terminer avec le code 1."
     priority must
 
   REQ-MNT-025 "Liens sortants des projets" : unwanted
@@ -862,13 +920,26 @@ requirements "Publication d'une version" scoped-to Publication {
   REQ-PUB-012 "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate" : unwanted
     depends-on REQ-PUB-011
     source "AC-012-09 ; socle:REQ-BIB-009, socle:REQ-CHD-015 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/deploy.clj:consumer-refusals, bb.edn:deploy"
-    :: "Les consommateurs internes, bibliothèques et applications, sont déclarés dans le bb.edn (release-consumers) et
-        lus sur leur main, avec leur branche quand c'est une autre (owner/name@branche) : une application y arrive par sa
-        mise en production (décision d'Anthony Caumond du 2026-12-23). Leurs fichiers bb.edn et deps.edn et la
+    :: "Les consommateurs internes, bibliothèques et applications, sont déclarés dans le bb.edn (REQ-PUB-013) et
+        lus sur leur branche d'intégration. Leurs fichiers bb.edn et deps.edn et la
         validation du dernier commit de cette branche sont lus sur GitHub"
     "Si le commit d'une version finale n'a pas le tag d'une de ses versions candidates, ou si un consommateur interne
      déclaré ne l'épingle pas sur sa branche main, ou celle déclarée, dont le dernier commit est validé, alors auto-build doit
      refuser de la publier en nommant la cause."
+    priority must
+
+  REQ-PUB-013 "Consommateurs internes tous déclarés" : unwanted
+    depends-on REQ-PUB-012, REQ-MNT-024
+    source "AC-012-10 ; socle:REQ-BIB-016 ; code : src/auto_build/tasks/deploy.clj:declaration-gaps, bb.edn:release-consumers"
+    :: "Un consommateur oublié n'est attendu par personne. release-consumers donne :consumers, ceux qu'une version finale
+        attend (owner/name, ou owner/name@la pour une application), et :not-awaited, les autres, chacun avec sa raison :
+        un dépôt privé que le jeton de la chaîne ne peut pas lire, par exemple. Un consommateur est un dépôt de
+        l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne ne voit que les dépôts publics, le
+        développeur les voit tous avec bb tidy"
+    "Si un dépôt de l'organisation épingle la bibliothèque sans être déclaré, si un consommateur est déclaré deux fois,
+     sous une forme illisible ou avec une branche qui n'est pas la branche d'intégration de son dépôt, si un consommateur
+     attendu ne peut pas être lu, ou si un consommateur non attendu n'a pas de raison, alors auto-build doit le signaler à
+     la vérification du dépôt et refuser de publier une version finale en nommant la cause."
     priority must
 }
 
@@ -898,8 +969,11 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-002
     source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:wait-checks!"
     :: "Pour l'outillage, les sites et les applications. Une bibliothèque pousse sur main et y est validée. Si la
-        branche principale a bougé, le travail est rebasé puis validé de nouveau"
-    "Quand un travail hors bibliothèque est livré, auto-build doit le pousser sur une branche, attendre la réussite de
+        branche principale a bougé, le travail est rebasé puis validé de nouveau. La branche poussée porte le préfixe
+        ship/, qui dit aux contrôles où va le commit (REQ-MNT-011), sauf si le travail a déjà sa pull request ; seules
+        comptent les exécutions de cette branche, et celle de la pull request avant celle du push. Ensuite, la branche
+        distante du travail est supprimée si tous ses commits sont livrés"
+    "Quand un travail hors bibliothèque est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
      chaque contrôle GitHub du projet sur ce commit, puis avancer la branche principale jusqu'à ce même commit, sans la
      bouger si un contrôle échoue."
     priority must
@@ -1139,10 +1213,13 @@ requirements "Environnement de développement" scoped-to Developpement {
 
   REQ-DEV-007 "Copie de fichiers depuis d'autres projets" : event-driven
     source "AC-018-01 ; code : src/auto_build/tasks/copy.clj:run"
-    :: "Partager des fichiers communs (configuration, workflows…) entre projets, à partir de leurs dépôts frères"
+    :: "Partager des fichiers communs (configuration, workflows…) entre projets, à partir de leurs dépôts frères. Les
+        versions des outils propres à un projet (Chrome, ImageMagick…) sont dans .github/tool-versions.env, à côté des
+        versions communes : la copie ne les efface pas"
     "Quand un développeur lance la copie, auto-build doit lire le fichier de copie du projet et copier chaque fichier
      listé pour chaque projet source depuis le répertoire frère de ce projet vers le même chemin, ou vers le chemin
-     cible indiqué, dans le projet courant."
+     cible indiqué, dans le projet courant, en gardant d'un fichier .env déjà présent les variables que la source ne
+     définit pas."
     priority must
 
   REQ-DEV-008 "Fichier de copie absent ou invalide" : unwanted

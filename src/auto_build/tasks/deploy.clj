@@ -110,20 +110,100 @@
   [consumer]
   (let [[repo branch] (str/split consumer #"@" 2)] [repo (or (not-empty branch) "main")]))
 
+(defn repositories
+  "The default branch of each repository of `owner` that is not archived and that the GitHub CLI can read, by its full
+  name; `nil` when they can't be."
+  [owner]
+  (some->> (gh-out "api"
+                   "--paginate" (str "orgs/" owner "/repos?per_page=100")
+                   "-q" ".[] | select(.archived | not) | .full_name + \"\\t\" + .default_branch")
+           str/split-lines
+           (keep #(re-matches #"(\S+)\t(\S+)" %))
+           (into {} (map (comp vec rest)))))
+
+(defn deps-files
+  "The `bb.edn` and `deps.edn` files of the `branch` of `repo`, those of its sub-projects included."
+  [repo branch]
+  (some->> (gh-out "api" (str "repos/" repo "/git/trees/" branch "?recursive=1")
+                   "-q" ".tree[] | select(.type == \"blob\") | .path")
+           str/split-lines
+           (filter #(re-find #"(^|/)(bb|deps)\.edn$" %))))
+
+(defn- repo-pins
+  "The shas the `branch` of `repo` pins for `coordinate`."
+  [repo branch coordinate]
+  (reduce (fn [pins f]
+            (into pins
+                  (some-> (gh-out "api" (str "repos/" repo "/contents/" f "?ref=" branch)
+                                  "-H" "Accept: application/vnd.github.raw")
+                          (->> (edn/read-string {:default (fn [_ v] v)}))
+                          (pinned-shas coordinate))))
+          #{}
+          (deps-files repo branch)))
+
+(defn declaration-gaps
+  "What is wrong in the declaration of the internal consumers of a library (socle:REQ-BIB-016): `consumers`, those a
+  final version waits for, `owner/name` integrated on main or `owner/name@branch`, and `not-awaited`, the others, each
+  with the reason why. `default-branches` gives the integration branch of each repository that can be read, `using` the
+  repositories pinning the library."
+  [{:keys [consumers not-awaited]} default-branches using]
+  (let [declared (concat consumers (keys not-awaited))
+        names (map (comp first consumer-branch) declared)]
+    (concat (for [c declared
+                  :when (not (re-matches #"[\w.-]+/[\w.-]+(@[\w./-]+)?" (str c)))]
+              (str c " is not written owner/name nor owner/name@branch"))
+            (for [[c reason] not-awaited
+                  :when (str/blank? reason)]
+              (str c " is not waited for, without a reason"))
+            (for [[repo n] (frequencies names) :when (< 1 n)] (str repo " is declared twice"))
+            (for [c consumers
+                  :when (not (contains? default-branches (first (consumer-branch c))))]
+              (str c " can't be read: a final version would wait for it forever"))
+            (for [c declared
+                  :let [[repo branch] (consumer-branch c)
+                        default-branch (get default-branches repo)]
+                  :when (and default-branch (not= default-branch branch))]
+              (str c " is integrated on " default-branch ": declare " repo "@" default-branch))
+            (for [repo (sort (remove (set names) using))]
+              (str repo " pins it without being declared")))))
+
+(defn read-declaration-gaps
+  "The [[declaration-gaps]] of the `release` of the library `app-dir`, read on GitHub: every repository of its owner is a
+  possible consumer."
+  [app-dir
+   {:keys [coordinate]
+    :as release}]
+  (when coordinate
+    (let [self (or (not-empty (System/getenv "GITHUB_REPOSITORY"))
+                   (first (repo-state/out-lines app-dir
+                                                "gh"
+                                                "repo" "view"
+                                                "--json" "nameWithOwner"
+                                                "-q" ".nameWithOwner")))
+          owner (some-> self
+                        (str/split #"/")
+                        first)
+          branches (when owner (repositories owner))]
+      (if (empty? branches)
+        ["the repositories that may use it can't be read on GitHub"]
+        (declaration-gaps release
+                          branches
+                          (->> (dissoc branches self)
+                               (pmap (fn [[repo branch]]
+                                       (when (seq (repo-pins repo branch (symbol coordinate)))
+                                         repo)))
+                               (remove nil?)
+                               doall))))))
+
 (defn consumer-state
   "The state of the integration branch of the internal `consumer` (`consumer-branch`): the shas its `bb.edn` and
-  `deps.edn` pin for `coordinate`, and the status of the validation of its last commit."
+  `deps.edn` files pin for `coordinate`, and the status of the validation of its last commit."
   [consumer coordinate]
   (let [[repo branch] (consumer-branch consumer)
-        head (gh-out "api" (str "repos/" repo "/commits/" branch) "-q" ".sha")
-        file (fn [f]
-               (some-> (gh-out "api" (str "repos/" repo "/contents/" f "?ref=" branch)
-                               "-H" "Accept: application/vnd.github.raw")
-                       edn/read-string))]
+        head (gh-out "api" (str "repos/" repo "/commits/" branch) "-q" ".sha")]
     {:repo repo
      :branch branch
-     :pins (into (pinned-shas (file "bb.edn") coordinate)
-                 (pinned-shas (file "deps.edn") coordinate))
+     :pins (repo-pins repo branch coordinate)
      :validation (if head
                    (:status (last-run-status
                              (first (str/split-lines
@@ -146,18 +226,24 @@
 (defn version-refusals
   "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate that
   something blocks in the repository (`repo-findings`, a function, called for a candidate only), a final version not issued
-  from a candidate, or that the internal consumers have not proven (`consumer-states`, a function, called for a final version
-  only) (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009, socle:REQ-CHD-015)."
-  [tag sha tags-at-head ci? {:keys [repo-findings consumer-states]}]
-  (concat (when-not ci? ["a version is published by the chain only: run the Release workflow"])
-          (if (candidate? tag)
-            (for [[kind detail] (repo-findings)]
-              (str "blocked in the repository, " kind ": " detail))
-            (if (candidate-of tag tags-at-head)
-              (consumer-refusals (consumer-states) sha)
-              [(str "the commit is not the one of a published candidate "
-                    tag
-                    "-rc.<n>: publish a candidate first")]))))
+  from a candidate, whose internal consumers are not well declared (`declaration`, a function, called for a final version
+  only), or that they have not proven (`consumer-states`, likewise) (socle:REQ-CHD-001, socle:REQ-BIB-008,
+  socle:REQ-BIB-009, socle:REQ-BIB-016, socle:REQ-CHD-015)."
+  [tag
+   sha
+   tags-at-head
+   ci?
+   {:keys [repo-findings consumer-states declaration]
+    :or {declaration (constantly nil)}}]
+  (concat
+   (when-not ci? ["a version is published by the chain only: run the Release workflow"])
+   (if (candidate? tag)
+     (for [[kind detail] (repo-findings)] (str "blocked in the repository, " kind ": " detail))
+     (if (candidate-of tag tags-at-head)
+       (concat (map #(str "consumers, " %) (declaration)) (consumer-refusals (consumer-states) sha))
+       [(str "the commit is not the one of a published candidate "
+             tag
+             "-rc.<n>: publish a candidate first")]))))
 
 ;; ********************************************************************************
 ;; *** Task code
@@ -248,7 +334,8 @@
   version never changes: an existing tag fails the task. Run by the chain only; a version candidate
   (`<version>-rc.<n>`) once nothing blocks it in the repository on GitHub
   (`auto-build.tasks.repo-state/candidate-findings`), its branches being the target one and the `kept` ones (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
-  `consumers` (`owner/name`, or `owner/name@branch`) pins it, under `coordinate`, on its validated integration branch.
+  `consumers` (`owner/name`, or `owner/name@branch`) pins it, under `coordinate`, on its validated integration branch, all being declared, those not waited for in
+  `not-awaited` with the reason why (`declaration-gaps`).
   Returns an exit code."
   ([printers app-dir target-branch-name current-task]
    (deploy printers app-dir target-branch-name current-task {}))
@@ -258,7 +345,8 @@
     target-branch-name
     current-task
     {:keys [consumers coordinate kept]
-     :or {kept ["gh-pages"]}}]
+     :or {kept ["gh-pages"]}
+     :as release}]
    (if-let [exit-code (build-cli-opts/enter cli-opts current-task)]
      exit-code
      (let [title-msg (str "Deploy version " (uri-str tag))]
@@ -279,6 +367,7 @@
                          {:repo-findings #(repo-state/candidate-findings
                                            (repo-state/remote-facts app-dir target-branch-name)
                                            (cons target-branch-name kept))
+                          :declaration #(read-declaration-gaps app-dir release)
                           :consumer-states
                           #(map (fn [repo] (consumer-state repo (symbol coordinate))) consumers)})]
            (if (seq refusals)

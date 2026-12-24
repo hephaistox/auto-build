@@ -195,6 +195,7 @@
                                      (get {sut/auto-build-url latest
                                            core-url latest}
                                           url))
+                    sut/antq-outdated (constantly [])
                     build-cmd/printing
                     (fn [cmd & _]
                       (swap! steps conj
@@ -237,7 +238,99 @@
          (sut/target-branch "."
                             {"GITHUB_BASE_REF" ""
                              "GITHUB_REF_NAME" "main"}))
-      "a push in CI goes to its own branch"))
+      "a push in CI goes to its own branch")
+  (testing "REQ-MNT-011 a branch proposing a commit goes to the integration branch"
+    (let [event (str (fs/path (th/temp-dir) "event.json"))]
+      (spit event "{\"repository\": {\"default_branch\": \"la\"}}")
+      (doseq [[branch target] {"ship/ecran" "la"
+                               "deps/weekly" "la"
+                               "dependabot/npm_and_yarn/react-20" "la"
+                               "ecran" "ecran"
+                               "main" "main"}]
+        (is (= target
+               (sut/target-branch "."
+                                  {"GITHUB_REF_NAME" branch
+                                   "GITHUB_EVENT_PATH" event})))))))
+
+(deftest integration-branch-test
+  (testing "REQ-MNT-011 the default branch of the repository, main when nothing says it"
+    (let [dir (th/git-repo true)]
+      (th/git (th/remote-of dir) "symbolic-ref" "HEAD" "refs/heads/la")
+      (th/git dir "push" "-q" "origin" "main:la")
+      (is (= "la" (sut/integration-branch dir {})) "asked to the remote")
+      (th/git dir "remote" "set-head" "origin" "main")
+      (is (= "main" (sut/integration-branch dir {})) "read in the clone")
+      (is (= "main" (sut/integration-branch (th/temp-dir) {})))
+      (is (nil? (sut/event-default-branch "not json"))))))
+
+(deftest parse-antq-test
+  (testing "socle:REQ-MAJ-007 antq ends with 1 when it finds outdated dependencies: it is an answer"
+    (is (= [{:name "a/a"}] (sut/parse-antq 1 "Downloading\n({:name \"a/a\"})\n")))
+    (is (= [] (sut/parse-antq 0 "")))
+    (is (= [] (sut/parse-antq 0 "()\n"))))
+  (testing "socle:REQ-MAJ-007 no answer is not « none is outdated »"
+    (is (nil? (sut/parse-antq 1 "")))
+    (is (nil? (sut/parse-antq 1 "Error building classpath")))
+    (is (nil? (sut/parse-antq 2 "()"))))
+  (testing "REQ-MNT-022 antq not answering, nothing is upgraded"
+    (let [dir (project {:git/sha pinned} {})
+          printed (atom [])]
+      (with-redefs [sut/antq-outdated (fn [_ _]
+                                        (throw (ex-info "antq does not tell" {::sut/antq true})))
+                    build-cmd/printing (fn [& _] (throw (ex-info "Not to be run" {})))]
+        (is (= 1 (sut/upgrade-clojure-deps (th/recording-printers printed) dir false)))
+        (is (th/printed? printed :errorln "nothing is upgraded"))))))
+
+(deftest cooldown-limit-test
+  (testing "REQ-MNT-022 a dependency with too many recent versions is left aside, not adopted"
+    (let [versions (map #(str "1." %) (range 40))
+          outdated (fn [excluded]
+                     (when-let [v (and (not (excluded "a/a"))
+                                       (last (remove #(excluded (str "a/a@" %)) versions)))]
+                       [{:name "a/a"
+                         :latest-version v}]))]
+      (is (contains? (sut/cooldown-excluded #{} outdated (constantly nil) (java.time.Instant/now))
+                     "a/a")))))
+
+(deftest security-excluded-test
+  (let [versions {"a/a" ["1.0" "2.0" "3.0" "10.0"]
+                  "b/b" ["1.0" "2.0"]
+                  "c/c" ["1.0" "2.0" "3.0"]}
+        outdated (fn [excluded]
+                   (for [[lib vs] versions
+                         :let [latest (last (remove #(excluded (str lib "@" %)) vs))]
+                         :when (not= "1.0" latest)]
+                     {:name lib
+                      :version "1.0"
+                      :latest-version latest}))
+        grave (fn [lib version]
+                (get {["a/a" "1.0"] #{"G-1" "G-2"}
+                      ["a/a" "2.0"] #{"G-1"}
+                      ["c/c" "1.0"] #{"G-3"}
+                      ["c/c" "3.0"] #{}}
+                     [lib version]
+                     #{}))
+        waiting #{"h/h" "a/a@2.0" "a/a@3.0" "a/a@10.0" "b/b@2.0" "c/c@3.0"}]
+    (testing
+      "socle:REQ-MAJ-007 only the oldest version that fixes is adopted without waiting; a dependency not vulnerable waits"
+      (is (= (disj waiting "a/a@2.0")
+             (sut/security-excluded waiting #{"h/h"} outdated grave #{"G-1" "G-2" "G-3"}))
+          "2.0 fixes G-2, and c/c is fixed by the version old enough"))
+    (testing "socle:REQ-MAJ-007 an advisory the project does not have, or accepted, lifts nothing"
+      (is (= waiting (sut/security-excluded waiting #{"h/h"} outdated grave #{}))))))
+
+(deftest security-latest-test
+  (testing "socle:REQ-MAJ-007 the last commit of specy only when the one old enough does not fix"
+    (let [latest (constantly "old-enough")
+          fix-in (fn [& versions] (fn [_ _ new-version] (contains? (set versions) new-version)))]
+      (is (= "old-enough"
+             ((sut/security-latest latest (fix-in "old-enough" "last") (constantly "last"))
+              :specy
+              "v")))
+      (is (= "last" ((sut/security-latest latest (fix-in "last") (constantly "last")) :specy "v")))
+      (is (= "old-enough" ((sut/security-latest latest (fix-in) (constantly "last")) :specy "v")))
+      (is (= "old-enough"
+             ((sut/security-latest latest (fix-in "last") (constantly "last")) :fd "v"))))))
 
 (deftest check-test
   (let [dir (project {:git/sha pinned} {})]
@@ -249,7 +342,11 @@
                      (let [printed (atom [])]
                        (is (nil? (sut/check (th/recording-printers printed) dir "feature")))
                        (is (th/printed? printed :errorln pinned))
-                       (is (th/printed? printed :normalln "Not blocking"))))))
+                       (is (th/printed? printed :normalln "Not blocking"))))
+                   (testing
+                     "REQ-MNT-011 Towards la, the integration branch of an application, a gap fails"
+                     (is (= 1 (sut/check (th/recording-printers (atom [])) dir "la" "la")))
+                     (is (nil? (sut/check (th/recording-printers (atom [])) dir "ecran" "la"))))))
     (testing "REQ-MNT-011 In CI, a gap with the socle fails whatever the branch, unlike a late pin"
       (with-latest {sut/auto-build-url latest}
                    (fn []

@@ -84,7 +84,7 @@
                                   (fn [tool version]
                                     (when (= [:fd "10.6.0"] [tool version]) new-sum))))))
   (let [dir (fs/create-temp-dir)
-        wf (fs/path dir ".github" "workflows" "ci.yml")
+        wf (fs/path dir "tools" "ci-tools.sh")
         printed (atom [])]
     (fs/create-dirs (fs/parent wf))
     (spit (str wf) fd-step)
@@ -127,15 +127,21 @@
 (deftest update-tool-versions-test
   (let [dir (fs/create-temp-dir)
         wf (fs/path dir ".github" "workflows" "ci.yml")
+        env (fs/path dir ".github" "tool-versions.env")
         sh (fs/path dir "clevercloud" "build.sh")
         dep (fs/path dir "node_modules" "x" "install.sh")
         printed (atom [])]
     (doseq [f [wf sh dep]] (fs/create-dirs (fs/parent f)))
     (spit (str wf) workflow)
+    (spit (str env) "BB_VERSION=1.13.230\n")
     (spit (str sh) "CLOJURE_VERSION=1.12.8.1686\n")
     (spit (str dep) "CLOJURE_VERSION=1.12.8.1686\n")
     (is (nil? (sut/update-tool-versions (th/recording-printers printed) (str dir) latest-fn)))
-    (is (= (sut/replace-versions workflow latest-fn) (slurp (str wf))))
+    (testing
+      "REQ-MNT-012 socle:REQ-MAJ-008 a version written in a workflow is told, the workflow is not changed"
+      (is (= workflow (slurp (str wf))))
+      (is (th/printed? printed :errorln "babashka, clj-kondo, zprint, Java written in")))
+    (is (= "BB_VERSION=1.13.231\n" (slurp (str env))))
     (is (= "CLOJURE_VERSION=1.12.9.1700\n" (slurp (str sh))))
     (is (= "CLOJURE_VERSION=1.12.8.1686\n" (slurp (str dep)))
         "the files of dependencies are left alone")
@@ -145,7 +151,27 @@
       (reset! printed [])
       (is (nil?
            (sut/update-tool-versions (th/recording-printers printed) (str dir) (constantly nil))))
-      (is (= 5 (count (th/printed-by printed :errorln)))))))
+      (is
+       (= 2 (count (filter #(str/starts-with? % "Can't read") (th/printed-by printed :errorln)))))))
+  (testing
+    "socle:REQ-MAJ-007 a version too recent waits, unless it fixes a vulnerability of the tool"
+    (let [now (java.time.Instant/parse "2026-12-24T00:00:00Z")
+          upgraded (fn [fixes?]
+                     (let [dir (fs/create-temp-dir)
+                           f (fs/path dir "build.sh")]
+                       (spit (str f) "BB_VERSION=1.13.230\nZPRINT_VERSION=1.2.0\n")
+                       (sut/update-tool-versions (th/recording-printers (atom []))
+                                                 (str dir)
+                                                 latest-fn
+                                                 (constantly nil)
+                                                 (constantly now)
+                                                 now
+                                                 fixes?)
+                       (slurp (str f))))]
+      (is (= "BB_VERSION=1.13.230\nZPRINT_VERSION=1.2.0\n" (upgraded (constantly false))))
+      (is (= "BB_VERSION=1.13.231\nZPRINT_VERSION=1.2.0\n"
+             (upgraded (fn [tool version new-version]
+                         (= [:babashka "1.13.230" "1.13.231"] [tool version new-version]))))))))
 
 (def browser-tools
   (str "CHROME_VERSION=159.0.8154.59\nCHROME_SHA256="

@@ -5,19 +5,21 @@
    {:titre "Code indépendant de la technologie"
     :statut :tenue
     :preuve
-    "Relecture : src/ est commun à la JVM et à babashka ; chaque outil externe a son espace de noms ; test ci-test/jvm-test"
+    "Test ci-test/jvm-test ; relecture du 2026-12-23 de src/ : un seul code pour la JVM et babashka, chaque outil externe dans son espace de noms de tasks/"
     :le "2026-12-23"
     :lu "88da171b8213"}
    "REQ-BIB-002"
    {:titre "Même comportement sur chaque plateforme"
     :statut :tenue
-    :preuve "bb gha, dans commit_validation.yml : les mêmes tests dans la JVM et sous babashka"
+    :preuve
+    "bb gha, dans commit_validation.yml : bb clj-test puis bb bb-test, qui charge chaque *_test.clj de test/unit"
     :le "2026-12-23"
     :lu "8d7e85805ea6"}
    "REQ-BIB-003"
    {:titre "Appelée, jamais appelante"
     :statut :tenue
-    :preuve "Relecture : chaque projet appelle les tâches depuis son bb.edn, qui en garde l'ordre"
+    :preuve
+    "Relecture du 2026-12-23 de bb.edn et de src/auto_build/tasks : des fonctions que le bb.edn du projet appelle, dossiers, alias et branches en paramètres"
     :le "2026-12-23"
     :lu "7e9d75793da5"}
    "REQ-BIB-004"
@@ -33,20 +35,20 @@
     :statut :sans-objet
     :raison
     "auto-build fournit des tâches et des fonctions, aucun objet paramétré qu'un projet construirait puis utiliserait. La seule structure construite, la file bornée des sorties de commande, est interne et accepte toute taille"
-    :le "2026-12-23"
-    :lu "c33b9d568e8e"}
+    :le "2026-12-24"
+    :lu "1ca78f1644c8"}
    "REQ-BIB-006"
    {:titre "Nouveau commit livré par un consommateur interne une fois ses contrôles réussis"
     :statut :tenue
     :preuve
-    "Relecture : une version n'est publiée que d'un commit validé (test deploy-test/last-run-status-test), chez les consommateurs aussi ; bb propagate du monorepo montre leurs contrôles"
+    "integrate.sh n'avance un consommateur qu'après ses contrôles (test ci-test/dependencies-test) ; deploy refuse une version sans validation (test deploy-test/last-run-status-test)"
     :le "2026-12-23"
     :lu "563840e4dd12"}
    "REQ-BIB-008"
    {:titre "Version candidate publiée seulement quand rien ne la bloque dans le dépôt"
     :statut :tenue
     :preuve
-    "release.yml ; tests repo-state-test/candidate-findings-test et deploy-test/version-refusals-test"
+    "release.yml ; tests repo-state-test/candidate-findings-test et deploy-test/version-refusals-test ; label « bloquant » présent dans le dépôt"
     :le "2026-12-23"
     :lu "3983a8b6527e"}
    "REQ-BIB-009"
@@ -54,8 +56,8 @@
     "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"
     :statut :tenue
     :preuve
-    "release.yml ; tests deploy-test/version-refusals-test et deploy-test/consumer-branch-test"
-    :le "2026-12-23"
+    "bb.edn, release-consumers ; tests deploy-test/version-refusals-test et deploy-test/declaration-gaps-test ; ceux qu'une version finale n'attend pas y ont leur raison (REQ-PUB-012, REQ-PUB-013)"
+    :le "2026-12-24"
     :lu "a85deb208885"}
    "REQ-BIB-010" {:titre "Version égale à un commit validé"
                   :statut :tenue
@@ -66,22 +68,48 @@
    {:titre "Version publiée immuable"
     :statut :tenue
     :preuve
-    "Règle « Versions immuables » du dépôt : ni suppression ni déplacement d'un tag ; test deploy-test/deploy-test"
-    :le "2026-12-23"
-    :lu "c335f43cf504"}
+    "Règle « Versions immuables » du dépôt, active et sans exception, lue le 2026-12-24 : ni suppression ni déplacement d'un tag ; test deploy-test/deploy-test"
+    :le "2026-12-24"
+    :lu "1fc5cc4e45cd"}
    "REQ-BIB-012"
    {:titre "Documentation de l'API de chaque version"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml : un dossier par version sur gh-pages, vu pour 0.0.8-rc.1"
+    "docs.yml, appelé par release.yml ; branche gh-pages : un dossier par version, dont 0.0.7 et 0.0.8-rc.1"
     :le "2026-12-23"
-    :lu "bfb98216f1b8"}}
+    :lu "bfb98216f1b8"}
+   "REQ-BIB-013"
+   {:titre "Moteur de journalisation au choix du projet"
+    :statut :sans-objet
+    :raison
+    "auto-build n'écrit aucun journal : ses tâches affichent, par les fonctions que le projet leur donne"
+    :le "2026-12-24"
+    :lu "b045da974d39"}
+   "REQ-BIB-014"
+   {:titre "Artefact publié livré comme une version"
+    :statut :sans-objet
+    :raison
+    "auto-build ne publie aucun artefact construit : seulement ses versions, des tags, et leur documentation (socle:REQ-BIB-012)"
+    :le "2026-12-24"
+    :lu "3ebad8a507ff"}
+   "REQ-BIB-015" {:titre "Hasard rejouable"
+                  :statut :sans-objet
+                  :raison "Aucun calcul d'auto-build ne tire au hasard"
+                  :le "2026-12-24"
+                  :lu "a8c08baae95e"}
+   "REQ-BIB-016"
+   {:titre "Consommateurs internes déclarés"
+    :statut :tenue
+    :preuve
+    "bb.edn, release-consumers : :consumers et :not-awaited, avec leur branche et leur raison ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
+    :le "2026-12-24"
+    :lu "b169d0a0fe67"}}
   "socle_depot.sysreq"
   {"REQ-CHD-001"
    {:titre "Livraison par la chaîne seulement"
     :statut :tenue
     :preuve
-    "release.yml ; test deploy-test/version-refusals-test : une version ne se publie pas hors de la chaîne"
+    "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne"
     :le "2026-12-23"
     :lu "f7e5948b63a2"}
    "REQ-CHD-002"
@@ -98,12 +126,13 @@
     "release.yml : vulnerabilities.yml et bb deps-used avant la publication ; test ci-test/release-test"
     :le "2026-12-23"
     :lu "ddb1bac47a56"}
-   "REQ-CHD-011" {:titre "Téléchargements qui résistent aux refus passagers"
-                  :statut :tenue
-                  :preuve
-                  "Test ci-test/downloads-tried-again-test ; miroir de Maven Central dans deps.edn"
-                  :le "2026-12-23"
-                  :lu "36779601f262"}
+   "REQ-CHD-011"
+   {:titre "Téléchargements qui résistent aux refus passagers"
+    :statut :tenue
+    :preuve
+    "Test ci-test/downloads-tried-again-test ; miroir de Maven Central dans deps.edn et bb.edn"
+    :le "2026-12-24"
+    :lu "36779601f262"}
    "REQ-CHD-012"
    {:titre "Outils de la chaîne à version fixée"
     :statut :tenue
@@ -125,24 +154,50 @@
     "Jeton du dépôt en lecture seule par défaut ; test ci-test/permissions-test : chaque job déclare ses droits"
     :le "2026-12-23"
     :lu "07a60e6388bc"}
-   "REQ-COD-001" {:titre "Code sans historique des modifications"
-                  :statut :tenue
-                  :preuve "Relecture de src/, test/ et specs/"
-                  :le "2026-12-23"
-                  :lu "bc96822f00fb"}
+   "REQ-CHD-018"
+   {:titre "Outil téléchargé contrôlé par son empreinte"
+    :statut :tenue
+    :preuve
+    "fd, seul outil que la chaîne télécharge comme fichier : FD_SHA256 de .github/tool-versions.env, contrôlé par sha256sum -c dans dependencies.yml et commit_validation.yml ; test tool-versions-test/fd-and-its-checksum-test. Les autres sont installés par des étapes tierces fixées par un commit, et specy à un commit"
+    :le "2026-12-24"
+    :lu "6b8f306d7edd"}
+   "REQ-CHD-019"
+   {:titre "Programmes d'exécution fixés et suivis"
+    :statut :tenue
+    :preuve
+    ".github/tool-versions.env fixe babashka, la CLI Clojure, Java, Node.js, clj-kondo, zprint, fd et specy ; bb deps les tient à jour, bb vulns cherche leurs failles (tests tool-versions-test/tool-versions-env-test et vulns-test/chain-tools-test). git et gh viennent de l'image d'exécution de GitHub"
+    :le "2026-12-24"
+    :lu "b7c45b640560"}
+   "REQ-COD-001"
+   {:titre "Code sans historique des modifications"
+    :statut :tenue
+    :preuve
+    "Relecture du 2026-12-23 : recherche des tournures d'historique (« ajouté le », « remplace », « désormais », « formerly »…) dans src/, test/, specs/, .github/ et README.org ; restent des dates de décision, citées comme sources"
+    :le "2026-12-23"
+    :lu "bc96822f00fb"}
    "REQ-COD-002"
    {:titre "Bibliothèques de l'organisation d'abord"
-    :statut :sans-objet
+    :statut :derogation
+    :par "REQ-SOC-003"
     :raison
-    "auto-build est un outil de la chaîne d'intégration, pas du code d'application : les bibliothèques de l'organisation, faites pour les applications, n'ont rien qu'il puisse réutiliser sans dépendre d'un projet qu'il construit (REQ-SOC-003)"
+    "Outil de la chaîne : dépendre d'une bibliothèque de l'organisation lierait l'outillage à un projet qu'il construit ; les fonctions proches de celles d'auto-core restent donc écrites ici"
+    :le "2026-12-24"
+    :lu "efa04c48422f"}
+   "REQ-COD-003"
+   {:titre "Version locale suivie jusqu'à sa reprise"
+    :statut :derogation
+    :par "REQ-SOC-003"
+    :raison
+    "Les fonctions proches de celles d'auto-core ne sont pas à reprendre dans une bibliothèque : l'outillage ne dépend d'aucun projet qu'il construit"
+    :le "2026-12-24"
+    :lu "ff8c512ca632"}
+   "REQ-DPT-001"
+   {:titre "Chaque changement vérifié"
+    :statut :tenue
+    :preuve
+    "commit_validation.yml, à chaque push : bb gha (formatage, lint, tests) ; seuls en sont dispensés les changements de textes, qu'aucun de ces contrôles ne lit"
     :le "2026-12-23"
-    :lu "a5fd653cfd45"}
-   "REQ-DPT-001" {:titre "Chaque changement vérifié"
-                  :statut :tenue
-                  :preuve
-                  "commit_validation.yml, à chaque push ; test ci-test/commit-validation-test"
-                  :le "2026-12-23"
-                  :lu "c420d42bb2b5"}
+    :lu "c420d42bb2b5"}
    "REQ-DPT-002" {:titre "Licence déclarée"
                   :statut :tenue
                   :preuve "LICENSE.md"
@@ -151,38 +206,45 @@
    "REQ-DPT-003"
    {:titre "Dépendances utilisées seulement"
     :statut :tenue
-    :preuve "bb deps-used, dans bb gha, pour ce qui est livré ; relecture des alias de deps.edn"
+    :preuve
+    "bb deps-used, dans bb gha, pour nrepl et tools.cli ; relecture du 2026-12-23 des alias de deps.edn (antq, test-runner, codox, for-clj-repl, test-unit), chacun appelé par une tâche"
     :le "2026-12-23"
     :lu "6e1ec0036c51"}
    "REQ-DPT-004"
    {:titre "Conformité au socle tenue à jour"
     :statut :tenue
     :preuve
-    "bb deps-check, dans deps_check.yml ; registre reclassé en entier depuis le texte du socle"
-    :le "2026-12-23"
-    :lu "8675a7e37f42"}
-   "REQ-DPT-005" {:titre "Dépôt propre en fin de travail"
-                  :statut :tenue
-                  :preuve "bb tidy"
-                  :le "2026-12-23"
-                  :lu "7869291217df"}
+    "specs/socle.edn, contrôlé par bb deps-check à chaque push (deps_check.yml) ; tests socle-registry-test/review-test et socle-registry-test/malformation-test"
+    :le "2026-12-24"
+    :lu "bc22d03ddbeb"}
+   "REQ-DPT-005"
+   {:titre "Dépôt propre en fin de travail"
+    :statut :tenue
+    :preuve
+    "bb tidy (tests tidy_test.clj, repo-state-test/findings-test) contrôle chaque clause ; à lancer en fin de travail"
+    :le "2026-12-24"
+    :lu "ea545825bf1d"}
    "REQ-DPT-006"
    {:titre "Images livrées sans donnée personnelle cachée"
     :statut :tenue
     :preuve
-    "Relecture des métadonnées de docs/img/automaton_duck.png, seule image : ni position, ni appareil, ni nom"
+    "Relecture du 2026-12-23 des blocs de docs/img/automaton_duck.png, seule image : IHDR, pHYs, IDAT et IEND, aucune métadonnée textuelle ni EXIF"
     :le "2026-12-23"
     :lu "0d22ea01b9d5"}
-   "REQ-DPT-007" {:titre "Même structure de dossiers dans chaque projet"
-                  :statut :tenue
-                  :preuve "Relecture de l'arborescence"
-                  :le "2026-12-23"
-                  :lu "e6192b83454c"}
-   "REQ-DPT-008" {:titre "Badges en tête du README"
-                  :statut :tenue
-                  :preuve "README.org, relu"
-                  :le "2026-12-23"
-                  :lu "e9140f6a603f"}
+   "REQ-DPT-007"
+   {:titre "Même structure de dossiers dans chaque projet"
+    :statut :tenue
+    :preuve
+    "Relecture du 2026-12-24 de l'arborescence : src/, test/unit/ rangé comme src/, test/resources/, specs/, docs/ ; seul script, .github/scripts/integrate.sh, dans le dossier imposé par GitHub"
+    :le "2026-12-24"
+    :lu "c2384b964e61"}
+   "REQ-DPT-008"
+   {:titre "Badges en tête du README"
+    :statut :tenue
+    :preuve
+    "README.org, relu le 2026-12-23 : badges de commit_validation, deps_check, vulnerabilities, dependencies, release (qui appelle docs.yml) et des pages, puis wiki, discussions, documentation"
+    :le "2026-12-23"
+    :lu "e9140f6a603f"}
    "REQ-DPT-009"
    {:titre "Branche d'intégration protégée"
     :statut :tenue
@@ -190,12 +252,80 @@
     "Règle « Main » du dépôt : ni suppression ni réécriture, sans exception ; une fusion n'y livre pas auto-build, publié en versions"
     :le "2026-12-23"
     :lu "450e635280e5"}
+   "REQ-DPT-010"
+   {:titre "Termes du socle lus selon la nature du projet"
+    :statut :tenue
+    :preuve
+    "specs/socle.edn adopte socle_bibliotheque.sysreq : livrer est publier une version finale (release.yml), la branche d'intégration est main, l'étape d'essai la version candidate (REQ-PUB-011, REQ-PUB-012)"
+    :le "2026-12-24"
+    :lu "c4c194ff12f4"}
+   "REQ-DPT-011"
+   {:titre "Ni test ni autre environnement livré"
+    :statut :tenue
+    :preuve
+    "deps.edn et bb.edn : :paths [\"src\"], seul dossier qu'un projet qui épingle auto-build charge ; test/ n'est que dans l'alias :test-unit"
+    :le "2026-12-24"
+    :lu "a541eb864c0d"}
+   "REQ-DPT-012"
+   {:titre "Preuve de chaque exigence tenue"
+    :statut :tenue
+    :preuve
+    "Relecture du 2026-12-24 du registre : chaque test et chaque fichier que nomme une preuve existe, et chaque preuve par relecture a sa date et ce qu'elle couvre. L'issue 90 en fera un contrôle automatique"
+    :le "2026-12-24"
+    :lu "c908baca838f"}
+   "REQ-DPT-013"
+   {:titre "Rien en attente de décision en fin de travail"
+    :statut :tenue
+    :preuve
+    "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
+    :le "2026-12-24"
+    :lu "ac49ba409f85"}
+   "REQ-DPT-014"
+   {:titre "Chaîne verte en fin de travail"
+    :statut :tenue
+    :preuve
+    "bb tidy échoue quand la dernière exécution d'un workflow sur main n'a pas réussi (test repo-state-test/findings-test) ; à lancer en fin de travail"
+    :le "2026-12-24"
+    :lu "d5939549943c"}
+   "REQ-DPT-015" {:titre "Une seule tâche pour les contrôles"
+                  :statut :tenue
+                  :preuve
+                  "commit_validation.yml ne lance que bb gha (REQ-QUA-013) ; test gha-test/gha-test"
+                  :le "2026-12-24"
+                  :lu "ff3966f5d923"}
+   "REQ-DPT-016"
+   {:titre "Socle cité, jamais copié"
+    :statut :tenue
+    :preuve
+    "bb deps-check refuse une exigence citée absente du main du socle (REQ-MNT-013, test socle-test/check-references-test) ; relecture du 2026-12-24 des fichiers du dépôt : aucune copie du socle"
+    :le "2026-12-24"
+    :lu "c3a78940c012"}
+   "REQ-DPT-017"
+   {:titre "Exigence non classée bloquante"
+    :statut :tenue
+    :preuve
+    "deps_check.yml, à chaque push ; tests socle-registry-test/check-test et socle-registry-test/gap-test"
+    :le "2026-12-24"
+    :lu "3199e28de748"}
+   "REQ-DPT-018"
+   {:titre "Commit non accepté signalé"
+    :statut :tenue
+    :preuve
+    "commit_validation.yml, deps_check.yml et vulnerabilities.yml sont lancés par chaque push sur main ; test ci-test/deps-check-every-branch-test"
+    :le "2026-12-24"
+    :lu "5781fa42600b"}
    "REQ-EXP-002" {:titre "Licence des ressources livrées"
                   :statut :tenue
                   :preuve
                   "README.org, tableau des ressources : provenance et licence de la seule image"
-                  :le "2026-12-23"
-                  :lu "e42007c3754d"}
+                  :le "2026-12-24"
+                  :lu "0f47f21d5184"}
+   "REQ-EXP-015" {:titre "Liste des ressources contrôlée par la chaîne"
+                  :statut :tenue
+                  :preuve
+                  "bb resources, dans bb gha (REQ-MNT-029) ; test resources-test/resources-test"
+                  :le "2026-12-24"
+                  :lu "45ff8d52dc11"}
    "REQ-LIV-003" {:titre "Pas de dépendance inutile livrée"
                   :statut :tenue
                   :preuve
@@ -206,16 +336,37 @@
    {:titre "Spécifications publiées à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml ; test docs-test/specy-pages-test ; page vue pour 0.0.8-rc.1"
+    "docs.yml, appelé par release.yml ; test docs-test/specy-pages-test ; branche gh-pages, 0.0.8-rc.1/auto_build-{prd,sysreq,domain,arch}.html"
     :le "2026-12-23"
     :lu "11d8efd1b9c4"}
    "REQ-LIV-006"
    {:titre "Code documenté à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml : bb docs lit src/ avec codox, au même endroit que les spécifications ; liens vers les sources vus pour 0.0.8-rc.1"
+    "docs.yml : codox lit src/ ; branche gh-pages, 0.0.8-rc.1/auto-build.tasks.vulns.html, dont les liens mènent à src/ au tag 0.0.8-rc.1"
     :le "2026-12-23"
     :lu "1f3c559f8625"}
+   "REQ-LIV-007"
+   {:titre "Fichier construit fidèle à ses sources"
+    :statut :sans-objet
+    :raison
+    "Aucun fichier construit n'est gardé au dépôt ; la documentation publiée est dans gh-pages, écrite par docs.yml"
+    :le "2026-12-24"
+    :lu "6744ac2713db"}
+   "REQ-LIV-008"
+   {:titre "Documentation incomplète jamais publiée"
+    :statut :tenue
+    :preuve
+    "docs.yml : bb docs échoue avant de publier quand un modèle ne se convertit pas (REQ-DOC-007) ; test docs-test/specy-pages-test"
+    :le "2026-12-24"
+    :lu "98cbae1914b6"}
+   "REQ-LIV-009"
+   {:titre "Exemples de la documentation exécutés"
+    :statut :sans-objet
+    :raison
+    "La documentation d'auto-build, README.org et les specs, ne présente aucun exemple de code comme exécutable"
+    :le "2026-12-24"
+    :lu "4e6dacaf7698"}
    "REQ-MAJ-001"
    {:titre "Mise à jour des dépendances"
     :statut :tenue
@@ -230,38 +381,40 @@
     "dependencies.yml, chaque lundi, et .github/dependabot.yml ; test ci-test/dependencies-test"
     :le "2026-12-23"
     :lu "746f01d1a768"}
-   "REQ-MAJ-003" {:titre "Correctifs de sécurité proposés automatiquement"
-                  :statut :ecart
-                  :issue 88
-                  :le "2026-12-23"
-                  :lu "5451af40da0b"}
+   "REQ-MAJ-003"
+   {:titre "Correctifs de sécurité proposés automatiquement"
+    :statut :tenue
+    :preuve
+    "vulnerabilities.yml lance chaque matin « Dependencies » pour la faille d'un outil dont un correctif est publié, et au premier échec pour une dépendance livrée ; pour une étape tierce, que le jeton d'un workflow ne peut pas modifier (socle:REQ-MAJ-008), deps_check.yml donne dans une issue la ligne à écrire (REQ-MNT-027) ; tests ci-test/vulnerabilities-test, vulns-test/chain-outputs-test et steps-test/fixes-test"
+    :le "2026-12-24"
+    :lu "5451af40da0b"}
    "REQ-MAJ-004"
    {:titre "Failles cherchées à chaque changement"
     :statut :tenue
     :preuve
-    "vulnerabilities.yml, à chaque push ; tests vulns-test/classify-test et vulns-test/chain-tools-test"
-    :le "2026-12-23"
-    :lu "e67a6e11e3f8"}
+    "vulnerabilities.yml, à chaque push ; tests vulns-test/osv-query-test, vulns-test/chain-tools-test, vulns-test/classify-test et, pour les étapes tierces, steps-test/affected-test (REQ-MNT-021, REQ-MNT-028)"
+    :le "2026-12-24"
+    :lu "0d4698e53563"}
    "REQ-MAJ-005"
    {:titre "Mise à jour vérifiée avant d'être fusionnée"
     :statut :tenue
     :preuve
-    "Tests ci-test/dependencies-test et ci-test/weekly-upgrade-checked-test ; dependabot_merge.yml attend chaque contrôle"
-    :le "2026-12-23"
-    :lu "15cd4f1c5c85"}
+    "Tests ci-test/dependencies-test et ci-test/weekly-upgrade-checked-test ; integrate.sh attend chaque contrôle, un contrôle qui ne s'est pas exécuté est lancé à la main"
+    :le "2026-12-24"
+    :lu "849d16467596"}
    "REQ-MAJ-006"
    {:titre "Mise à jour validée fusionnée sur la branche d'intégration"
     :statut :tenue
     :preuve
-    "dependencies.yml et dependabot_merge.yml ; tests ci-test/dependencies-test et ci-test/merge-validated-on-main-test"
-    :le "2026-12-23"
-    :lu "6eabe56602bf"}
+    ".github/scripts/integrate.sh, lancé par dependencies.yml et dependabot_merge.yml ; test ci-test/dependencies-test (REQ-SOC-002)"
+    :le "2026-12-24"
+    :lu "c365eb507e1f"}
    "REQ-MAJ-007"
    {:titre "Délai avant d'adopter une version externe"
     :statut :tenue
     :preuve
-    "Tests properties-test/cooldown-property et ci-test/cooldown-workflows-test ; délai dans .github/dependabot.yml"
-    :le "2026-12-23"
+    "Tests maintenance-test/parse-antq-test, maintenance-test/security-excluded-test, tool-versions-test/cooldown-test et properties-test/cooldown-property ; .github/dependabot.yml, cooldown ; essai du 2026-12-24 de bb deps --security : la dépendance vulnérable passe à la plus ancienne version corrigée, les autres attendent"
+    :le "2026-12-24"
     :lu "727f6356942e"}
    "REQ-MAJ-008"
    {:titre "Chaîne d'intégration hors de portée des mises à jour automatiques"
@@ -276,6 +429,13 @@
                   "auto-build ne dépend d'aucune bibliothèque de l'organisation (REQ-SOC-003)"
                   :le "2026-12-23"
                   :lu "61054d0cd02c"}
+   "REQ-MAJ-010"
+   {:titre "Mise à jour en retard reprise"
+    :statut :tenue
+    :preuve
+    ".github/scripts/integrate.sh : la pull request en retard est rebasée, vérifiée de nouveau, puis main avance ; test ci-test/dependencies-test (REQ-SOC-002)"
+    :le "2026-12-24"
+    :lu "f0e1bebbb795"}
    "REQ-SEC-012" {:titre "Aucun secret exposé"
                   :statut :tenue
                   :preuve
@@ -286,13 +446,13 @@
    {:titre "Pas de dépendance vulnérable livrée"
     :statut :tenue
     :preuve
-    "bb vulns échoue sur une dépendance livrée ; release.yml l'exige ; test vulns-test/classify-test"
-    :le "2026-12-23"
-    :lu "fd38f6369120"}
+    "bb vulns échoue sur une dépendance livrée ; release.yml l'exige ; test vulns-test/classify-test. auto-build ne livre aucun fichier compilé"
+    :le "2026-12-24"
+    :lu "cdd3b3af54fa"}
    "REQ-STR-001"
    {:titre "Tests par propriété pour ce qui vaut pour toute entrée"
     :statut :tenue
     :preuve
-    "properties-test, dont les deux invariants du domaine : formatter-setup-property et example-blocks-property"
-    :le "2026-12-23"
+    "Relecture du 2026-12-24 des specs : test/unit/auto_build/properties_test.clj vérifie sur des entrées générées les invariants du modèle, les exigences qui valent pour toute entrée, dont REQ-EXM-003 (properties-test/wildcard-property), et les allers-retours"
+    :le "2026-12-24"
     :lu "daa74c1d8720"}}}}

@@ -433,6 +433,7 @@ product "auto-build" {
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
           AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
           AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche main validée"
+          AC-012-10 "Un dépôt qui épingle la bibliothèque sans être déclaré, ou mal déclaré, est signalé et retient la version finale"
         }
       }
       US-013 "En tant que mainteneur, je veux livrer un travail d'une commande, du commit local à la production,
@@ -542,7 +543,7 @@ product "auto-build" {
       }
       US-018 "En tant que mainteneur, je veux copier les fichiers communs depuis les projets frères, afin de les garder identiques." {
         acceptance-criteria {
-          AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné"
+          AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné ; un fichier .env garde les variables propres au projet"
           AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés"
         }
       }
@@ -577,7 +578,7 @@ product "auto-build" {
           AC-021-01 "La branche main de chaque projet épingle le dernier commit de la branche main de chaque dépendance Hephaistox : auto-build dans son bb.edn, les autres dans son deps.edn et ceux de ses sous-projets ; contrôlé avant chaque push et en CI ; un projet qui doit s'adapter garde ses épinglages précédents jusque-là"
           AC-021-02 "Un pin en retard est signalé avec le sha épinglé, le dernier sha et la commande de mise à jour, et le contrôle échoue"
           AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
-          AC-021-04 "Sur une branche qui ne vise pas main, un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
+          AC-021-04 "Sur une branche qui ne vise pas la branche d'intégration (main, la pour une application), un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
           AC-021-05 "Une exigence du socle citée par les specs (socle:REQ-…) et absente de la branche main du socle est signalée, et le contrôle échoue"
           AC-021-06 "Un socle illisible est signalé en avertissement sans faire échouer le contrôle"
         }
@@ -587,7 +588,11 @@ product "auto-build" {
           AC-022-01 "bb deps épingle chaque dépendance Hephaistox sur le dernier commit de la branche main de son dépôt, passe les autres dépendances Clojure à leur dernière version et aligne le paquet npm shadow-cljs sur son jar"
           AC-022-02 "Les workflows partagés proposent, vérifient et fusionnent sans intervention les mises à jour comme le socle l'exige (socle:REQ-MAJ-002 à 008)"
           AC-022-07 "Une dépendance livrée vulnérable (gravité critique ou haute) fait échouer la CI, à chaque push et chaque matin, et une mise à jour est alors proposée sans attendre"
-          AC-022-08 "Une version externe, bibliothèque ou outil, n'est adoptée que publiée depuis 7 jours, sauf correctif de sécurité"
+          AC-022-08 "Une version externe, bibliothèque ou outil, n'est adoptée que publiée depuis 7 jours, sauf celle qui corrige une vulnérabilité"
+          AC-022-11 "Les vulnérabilités des étapes tierces des workflows sont cherchées et signalées, à la version que donne leur commentaire"
+          AC-022-12 "Une dépendance de développement compilée dans un fichier livré, déclarée par le projet, fait échouer la CI quand elle est vulnérable"
+          AC-022-13 "La faille d'un outil lance chaque matin la proposition de son correctif ; celle d'une étape tierce donne dans une issue la ligne à écrire"
+          AC-022-14 "Une image, une police ou un son livré absent de la liste des ressources du projet fait échouer la CI"
           AC-022-09 "Une dépendance livrée que le code n'utilise pas fait échouer la CI"
           AC-022-10 "Un lien vers un autre site qui ne répond pas, dans ce qu'un projet déploie, arrête son déploiement"
           AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"

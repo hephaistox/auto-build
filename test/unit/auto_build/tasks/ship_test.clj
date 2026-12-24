@@ -34,6 +34,16 @@
        (th/git dir "commit" "-q" "-m" m))
      dir)))
 
+(defn- runs-on-branches
+  "The `runs`, once for each remote branch of `dir` on the commit the `gh` command `args` asks for."
+  [dir args runs]
+  (let [sha (second (drop-while #(not= "--commit" %) args))]
+    (for [l (th/git dir "ls-remote" "--heads" "origin")
+          :let [[_ head branch] (re-matches #"(\S+)\s+refs/heads/(.+)" l)]
+          :when (= sha head)
+          run runs]
+      (assoc run :headBranch branch))))
+
 (defn- ship
   "Delivers `dir` along `path`, GitHub answering the `runs` and recording the other `gh` commands. Returns
   `{:exit :printed :gh}`."
@@ -47,7 +57,9 @@
                              (do (when-not (= ["run" "list"] (take 2 args))
                                    (swap! gh conj (vec args)))
                                  {:ok? true
-                                  :out (if (= "run" (first args)) (json/generate-string runs) "")
+                                  :out (if (= "run" (first args))
+                                         (json/generate-string (runs-on-branches d args runs))
+                                         "")
                                   :err ""})
                              (apply sh d all)))]
       (binding [*command-line-args* cli-args]
@@ -85,7 +97,24 @@
                               (run-of "A" "success")
                               (run-of "B" nil)])))
     (is (= ["A"]
-           (map :workflowName (:failed (sut/checks-state ["A"] [(run-of "A" "cancelled")])))))))
+           (map :workflowName (:failed (sut/checks-state ["A"] [(run-of "A" "cancelled")]))))))
+  (testing
+    "REQ-SHP-003 the run of the pull request decides over the one its push started, even the later one"
+    (is (= ["A"]
+           (map :workflowName
+                (:failed (sut/checks-state ["A"]
+                                           [(assoc (run-of "A" "failure") :event "pull_request")
+                                            (assoc (run-of "A" "success")
+                                                   :event "push"
+                                                   :createdAt "2026-12-23T10:00:05Z")])))))))
+
+(deftest proposal-branch-test
+  (testing "REQ-SHP-003 the branch proposing the work says where it goes"
+    (is (= "ship/ecran" (sut/proposal-branch "ecran" "la" "Écran" false)))
+    (is (= "ship/ecran" (sut/proposal-branch "ship/ecran" "la" "Écran" false)))
+    (is (= "ship/a-b" (sut/proposal-branch "la" "la" "A b" false))))
+  (testing "REQ-SHP-003 a branch that has a pull request already keeps its name"
+    (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
 (deftest text-only-test
   (is (sut/text-only? "\\.md$" ["a.md" "b/c.md"]))
@@ -136,12 +165,26 @@
       (spit (str (fs/path dir "a.txt")) "a")
       (th/git dir "add" "-A")
       (th/git dir "commit" "-q" "-m" "wip")
+      (th/git dir "push" "-q" "origin" "ecran")
       (let [{:keys [exit gh]} (ship dir {:kind :application} green "-m" "Écran")]
         (is (= 0 exit))
-        (is (some #(= ["pr" "create" "--head" "ecran" "--base" "la"] (take 6 %)) gh))
+        (is (some #(= ["pr" "create" "--head" "ship/ecran" "--base" "la"] (take 6 %)) gh))
         (is (= ["Écran" "tasks" "init"] (remote-log dir "la")))
         (is (= ["tasks" "init"] (remote-log dir "main")))
-        (is (= ["la"] (th/git dir "branch" "--show-current"))))))
+        (is (= ["la"] (th/git dir "branch" "--show-current")))
+        (testing "REQ-SHP-003 the branch of the work and the one proposing it are deleted"
+          (is (= #{"main" "la"} (remote-branches dir)))))))
+  (testing "REQ-SHP-003 a remote branch holding other commits than the work delivered stays"
+    (let [dir (project [])]
+      (th/git dir "switch" "-q" "-c" "ecran" "origin/la")
+      (th/git dir "commit" "-q" "--allow-empty" "-m" "of another")
+      (th/git dir "push" "-q" "origin" "ecran")
+      (th/git dir "reset" "-q" "--hard" "origin/la")
+      (spit (str (fs/path dir "a.txt")) "a")
+      (th/git dir "add" "-A")
+      (th/git dir "commit" "-q" "-m" "wip")
+      (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "Écran"))))
+      (is (= #{"main" "la" "ecran"} (remote-branches dir)))))
   (testing "REQ-SHP-001 the work is put on top of a branch that moved"
     (let [dir (project ["A"])
           other (str (fs/path (th/temp-dir) "other"))]

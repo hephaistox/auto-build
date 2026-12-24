@@ -1,24 +1,36 @@
 {:deps {}
+ :mvn/repos {"central" {:url "https://maven-central.storage-download.googleapis.com/maven2/"}
+             "maven-central" {:url "https://repo1.maven.org/maven2/"}}
  :paths ["src"]
  :tasks
- {:init (do
-          ;; The internal consumers proving a version candidate on their main before the final version, read by
-          ;; deploy, claude-ship and tidy
-          (def release-consumers
-            {:coordinate "com.github.hephaistox/auto-build"
-             :consumers ["hephaistox/auto-core"
-                         "hephaistox/auto-opti"
-                         "hephaistox/auto-web"
-                         "hephaistox/auto-sim"
-                         "hephaistox/auto-network-design"
-                         "hephaistox/landing"
-                         "hephaistox/agora"]})
-          ;; The path of a commit, read by claude-ship
-          (def path
-            {:kind :library
-             :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
-             :texts "\\.(md|org)$|^docs/"
-             :release release-consumers}))
+ {:init
+  (do
+    ;; Every internal consumer, with its integration branch when it is not main: those proving a version
+    ;; candidate there before the final version, and those it does not wait for, with the reason why; read by
+    ;; deploy, claude-ship and tidy
+    (def release-consumers
+      {:coordinate "com.github.hephaistox/auto-build"
+       :consumers ["hephaistox/auto-core"
+                   "hephaistox/auto-opti"
+                   "hephaistox/auto-web"
+                   "hephaistox/auto-sim"
+                   "hephaistox/auto-network-design"
+                   "hephaistox/auto-js"
+                   "hephaistox/auto-socle"
+                   "hephaistox/landing@la"]
+       :not-awaited
+       {"hephaistox/agora@la" "private repository, the token of the chain can't read it"
+        "hephaistox/vigie" "private repository, the token of the chain can't read it"
+        "hephaistox/box63@la" "private repository, the token of the chain can't read it"
+        "hephaistox/escaliers-blues" "private repository, the token of the chain can't read it"
+        "hephaistox/himalaya" "private repository, the token of the chain can't read it"
+        "hephaistox/monorepo" "it takes auto-build from its sibling directory, it pins no commit"}})
+    ;; The path of a commit, read by claude-ship
+    (def path
+      {:kind :library
+       :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
+       :texts "\\.md$"
+       :release release-consumers}))
   :requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
   bb-test {:doc "Run the tests under babashka, the platform of the tasks"
            :requires [[auto-build.tasks.bb-test :as build-bb-test]
@@ -92,12 +104,13 @@
                      [auto-build.echo :refer [level1-header]]]
           :task (-> (task-format/format level1-header "." (current-task))
                     exit)}
-  gha {:doc
-       "Every test, exactly what the workflow « Commit validation » runs: a new one is added here"
-       :requires [[auto-build.tasks.gha :as gha] [auto-build.echo :refer [level1-header]]]
-       :task (exit (gha/gha level1-header
-                            "."
-                            ["bb lint" "bb clj-test test-unit -v" "bb bb-test" "bb deps-used"]))}
+  gha
+  {:doc "Every test, exactly what the workflow « Commit validation » runs: a new one is added here"
+   :requires [[auto-build.tasks.gha :as gha] [auto-build.echo :refer [level1-header]]]
+   :task (exit (gha/gha
+                level1-header
+                "."
+                ["bb lint" "bb clj-test test-unit -v" "bb bb-test" "bb deps-used" "bb resources"]))}
   heph-info {:doc "Hephaistox project info"
              :requires [[auto-build.tasks.heph-info :as heph-info]
                         [auto-build.echo :refer [level1-header]]]
@@ -112,6 +125,12 @@
         :requires [[auto-build.tasks.repl :as build-repl] [auto-build.echo :refer [level1-header]]]
         :task (-> (build-repl/repl level1-header "." (current-task) [:for-clj-repl :test-unit] 7001)
                   exit)}
+  resources {:doc
+             "Fail when an image, a font or a sound is not listed with its licence in README.org"
+             :requires [[auto-build.tasks.resources :as build-resources]
+                        [auto-build.echo :refer [level1-header]]]
+             :task (-> (build-resources/resources level1-header ".")
+                       exit)}
   socle
   {:doc
    "Requirements of the socle to classify in specs/socle.edn, with their text and the entry to write"

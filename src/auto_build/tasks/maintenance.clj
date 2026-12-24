@@ -11,9 +11,12 @@
    [auto-build.tasks.cooldown       :as cooldown]
    [auto-build.tasks.socle          :as socle]
    [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.tasks.steps          :as steps]
    [auto-build.tasks.tool-versions  :as tool-versions]
+   [auto-build.tasks.vulns          :as vulns]
    [babashka.fs                     :as fs]
    [babashka.process                :as p]
+   [cheshire.core                   :as json]
    [clojure.edn                     :as edn]
    [clojure.string                  :as str]))
 
@@ -375,24 +378,54 @@
     (do (normalln "No local hephaistox dependency") nil)))
 
 (def enforced-branch
-  "The branch the dependencies must be up to date for: `main` points at the `main` of its dependencies."
+  "A branch the dependencies must always be up to date for: `main` points at the `main` of its dependencies."
   "main")
 
+(def proposal-re
+  "The branches proposing a commit to the integration branch: `bb claude-ship`, « Dependencies » and Dependabot."
+  #"^(ship|deps|dependabot)/.+")
+
+(defn- first-line
+  "The first line `args` prints in `app-dir`, `nil` when it fails or prints none."
+  [app-dir args]
+  (let [{:keys [status out-stream]} (build-cmd/as-string args app-dir)]
+    (when (= :success status)
+      (some-> out-stream
+              first
+              str/trim
+              not-empty))))
+
+(defn event-default-branch
+  "The default branch of the repository, in the event of GitHub `event`, a JSON text; `nil` when it does not say."
+  [event]
+  (try (get-in (json/parse-string event) ["repository" "default_branch"]) (catch Exception _ nil)))
+
+(defn integration-branch
+  "The branch the work of `app-dir` is gathered on, the default one of its repository: `main`, `la` for an application.
+  Read from the event of GitHub (`GITHUB_EVENT_PATH`), else from the clone, else from its remote; `main` when none
+  says. `env` defaults to the process environment."
+  ([app-dir] (integration-branch app-dir (System/getenv)))
+  ([app-dir env]
+   (or (when-let [event (not-empty (get env "GITHUB_EVENT_PATH"))]
+         (when (fs/exists? event) (event-default-branch (slurp event))))
+       (some->> (first-line app-dir ["git" "symbolic-ref" "--short" "refs/remotes/origin/HEAD"])
+                (re-matches #"origin/(.+)")
+                second)
+       (some->> (first-line app-dir ["git" "ls-remote" "--symref" "origin" "HEAD"])
+                (re-find #"^ref: refs/heads/(\S+)")
+                second)
+       enforced-branch)))
+
 (defn target-branch
-  "The branch the work of `app-dir` goes to: the base branch of a pull request in CI (`GITHUB_BASE_REF`),
-  else the branch CI runs on (`GITHUB_REF_NAME`), else the current git branch. `env` defaults to the
-  process environment."
+  "The branch the work of `app-dir` goes to: the base branch of a pull request in CI (`GITHUB_BASE_REF`), else the
+  branch CI runs on (`GITHUB_REF_NAME`), else the current git branch; a branch proposing a commit to the integration
+  branch ([[proposal-re]]) goes to it. `env` defaults to the process environment."
   ([app-dir] (target-branch app-dir (System/getenv)))
   ([app-dir env]
    (or (not-empty (get env "GITHUB_BASE_REF"))
-       (not-empty (get env "GITHUB_REF_NAME"))
-       (let [{:keys [status out-stream]}
-             (build-cmd/as-string ["git" "rev-parse" "--abbrev-ref" "HEAD"] app-dir)]
-         (when (= :success status)
-           (some-> out-stream
-                   first
-                   str/trim
-                   not-empty))))))
+       (when-let [branch (or (not-empty (get env "GITHUB_REF_NAME"))
+                             (first-line app-dir ["git" "rev-parse" "--abbrev-ref" "HEAD"]))]
+         (if (re-find proposal-re branch) (integration-branch app-dir env) branch)))))
 
 (defn in-ci? "Is it run by GitHub Actions?" [] (= "true" (System/getenv "GITHUB_ACTIONS")))
 
@@ -400,15 +433,18 @@
   "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`,
   none taken from a local directory, shadow-cljs the same in npm and in clojure; and that the requirements of the
   socle its specs cite are in the `main` of the socle (`auto-build.tasks.socle`), and that its conformity registry
-  to the socle is well formed (`auto-build.tasks.socle-registry`). Towards `main`
-  (`target-branch`), a gap ends with an exit code; on another branch it is only told, so a work branch
-  can pin a given commit or a local directory. The socle is not a matter of branch: in CI, a gap with it fails
+  to the socle is well formed (`auto-build.tasks.socle-registry`). Towards the
+  integration branch of the project, `main` or `la` (`target-branch`, `integration-branch`), and towards `main`, a gap
+  ends with an exit code; on another branch it is only told, so a work branch can pin a given commit or a local
+  directory. The socle is not a matter of branch: in CI, a gap with it fails
   whatever the branch."
-  ([printers app-dir] (check printers app-dir (target-branch app-dir)))
+  ([printers app-dir] (check printers app-dir (target-branch app-dir) (integration-branch app-dir)))
+  ([printers app-dir branch] (check printers app-dir branch enforced-branch))
   ([{:keys [normalln uri-str]
      :as printers}
     app-dir
-    branch]
+    branch
+    integration]
    (let [pins [(check-pins printers app-dir)
                (check-local-deps printers app-dir)
                (check-shadow-cljs printers app-dir)]
@@ -418,17 +454,31 @@
      (cond
        (not failed) nil
        (and socle-failed (in-ci?)) socle-failed
-       (= enforced-branch branch) failed
+       (or (= enforced-branch branch) (= integration branch)) failed
        :else (do (normalln "Not blocking: the target branch is" (uri-str branch)
                            "- the dependencies must be up to date only to go to" (uri-str
-                                                                                  enforced-branch))
+                                                                                  integration))
                  nil)))))
+
+(defn parse-antq
+  "The outdated dependencies antq tells, given its `exit` code and what it prints with its edn reporter: 1 is its code
+  when it finds some, not a failure. `nil` when it is no answer: not known to be up to date."
+  [exit out]
+  (when (#{0 1} exit)
+    (let [answer (some->> (str/split-lines (str out))
+                          (remove str/blank?)
+                          last)]
+      (if answer
+        (try (let [outdated (edn/read-string {:default (fn [_ v] v)} answer)]
+               (when (sequential? outdated) outdated))
+             (catch Exception _ nil))
+        (when (zero? exit) [])))))
 
 (defn antq-outdated
   "The outdated dependencies antq finds in `app-dir`, the `excluded` ones left out: `{:name :version
-  :latest-version}` each."
+  :latest-version}` each. Throws when antq does not answer: taken for none, every version would be adopted at once."
   [app-dir excluded]
-  (let [{:keys [exit out]}
+  (let [{:keys [exit out err]}
         (p/shell {:dir (str app-dir)
                   :out :string
                   :err :string
@@ -436,7 +486,9 @@
                  (str/join " "
                            (into ["clojure" "-M:antq" "--reporter=edn" "--skip=github-action"]
                                  (map #(str "--exclude=" %) (sort excluded)))))]
-    (when (zero? exit) (edn/read-string (last (str/split-lines out))))))
+    (or (parse-antq exit out)
+        (throw (ex-info (str "antq does not tell the outdated dependencies: " (str/trim err))
+                        {::antq true})))))
 
 (defn too-recent
   "The `name@latest-version` of the `outdated` dependencies whose latest version is not published since 7 days
@@ -448,30 +500,72 @@
        (map (fn [{:keys [name latest-version]}] (str name "@" latest-version)))
        set))
 
+(def max-versions
+  "How many versions of a dependency, too recent, are left aside before the dependency itself is."
+  20)
+
 (defn cooldown-excluded
   "`excluded`, with each version too recent to adopt (socle:REQ-MAJ-007): antq then proposes the latest one old
-  enough. `outdated` gives what antq finds with some exclusions, `published-on` the publication of a version."
+  enough. `outdated` gives what antq finds with some exclusions, `published-on` the publication of a version. A
+  dependency with more than [[max-versions]] of them is left aside whole."
   [excluded outdated published-on now]
   (loop [excluded excluded
          n 0]
     (let [recent (too-recent (outdated excluded) published-on now)]
-      (if (or (empty? recent) (= 20 n)) excluded (recur (into excluded recent) (inc n))))))
+      (cond
+        (empty? recent) excluded
+        (= max-versions n) (into excluded (map #(first (str/split % #"@" 2))) recent)
+        :else (recur (into excluded recent) (inc n))))))
 
-(defn upgrade-clojure-deps
-  "Upgrades the clojure dependencies of `app-dir` with antq, each to its latest version published since 7 days, or
-  to its latest when `security?`. Returns `nil` on success, an exit code otherwise."
+(defn security-excluded
+  "`excluded`, without the version that fixes a grave advisory of the project, `needed`, for each dependency whose
+  version normally chosen does not: the oldest one, too recent, that does. `kept` are the exclusions that are not a
+  matter of publication, `outdated` gives what antq finds with some exclusions, `grave` the grave advisories of a `name`
+  `version` with all it brings, `nil` when unknown."
+  [excluded kept outdated grave needed]
+  (let [chosen (into {} (map (juxt :name :latest-version)) (outdated excluded))
+        recent (group-by #(first (str/split % #"@" 2))
+                         (filter #(str/includes? % "@") (remove kept excluded)))]
+    (reduce (fn [excluded {:keys [name version]}]
+              (let [before (grave name (get chosen name version))
+                    fix (when (seq before)
+                          (->> (recent name)
+                               (map #(second (str/split % #"@" 2)))
+                               (sort steps/compare-versions)
+                               (some #(when-let [after (grave name %)]
+                                        (when (vulns/fixing? needed before after) %)))))]
+                (cond-> excluded
+                  fix (disj (str name "@" fix)))))
+            excluded
+            (filter #(recent (:name %)) (outdated kept)))))
+
+(defn- upgrade-with-antq
+  "[[upgrade-clojure-deps]], throwing when antq does not answer."
   [{:keys [errorln normalln subtitle]
     :as printers}
    app-dir
    security?]
   (subtitle "Upgrade clojure dependencies")
-  (let [hephaistox (hephaistox-deps-symbols printers app-dir)
-        excluded (if security?
-                   hephaistox
-                   (cooldown-excluded hephaistox
-                                      #(antq-outdated app-dir %)
-                                      cooldown/maven-published-on
-                                      (java.time.Instant/now)))
+  (let [hephaistox (set (hephaistox-deps-symbols printers app-dir))
+        outdated (memoize #(antq-outdated app-dir %))
+        waiting (set (cooldown-excluded hephaistox
+                                        outdated
+                                        cooldown/maven-published-on
+                                        (java.time.Instant/now)))
+        excluded (if (and security? (not= waiting hephaistox))
+                   (let [ignored (vulns/read-ignored app-dir)]
+                     (security-excluded waiting
+                                        hephaistox
+                                        outdated
+                                        (memoize (fn [lib version]
+                                                   ;; a dependency that does not resolve alone, a git one, waits
+                                                   (try
+                                                     (vulns/dep-grave app-dir ignored lib version)
+                                                     (catch Exception _ nil))))
+                                        (vulns/project-grave app-dir ignored)))
+                   waiting)
+        _ (doseq [e (sort (remove excluded waiting))]
+            (normalln "Security fix, adopted without waiting" cooldown/days "days:" e))
         _ (doseq [e (sort (remove hephaistox excluded))]
             (normalln "Not adopted yet, published less than" cooldown/days "days ago:" e))
         {:keys [status]} (build-cmd/printing (antq-cmd excluded) app-dir normalln errorln 10)]
@@ -479,20 +573,56 @@
       (errorln "antq failed to upgrade the dependencies")
       auto-build.os.exit-codes/general-errors)))
 
+(defn upgrade-clojure-deps
+  "Upgrades the clojure dependencies of `app-dir` with antq, each to its latest version published since 7 days; when
+  `security?`, one whose vulnerability, critical or high, is fixed only by a more recent version goes to that version
+  (socle:REQ-MAJ-007). Returns `nil` on success, an exit code otherwise."
+  [{:keys [errorln]
+    :as printers}
+   app-dir
+   security?]
+  (try (upgrade-with-antq printers app-dir security?)
+       (catch clojure.lang.ExceptionInfo e
+         (if (::antq (ex-data e))
+           (do (errorln (ex-message e) "- nothing is upgraded")
+               auto-build.os.exit-codes/general-errors)
+           (throw e)))))
+
+(defn security-latest
+  "`latest`, but for specy, which publishes no version: its very last commit, `last-commit`, when the one old enough does
+  not fix the grave advisories of the present one and the last does, by `fixes?`."
+  [latest fixes? last-commit]
+  (fn [tool version]
+    (let [v (latest tool version)]
+      (or (when (and (= :specy tool) v (not (fixes? tool version v)))
+            (when-let [commit (last-commit)]
+              (when (and (not= commit version) (fixes? tool version commit)) commit)))
+          v))))
+
 (defn upgrade
   "Upgrades the dependencies of `app-dir`: the hephaistox pins (`auto-build` included), then the other
   clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain. An external version is
-  adopted once published since 7 days, at once when `security?` (socle:REQ-MAJ-007). Returns an exit code."
+  adopted once published since 7 days; when `security?`, a dependency or a tool that is vulnerable does not wait for the
+  version that fixes it, the others do (socle:REQ-MAJ-007). Returns an exit code."
   ([printers app-dir] (upgrade printers app-dir false))
   ([printers app-dir security?]
-   (or (update-pins printers app-dir)
-       (upgrade-clojure-deps printers app-dir security?)
-       (align-shadow-cljs printers app-dir)
-       (tool-versions/update-tool-versions
-        printers
-        app-dir
-        (tool-versions/latest-fetcher)
-        (tool-versions/checksum-fetcher)
-        (if security? (constantly java.time.Instant/EPOCH) (tool-versions/published-fetcher))
-        (java.time.Instant/now))
-       auto-build.os.exit-codes/ok)))
+   (let [ignored (delay (vulns/read-ignored app-dir))
+         grave (memoize (fn [tool version] (vulns/tool-grave @ignored tool version)))
+         fixes? (if security?
+                  (fn [tool version new-version]
+                    (let [before (grave tool version)]
+                      (and (seq before) (vulns/fixing? before before (grave tool new-version)))))
+                  (constantly false))
+         latest (tool-versions/latest-fetcher)]
+     (or (update-pins printers app-dir)
+         (upgrade-clojure-deps printers app-dir security?)
+         (align-shadow-cljs printers app-dir)
+         (tool-versions/update-tool-versions
+          printers
+          app-dir
+          (if security? (security-latest latest fixes? tool-versions/latest-specy-commit) latest)
+          (tool-versions/checksum-fetcher)
+          (tool-versions/published-fetcher)
+          (java.time.Instant/now)
+          fixes?)
+         auto-build.os.exit-codes/ok))))

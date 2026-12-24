@@ -127,6 +127,29 @@
                                     :validation :success}]
                                   "abc")))))
 
+(deftest declaration-gaps-test
+  (let [branches {"o/lib" "main"
+                  "o/app" "la"
+                  "o/private" "main"}
+        gaps (fn [consumers not-awaited & using]
+               (sut/declaration-gaps {:consumers consumers
+                                      :not-awaited not-awaited}
+                                     branches
+                                     using))]
+    (testing
+      "REQ-PUB-013 every repository pinning the library is declared, with its integration branch"
+      (is (empty? (gaps ["o/lib" "o/app@la"] {"o/private" "private"} "o/lib" "o/app" "o/private"))))
+    (testing "REQ-PUB-013 each wrong declaration is told"
+      (is (= ["o/private pins it without being declared"] (gaps ["o/lib"] {} "o/lib" "o/private")))
+      (is (= ["o/app is integrated on la: declare o/app@la"] (gaps ["o/app"] {})))
+      (is (= ["o/lib is not waited for, without a reason"] (gaps [] {"o/lib" " "})))
+      (is (= ["o/lib is declared twice"] (gaps ["o/lib"] {"o/lib" "why"})))
+      (is (= ["o/gone can't be read: a final version would wait for it forever"]
+             (gaps ["o/gone"] {})))
+      (is (re-find #"is not written" (first (gaps ["lib"] {})))))
+    (testing "REQ-PUB-013 a consumer not waited for may be out of reach"
+      (is (empty? (gaps [] {"o/hidden" "private"}))))))
+
 (deftest version-refusals-test
   (let [ok {:repo "o/a"
             :pins #{"abc"}
@@ -144,6 +167,13 @@
                                       "abc" tags
                                       true {:repo-findings not-called
                                             :consumer-states (constantly states)}))]
+    (testing "REQ-PUB-013 a final version is refused while a consumer is badly declared"
+      (is (= ["consumers, o/b pins it without being declared"]
+             (sut/version-refusals "1.0.0"
+                                   "abc" ["1.0.0-rc.1"]
+                                   true {:consumer-states (constantly [ok])
+                                         :declaration (constantly
+                                                       ["o/b pins it without being declared"])}))))
     (testing "REQ-PUB-010 a version is published by the chain only"
       (is (= ["a version is published by the chain only: run the Release workflow"]
              (candidate false))))

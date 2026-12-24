@@ -40,13 +40,15 @@
 ;; ********************************************************************************
 
 (defn sh
-  "Runs `args` in `dir`, returns `{:ok? :out :err}`."
+  "Runs `args` in `dir`, returns `{:ok? :out :err}`; a first map among `args` gives options of the process."
   [dir & args]
-  (let [{:keys [exit out err]} (apply p/shell
-                                      {:dir (str dir)
-                                       :out :string
-                                       :err :string
-                                       :continue true}
+  (let [[opts args] (if (map? (first args)) [(first args) (rest args)] [nil args])
+        {:keys [exit out err]} (apply p/shell
+                                      (merge opts
+                                             {:dir (str dir)
+                                              :out :string
+                                              :err :string
+                                              :continue true})
                                       args)]
     {:ok? (zero? exit)
      :out (str/trim out)
@@ -133,9 +135,12 @@
 
 (defn checks-state
   "What the `runs` of a commit (`gh run list --json workflowName,status,conclusion,url,createdAt`) say of the workflows
-  `checks`, the last run of each: `{:failed :pending :missing}`, the first a list of runs, the others of names."
+  `checks`, the last run of each: `{:failed :pending :missing}`, the first a list of runs, the others of names. A run
+  for a pull request knows where the commit goes: those the push of its branch started do not count beside it."
   [checks runs]
-  (let [last-runs (->> runs
+  (let [for-pr (set (keep #(when (= "pull_request" (:event %)) (:workflowName %)) runs))
+        last-runs (->> runs
+                       (remove #(and (= "push" (:event %)) (for-pr (:workflowName %))))
                        (sort-by :createdAt)
                        (map (juxt :workflowName identity))
                        (into {}))]
@@ -154,24 +159,28 @@
             checks)))
 
 (defn runs-of
-  "The runs of the commit `sha` on GitHub."
-  [dir sha]
-  (json/parse-string (gh! dir
-                          "run" "list"
-                          "--commit" sha
-                          "--limit" "100"
-                          "--json" "databaseId,workflowName,status,conclusion,url,createdAt")
-                     true))
+  "The runs of the commit `sha` on GitHub; those of `branch` only, when it is given: the same commit pushed on a work
+  branch was not checked as going to the integration one."
+  [dir sha branch]
+  (cond->> (json/parse-string
+            (gh! dir
+                 "run" "list"
+                 "--commit" sha
+                 "--limit" "100"
+                 "--json"
+                 "databaseId,workflowName,status,conclusion,url,createdAt,event,headBranch")
+            true)
+    branch (filter #(= branch (:headBranch %)))))
 
 (defn wait-checks!
   "Waits until the workflows `checks` succeeded on `sha`, at most an hour. One that fails ends the command at once.
   One not started after a minute is told to `on-missing`, which starts it or gives it up, returning the checks still
-  to wait for."
-  [{:keys [normalln]} dir sha checks on-missing]
+  to wait for. With a `branch`, only its runs count."
+  [{:keys [normalln]} dir {:keys [sha branch]} checks on-missing]
   (normalln "Waiting for GitHub on" (subs sha 0 7) (str "- " (str/join ", " checks)))
   (loop [n 0
          checks checks]
-    (let [{:keys [failed pending missing]} (checks-state checks (runs-of dir sha))]
+    (let [{:keys [failed pending missing]} (checks-state checks (runs-of dir sha branch))]
       (cond
         (seq failed) (stop! "GitHub refuses" (subs sha 0 7)
                             "-" (str/join ", " (map #(str (:workflowName %) " " (:url %)) failed)))
@@ -253,9 +262,21 @@
       (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
     (wait-checks! printers
                   dir
-                  sha
+                  {:sha sha
+                   :branch "main"}
                   checks
                   (on-missing printers dir "main" (and (nil? version) (text-only? texts files))))))
+
+(defn- open-pr?
+  "Has the `branch` an open pull request to `target`?"
+  [dir branch target]
+  (not (str/blank? (gh! dir
+                        "pr" "list"
+                        "--head" branch
+                        "--base" target
+                        "--state" "open"
+                        "--json" "url"
+                        "-q" ".[].url"))))
 
 (defn propose!
   "Pushes `sha` on `branch`, with a pull request to `target` when `pr?`, waits for its `checks`, then moves `target`
@@ -266,14 +287,7 @@
    sha
    {:keys [branch target checks pr? body]}]
   (git! dir "push" "-q" "--force-with-lease" "origin" (str sha ":refs/heads/" branch))
-  (when (and pr?
-             (str/blank? (gh! dir
-                              "pr" "list"
-                              "--head" branch
-                              "--base" target
-                              "--state" "open"
-                              "--json" "url"
-                              "-q" ".[].url")))
+  (when (and pr? (not (open-pr? dir branch target)))
     (normalln "Pull request"
               (gh! dir
                    "pr" "create"
@@ -281,7 +295,12 @@
                    "--base" target
                    "--title" (git! dir "log" "-1" "--format=%s" sha)
                    "--body" (or body (git! dir "log" "-1" "--format=%b" sha)))))
-  (wait-checks! printers dir sha checks (on-missing printers dir branch false))
+  (wait-checks! printers
+                dir
+                {:sha sha
+                 :branch branch}
+                checks
+                (on-missing printers dir branch false))
   (git! dir "fetch" "-q" "origin")
   (if (and (ancestor? dir (str "origin/" target) sha)
            (:ok? (git dir "push" "-q" "origin" (str sha ":refs/heads/" target))))
@@ -290,6 +309,25 @@
         (git dir "fetch" "-q" "--prune" "origin")
         true)
     (do (normalln target "moved meanwhile: the work is rebased and validated again") false)))
+
+(defn proposal-branch
+  "The branch proposing the work of the branch `current` to `target`: named from the `message` for a work done on
+  `target` itself, else `ship/<current>`, which tells the checks where it goes; `current` itself when it is such a branch
+  or has a pull request already, `pr?`."
+  [current target message pr?]
+  (cond
+    (= current target) (branch-name message)
+    (or pr? (str/starts-with? current "ship/")) current
+    :else (str "ship/" current)))
+
+(defn- drop-pushed-work!
+  "Deletes the remote branch of the work `current`, delivered under another name, when all its commits are `shas`, those
+  gathered."
+  [dir current shas]
+  (let [remote (git dir "rev-parse" "--verify" "-q" (str "origin/" current))]
+    (when (and (:ok? remote) (contains? (set shas) (:out remote)))
+      (git dir "push" "-q" "origin" "--delete" current)
+      (git dir "fetch" "-q" "--prune" "origin"))))
 
 (defn- back-on-target!
   "Brings the local `target` to the commit delivered, and leaves the feature branch `current`."
@@ -332,18 +370,22 @@
    {:keys [kind checks deploy]}]
   (git! dir "fetch" "-q" "origin")
   (case kind
-    :application (let [sha (git! dir "rev-parse" "origin/la")]
-                   (if (= sha (git! dir "rev-parse" "origin/main"))
-                     (normalln "main is already on" (subs sha 0 7))
-                     (do (wait-checks! printers dir sha checks (on-missing printers dir "la" false))
-                         (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
-    :site
-    (let [sha (git! dir "rev-parse" "HEAD")
-          on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
-      (when-not (on-main?)
-        (wait-checks! printers dir sha checks (fn [_ missing] (stop! "Not validated:" missing)))
-        (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
-      (wait-checks! printers dir sha [deploy] (on-missing printers dir "main" false)))
+    :application
+    (let [sha (git! dir "rev-parse" "origin/la")]
+      (if (= sha (git! dir "rev-parse" "origin/main"))
+        (normalln "main is already on" (subs sha 0 7))
+        (do (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la" false))
+            (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
+    :site (let [sha (git! dir "rev-parse" "HEAD")
+                on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
+            (when-not (on-main?)
+              (wait-checks! printers
+                            dir
+                            {:sha sha}
+                            checks
+                            (fn [_ missing] (stop! "Not validated:" missing)))
+              (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+            (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main" false)))
     (stop! "Nothing to promote: reaching main is delivering")))
 
 (defn- pending-consumers
@@ -391,9 +433,9 @@
         (release! printers dir version message)))))
 
 (defn- warn-socle!
-  "Tells the gaps and the requirements of the socle not treated, before GitHub refuses the commit."
-  [{:keys [normalln errorln]} dir]
-  (let [{:keys [ok? out err]} (sh dir "bb" "deps-check")]
+  "Tells the gaps towards `target` and the requirements of the socle not treated, before GitHub refuses the commit."
+  [{:keys [normalln errorln]} dir target]
+  (let [{:keys [ok? out err]} (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check")]
     (when-not ok? (errorln "`bb deps-check` fails, GitHub may refuse the commit:"))
     (doseq [l (concat (lines out) (when-not ok? (lines err)))
             :when (or (not ok?)
@@ -410,7 +452,9 @@
    {:keys [message version keep? agreed?]}]
   (let [target (integration kind)
         base (str "origin/" target)
-        current (git! dir "branch" "--show-current")]
+        current (git! dir "branch" "--show-current")
+        ;; every commit the work had, before it is rebased and gathered
+        work (atom #{})]
     (when (str/blank? current) (stop! "Not on a branch"))
     (when (seq (lines (git! dir "status" "--porcelain")))
       (stop! "Some changes are not committed: commit them, or put them aside, then run it again"))
@@ -419,6 +463,7 @@
       (normalln "No commit to deliver," target
                 "is already on" (subs (git! dir "rev-parse" base) 0 7))
       (loop [n 0]
+        (swap! work into (lines (git! dir "rev-list" (str base "..HEAD"))))
         (rebase! dir base)
         (when (empty? (lines (git! dir "rev-list" (str base "..HEAD"))))
           (stop! "No commit to deliver: the work is behind" base))
@@ -427,22 +472,25 @@
                                           :continue true}
                                          "bb bp")))
           (stop! "`bb bp` fails, nothing is pushed"))
-        (warn-socle! printers dir)
+        (warn-socle! printers dir target)
         (let [sha (gather! dir base message keep?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
           (if (= :library kind)
             (deliver-to-main! printers dir path version sha)
-            (when-not (propose! printers
-                                dir
-                                sha
-                                {:branch (if (= current target)
-                                           (branch-name (or message
-                                                            (git! dir "log" "-1" "--format=%s")))
-                                           current)
-                                 :target target
-                                 :checks checks
-                                 :pr? (= :application kind)})
-              (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
+            (let [branch (proposal-branch current
+                                          target
+                                          (or message (git! dir "log" "-1" "--format=%s"))
+                                          (and (not= current target)
+                                               (open-pr? dir current target)))]
+              (if (propose! printers
+                            dir
+                            sha
+                            {:branch branch
+                             :target target
+                             :checks checks
+                             :pr? (= :application kind)})
+                (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
+                (if (< n 3) (recur (inc n)) (stop! target "moves too often"))))))))
     (when-not (= :library kind) (back-on-target! printers dir current target))
     (case kind
       :site (promote! printers dir path)

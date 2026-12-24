@@ -3,25 +3,32 @@
 
   - Clojure: every Maven dependency, transitive, of the project (`:deps` of its `deps.edn`: what it delivers), of each
     of its aliases and of its bb tooling (`bb.edn`), looked up in OSV.dev, which gathers the GitHub, NVD and ecosystem
-    advisories; public, no token needed. A git dependency is looked up by its commit. A critical or high vulnerability in what the project delivers fails; one in a
-    tool, never delivered, is told as a warning. An advisory without a severity counts as high.
-  - Tools of the chain, at the version the project fixes (`auto-build.tasks.tool-versions`): those OSV.dev knows by the
-    tag of their GitHub repository are looked up as tools, the others are named as not covered. The npm packages of
-    specy, when its commit is fixed, are read by `npm audit`, as tools. The GitHub actions are
-    left to the alerts of Dependabot.
+    advisories; public, no token needed. A git dependency is looked up by its commit. A critical or high vulnerability
+    in what the project delivers fails; one in a tool, never delivered, is told as a warning. An advisory without a
+    severity counts as high.
+  - Tools of the chain, at the version the project fixes (`auto-build.tasks.tool-versions`): those OSV.dev knows, by the
+    tag of their GitHub repository or their npm package, are looked up as tools, the others are named as not covered.
+    The npm packages of specy, when its commit is fixed, are read by `npm audit`, as tools.
+  - Third-party steps of the workflows and of the composite actions (`auto-build.tasks.steps`), as tools.
   - npm: `npm audit` over the packages of `package-lock.json`, when there is one, with the same rule: a critical or high
     vulnerability in a delivered package fails, one in a development package (`devDependencies`) is told as a warning.
+
+  A dependency kept among the tools, but compiled in a file the project delivers, is delivered: the project declares it
+  (`:compiled`, see [[vulns]]).
 
   An advisory accepted after review goes in `vulns-ignore.edn`, `{\"GHSA-...\" \"its reason\"}`: it is then told, not
   failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time."
   (:require
    [auto-build.os.exit-codes       :as build-exit-codes]
+   [auto-build.tasks.steps         :as steps]
    [auto-build.tasks.tool-versions :as tool-versions]
    [babashka.fs                    :as fs]
    [babashka.process               :as p]
    [cheshire.core                  :as json]
    [clojure.edn                    :as edn]
-   [clojure.string                 :as str]))
+   [clojure.set                    :as set]
+   [clojure.string                 :as str]
+   [clojure.walk                   :as walk]))
 
 (def blocking-severities #{"CRITICAL" "HIGH"})
 
@@ -47,15 +54,34 @@
                  sha [(str lib) sha])))
        set))
 
-(defn- deps-list
-  "The Maven and git dependencies `clojure -X:deps list` resolves in `dir`, with `aliases`."
+(defn- deps-edn-text
+  "What `clojure -X:deps list` prints of the dependencies resolved in `dir`, with `aliases`."
   [dir aliases]
-  (listed-deps (:out (p/shell {:dir (str dir)
-                               :out :string}
-                              (str "clojure -X:deps list"
-                                   (when (seq aliases)
-                                     (str " :aliases '" (pr-str (vec aliases)) "'"))
-                                   " :format :edn")))))
+  (:out (p/shell {:dir (str dir)
+                  :out :string}
+                 (str "clojure -X:deps list"
+                      (when (seq aliases) (str " :aliases '" (pr-str (vec aliases)) "'"))
+                      " :format :edn"))))
+
+(defn- deps-list
+  "The Maven and git dependencies resolved in `dir`, with `aliases`."
+  [dir aliases]
+  (listed-deps (deps-edn-text dir aliases)))
+
+(defn- in-temp-project
+  "`(f dir)`, `dir` being a directory of its own whose `deps.edn` is the text `deps-edn`."
+  [deps-edn f]
+  (let [dir (fs/create-temp-dir)]
+    (try (spit (str (fs/path dir "deps.edn")) deps-edn) (f dir) (finally (fs/delete-tree dir)))))
+
+(defn- absolute-roots
+  "`deps`, each `:local/root` relative to `app-dir` made absolute."
+  [app-dir deps]
+  (walk/postwalk (fn [x]
+                   (if (and (map? x) (:local/root x))
+                     (update x :local/root #(str (fs/canonicalize (fs/path app-dir %))))
+                     x))
+                 deps))
 
 (defn- bb-deps
   "The Maven and git dependencies of the bb tooling of `app-dir`, resolved in a directory of their own."
@@ -64,9 +90,47 @@
                                      :out :string
                                      :err :string
                                      :continue true}
-                                    "bb print-deps --format deps")
-        dir (fs/create-temp-dir)]
-    (if (zero? exit) (do (spit (str (fs/path dir "deps.edn")) out) (deps-list dir nil)) #{})))
+                                    "bb print-deps --format deps")]
+    (if (zero? exit)
+      (in-temp-project (pr-str (absolute-roots app-dir (edn/read-string out))) #(deps-list % nil))
+      #{})))
+
+(defn with-dependencies
+  "The names among `libs`, and those of all they bring, given `dependents`, the names requiring each name."
+  [libs dependents]
+  (loop [names (set libs)]
+    (let [more
+          (into names (keep (fn [[lib requiring]] (when (some names requiring) lib))) dependents)]
+      (if (= names more) names (recur more)))))
+
+(defn compiled-deps
+  "Among the dependencies of `clojure -X:deps list` output `edn-text`, `libs` and all they bring, as [[listed-deps]]
+  gives them; a lib is a symbol or its text. A lib that is not there throws: a name mistyped would let its vulnerabilities through."
+  [edn-text libs]
+  (let [deps (edn/read-string edn-text)
+        libs (map symbol libs)]
+    (when-let [unknown (seq (remove #(contains? deps %) libs))]
+      (throw (ex-info (str "Declared compiled, but not a dependency: " (str/join ", " unknown))
+                      {})))
+    (listed-deps (pr-str (select-keys deps
+                                      (with-dependencies libs (update-vals deps :dependents)))))))
+
+(defn npm-with-dependencies
+  "`packages`, and all they bring, by the parsed `package-lock.json` `lock`. A package that is not there throws."
+  [lock packages]
+  (let [lock-name #(last (str/split % #"(^|/)node_modules/"))
+        dependents (reduce (fn [acc [path {:strs [dependencies optionalDependencies]}]]
+                             (reduce (fn [acc dep]
+                                       (update acc dep (fnil conj #{}) (lock-name path)))
+                                     acc
+                                     (concat (keys dependencies) (keys optionalDependencies))))
+                           {}
+                           (dissoc (get lock "packages") ""))
+        known (set (map lock-name (keys (dissoc (get lock "packages") ""))))]
+    (when-let [unknown (seq (remove known packages))]
+      (throw (ex-info (str "Declared compiled, but not a npm package: " (str/join ", " unknown))
+                      {})))
+    (with-dependencies packages dependents)))
 
 (def tool-repositories
   "The GitHub repository of each tool of the chain OSV.dev knows by its tags, with what precedes the version in them."
@@ -79,38 +143,47 @@
    :inter ["rsms/inter" "v"]
    :shellcheck ["koalaman/shellcheck" "v"]})
 
+(defn tool-dep
+  "The `tool` of the chain at `version`, as the dependency OSV.dev is asked for; `nil` when it does not know it."
+  [tool version]
+  (if (= :clever-tools tool)
+    ["npm:clever-tools" version]
+    (when-let [[repo prefix] (tool-repositories tool)]
+      [(str "https://github.com/" repo) (str prefix version)])))
+
 (defn chain-tools
   "The tools of the chain whose `occurrences` (`{:tool :version}`) are written in a project, split into `:covered`, as
   the dependencies OSV.dev is asked for, and `:not-covered`, `[tool-name version]` each."
   [occurrences]
-  (reduce
-   (fn [res {:keys [tool version]}]
-     (let [[repo prefix] (tool-repositories tool)]
-       (cond
-         repo (update res :covered conj [(str "https://github.com/" repo) (str prefix version)])
-         (= :specy tool) (update res :covered conj ["specy" version])
-         :else (update res
-                       :not-covered
-                       conj
-                       [(some #(when (= tool (:tool %)) (:name %)) tool-versions/tools) version]))))
-   {:covered #{}
-    :not-covered (sorted-set)}
-   occurrences))
+  (reduce (fn [res {:keys [tool version]}]
+            (let [dep (tool-dep tool version)]
+              (cond
+                dep (update res :covered conj dep)
+                (= :specy tool) (update res :covered conj ["specy" version])
+                :else (update res :not-covered conj [(tool-versions/tool-name tool) version]))))
+          {:covered #{}
+           :not-covered (sorted-set)}
+          occurrences))
 
 (defn clojure-deps
-  "`{:delivered #{...} :tools #{...}}`: the Maven and git dependencies the project delivers, and those of its aliases and of
-  its bb tooling that it does not."
-  [app-dir]
-  (let [aliases (some-> (fs/path app-dir "deps.edn")
-                        str
-                        slurp
-                        edn/read-string
-                        :aliases
-                        keys)
-        delivered (deps-list app-dir nil)
-        tools (reduce into (bb-deps app-dir) (map #(deps-list app-dir [%]) aliases))]
-    {:delivered delivered
-     :tools (apply disj tools delivered)}))
+  "`{:delivered #{...} :tools #{...}}`: the Maven and git dependencies the project delivers, those of `:deps` with the
+  aliases `:aliases` and those of `:compiled` (see [[vulns]]), and those of its aliases and of its bb tooling that it
+  does not. A project without `deps.edn` delivers none."
+  ([app-dir] (clojure-deps app-dir {}))
+  ([app-dir {:keys [aliases compiled]}]
+   (let [deps-edn (fs/path app-dir "deps.edn")
+         deps? (fs/exists? deps-edn)
+         delivered (into (if deps? (deps-list app-dir aliases) #{})
+                         (mapcat (fn [[alias libs]]
+                                   (compiled-deps (deps-edn-text app-dir [alias]) libs)))
+                         (:clojure compiled))
+         tools (reduce into
+                       (bb-deps app-dir)
+                       (when deps?
+                         (map #(deps-list app-dir [%])
+                              (keys (:aliases (edn/read-string (slurp (str deps-edn))))))))]
+     {:delivered delivered
+      :tools (apply disj tools delivered)})))
 
 (defn- with-retries
   "`(f)`, tried again on an exception or a status other than 200, 5 times in all."
@@ -144,15 +217,22 @@
 
 (defn osv-query
   "The body of an OSV.dev batch query for the `deps`: by its commit for a git dependency, by its tag for a GitHub
-  repository, in Maven for the others. Only the commit of a git dependency is sent, not its name."
+  repository, in npm for `npm:<name>`, in Maven for the others; a third-party step, whose version OSV.dev does not
+  compare, by its name alone. Only the commit of a git dependency is sent, not its name."
   [deps]
   (json/generate-string
    {:queries (for [[n v] deps]
-               (if (re-matches #"[0-9a-f]{40}" v)
-                 {:commit v}
-                 {:package {:ecosystem (if (str/starts-with? n "https://github.com/") "GIT" "Maven")
-                            :name n}
-                  :version v}))}))
+               (cond
+                 (str/starts-with? n steps/prefix) {:package {:ecosystem steps/ecosystem
+                                                              :name (subs n (count steps/prefix))}}
+                 (re-matches #"[0-9a-f]{40}" v) {:commit v}
+                 (str/starts-with? n "npm:") {:package {:ecosystem "npm"
+                                                        :name (subs n 4)}
+                                              :version v}
+                 :else {:package {:ecosystem
+                                  (if (str/starts-with? n "https://github.com/") "GIT" "Maven")
+                                  :name n}
+                        :version v}))}))
 
 (defn osv-ids
   "For each of `deps`, in order, the ids of the advisories OSV.dev knows for its version."
@@ -168,6 +248,62 @@
 (defn advisory
   [id]
   (json/parse-string (:body (with-retries #(http (str "https://api.osv.dev/v1/vulns/" id))))))
+
+(defn osv-found
+  "The advisories OSV.dev knows for `deps`, `{:dep :id :advisory}` each; those of a third-party step that do not reach
+  its version are left out."
+  [deps]
+  (for [[[n v] ids] (osv-ids deps)
+        id ids
+        :let [a (advisory id)
+              step (when (str/starts-with? n steps/prefix) (subs n (count steps/prefix)))]
+        :when (or (nil? step) (steps/affected? a step v))]
+    (cond-> {:dep (str (or step n) " " v)
+             :id id
+             :advisory a}
+      step (assoc :step [step v]))))
+
+(defn grave
+  "The ids of the advisories `found` of critical or high severity, those accepted in `ignored` left out."
+  [found ignored]
+  (set (for [{:keys [id advisory]} found
+             :when (and (blocking? advisory) (not (contains? ignored id)))]
+         id)))
+
+(defn read-ignored
+  "The advisories `app-dir` accepted after review, with their reason."
+  [app-dir]
+  (let [f (fs/path app-dir "vulns-ignore.edn")]
+    (if (fs/exists? f) (edn/read-string (slurp (str f))) {})))
+
+(defn fixing?
+  "Does a version whose grave advisories are `after` fix one of `needed`, that the present one, with `before`, has, and
+  bring none?"
+  [needed before after]
+  (boolean (and (seq (set/difference (set/intersection needed before) after))
+                (set/subset? after before))))
+
+(defn dep-grave
+  "The grave advisories of the Maven dependency `lib` at `version`, and of all it brings, resolved with the
+  repositories of `app-dir`."
+  [app-dir ignored lib version]
+  (let [repos (:mvn/repos (edn/read-string (slurp (str (fs/path app-dir "deps.edn")))))
+        deps-edn (cond-> {:deps {(symbol lib) {:mvn/version version}}}
+                   repos (assoc :mvn/repos repos))]
+    (grave (osv-found (in-temp-project (pr-str deps-edn) #(deps-list % nil))) ignored)))
+
+(defn project-grave
+  "The grave advisories of all the Clojure dependencies of `app-dir`, delivered or not."
+  [app-dir ignored]
+  (let [{:keys [delivered tools]} (clojure-deps app-dir)]
+    (grave (osv-found (into delivered tools)) ignored)))
+
+(defn fix-known?
+  "Does `advisory` name a version that fixes it?"
+  [advisory]
+  (boolean (some
+            #(contains? % "fixed")
+            (for [{:strs [ranges]} (get advisory "affected") {:strs [events]} ranges e events] e))))
 
 (defn classify
   "The advisories `found`, `{:dep :id :advisory}` each, split into `:accepted` (in `ignored`), `:blocking` (critical or
@@ -222,58 +358,136 @@
          (vec (npm-audit dir "--package-lock-only"))
          (finally (fs/delete-tree dir)))))
 
+(defn tool-grave
+  "The grave advisories of the `tool` of the chain at `version`, none when no public base follows it."
+  [ignored tool version]
+  (grave (if (= :specy tool)
+           (specy-npm-audit version)
+           (some-> (tool-dep tool version)
+                   vector
+                   osv-found))
+         ignored))
+
 (defn npm-classify
   "The advisories `found` in all the npm packages, split as `classify` does: those also in `delivered`, found without
-  the development packages, can block."
-  [found delivered ignored]
-  (let [delivered (set delivered)
-        {in true
-         out false}
-        (group-by #(contains? delivered %) found)]
-    (merge-with into
-                (classify in ignored (map #(str/split (:dep %) #" " 2) in))
-                (classify out ignored #{}))))
+  the development packages, and those of the packages `compiled` can block."
+  ([found delivered ignored] (npm-classify found delivered ignored #{}))
+  ([found delivered ignored compiled]
+   (let [delivered (set delivered)
+         {in true
+          out false}
+         (group-by #(or (contains? delivered %)
+                        (contains? compiled (first (str/split (:dep %) #" " 2))))
+                   found)]
+     (merge-with into
+                 (classify in ignored (map #(str/split (:dep %) #" " 2) in))
+                 (classify out ignored #{})))))
+
+(defn upgradable?
+  "May `bb deps` bring a fix of `found`? The one its advisory gives, or a later commit of specy, which publishes none."
+  [{:keys [specy? advisory]}]
+  (and (blocking? advisory) (or specy? (fix-known? advisory))))
+
+(defn chain-outputs
+  "The outputs the workflow « Vulnerabilities » reads: `fix`, whether `bb deps` may bring a fix of one of the advisories
+  `found` in the dependencies and the tools; `steps`, whether some third-party steps, `vulnerable-steps`, are to fix."
+  [found vulnerable-steps]
+  (str "fix="
+       (boolean (some upgradable? found))
+       "\nsteps="
+       (boolean (some #(blocking? (:advisory %)) vulnerable-steps))
+       "\n"))
+
+(defn- step-deps
+  "The third-party steps `used` whose version is known, as the dependencies OSV.dev is asked for."
+  [used]
+  (set
+   (for [{:keys [step version]} used :when (and step version)] [(str steps/prefix step) version])))
+
+(defn steps-to-fix
+  "The markdown of the third-party steps of `chain-dir` with a critical or high advisory that is not accepted, each with
+  the line to write; empty when none."
+  [chain-dir]
+  (let [ignored (read-ignored chain-dir)
+        used (steps/project-steps chain-dir)]
+    (steps/fixes-markdown (filter #(and (blocking? (:advisory %)) (not (contains? ignored (:id %))))
+                                  (osv-found (sort-by first (step-deps used))))
+                          used)))
 
 (defn vulns
   "Checks the dependencies of `app-dir` against the published vulnerabilities. Returns an exit code: 1 when a
-  dependency the project delivers, Maven or npm, has a critical or high one."
-  [{:keys [title errorln normalln uri-str]} app-dir]
-  (title "Known vulnerabilities of the dependencies")
-  (let [ignore-file (fs/path app-dir "vulns-ignore.edn")
-        ignored (if (fs/exists? ignore-file) (edn/read-string (slurp (str ignore-file))) {})
-        {:keys [delivered tools]} (clojure-deps app-dir)
-        fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
-                     (tool-versions/version-files app-dir))
-        {:keys [covered not-covered]} (chain-tools fixed-tools)
-        specy (some #(when (= :specy (:tool %)) (:version %)) fixed-tools)
-        tools (into tools covered)
-        deps (sort-by first (concat delivered tools))
-        found (for [[[n v] ids] (osv-ids deps)
-                    id ids]
-                {:dep (str n " " v)
-                 :id id
-                 :advisory (advisory id)})
-        npm? (fs/exists? (fs/path app-dir "package-lock.json"))
-        {:keys [accepted blocking warnings]}
-        (merge-with into
-                    (classify found ignored delivered)
-                    (when specy (classify (specy-npm-audit specy) ignored #{}))
-                    (when npm?
-                      (npm-classify (npm-audit app-dir) (npm-audit app-dir "--omit=dev") ignored)))
-        line (fn [{:keys [dep id advisory]}]
-               [(uri-str id) (severity advisory) "in" dep "-" (get advisory "summary")])]
-    (normalln (count delivered)
-              "delivered and"
-              (count tools)
-              "tool dependencies checked against OSV.dev, the tools of the chain included")
-    (when (seq not-covered)
-      (normalln "Not covered by OSV.dev, to follow by their updates:"
-                (str/join ", " (map #(str/join " " %) not-covered))))
-    (when npm? (normalln "npm packages, development ones included, checked by npm audit"))
-    (doseq [{:keys [id]
-             :as a}
-            accepted]
-      (apply normalln "Accepted:" (concat (line a) ["-" (get ignored id)])))
-    (doseq [a warnings] (apply normalln "Warning:" (line a)))
-    (doseq [a blocking] (apply errorln "Vulnerable:" (line a)))
-    (if (seq blocking) build-exit-codes/general-errors build-exit-codes/ok)))
+  dependency the project delivers, Maven or npm, has a critical or high one. In GitHub Actions, writes the
+  [[chain-outputs]] of the step.
+
+  Options:
+  - `:compiled`: the dependencies kept among the tools but compiled in a file the project delivers, delivered with all
+    they bring: `{:clojure {:cljs-deps [\"reagent/reagent\"]} :npm [\"react\" \"react-dom\"]}`, those of an alias of
+    `deps.edn` and those of `package.json`;
+  - `:aliases`: the aliases of `deps.edn` the delivered jar is built with;
+  - `:chain-dir`: the directory holding `.github`, `app-dir` by default."
+  ([printers app-dir] (vulns printers app-dir {}))
+  ([{:keys [title errorln normalln uri-str]}
+    app-dir
+    {:keys [chain-dir compiled]
+     :or {chain-dir app-dir}
+     :as options}]
+   (title "Known vulnerabilities of the dependencies")
+   (let [ignored (read-ignored app-dir)
+         {:keys [delivered tools]} (clojure-deps app-dir options)
+         fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
+                      (tool-versions/version-files chain-dir))
+         {:keys [covered not-covered]} (chain-tools fixed-tools)
+         specy (some #(when (= :specy (:tool %)) (:version %)) fixed-tools)
+         used-steps (steps/project-steps chain-dir)
+         third-party (step-deps used-steps)
+         ;; specy is no package of a public base: its npm packages are audited
+         tools (into tools (remove #(= "specy" (first %))) covered)
+         found (osv-found (sort-by first (concat delivered tools third-party)))
+         npm? (fs/exists? (fs/path app-dir "package-lock.json"))
+         npm-compiled (when (seq (:npm compiled))
+                        (npm-with-dependencies (json/parse-string
+                                                (slurp (str (fs/path app-dir "package-lock.json"))))
+                                               (:npm compiled)))
+         specy-found (when specy (map #(assoc % :specy? true) (specy-npm-audit specy)))
+         {:keys [accepted blocking warnings]} (merge-with into
+                                                          (classify found ignored delivered)
+                                                          (classify specy-found ignored #{})
+                                                          (when npm?
+                                                            (npm-classify (npm-audit app-dir)
+                                                                          (npm-audit app-dir
+                                                                                     "--omit=dev")
+                                                                          ignored
+                                                                          (or npm-compiled #{}))))
+         line (fn [{:keys [dep id advisory]}]
+                [(uri-str id) (severity advisory) "in" dep "-" (get advisory "summary")])
+         unknown (concat (map #(str/join " " %) not-covered)
+                         (distinct (for [{:keys [step version uses]} used-steps
+                                         :when (not (and step version))]
+                                     uses)))]
+     (normalln (count delivered)
+               "delivered dependencies,"
+               (count tools)
+               "tools and"
+               (count third-party)
+               "third-party steps of the chain checked against OSV.dev")
+     (when (seq unknown)
+       (normalln "Not covered by OSV.dev, to follow by their updates:" (str/join ", " unknown)))
+     (when npm? (normalln "npm packages, development ones included, checked by npm audit"))
+     (doseq [{:keys [id]
+              :as a}
+             accepted]
+       (apply normalln "Accepted:" (concat (line a) ["-" (get ignored id)])))
+     (doseq [a warnings] (apply normalln "Warning:" (line a)))
+     (doseq [a blocking] (apply errorln "Vulnerable:" (line a)))
+     (when-let [output (System/getenv "GITHUB_OUTPUT")]
+       (spit output
+             (let [open (remove #(contains? ignored (:id %)) (concat found specy-found))]
+               (chain-outputs (remove :step open) (filter :step open)))
+             :append
+             true))
+     (if (seq blocking) build-exit-codes/general-errors build-exit-codes/ok))))
+
+(defn -main
+  "Prints [[steps-to-fix]] of the directory given, the current one by default."
+  [& [chain-dir]]
+  (let [markdown (steps-to-fix (or chain-dir "."))] (when (seq markdown) (println markdown))))

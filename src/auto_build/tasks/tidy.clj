@@ -71,11 +71,13 @@
   "Checks the repository `app-dir` is clean: its integration branch is `integration`, its branches are `integration`
   and `kept` ones; and that it conforms to the socle (`auto-build.tasks.socle-registry/findings`). With the internal `:consumers` and the `:coordinate` of the project, those of
   `auto-build.tasks.deploy/deploy`, a release waiting for its consumers is told apart from what is left in the
-  project; the work is not over yet, so it fails too. Returns an exit code."
+  project; the work is not over yet, so it fails too. A consumer badly declared, or not
+  declared, is told (`auto-build.tasks.deploy/declaration-gaps`). Returns an exit code."
   ([printers app-dir integration kept] (tidy printers app-dir integration kept {}))
   ([{:keys [title normalln errorln]} app-dir integration kept release]
    (title "Repository clean, the work over")
    (let [socle-findings (future (socle-registry/findings app-dir))
+         consumers-gaps (future (build-deploy/read-declaration-gaps app-dir release))
          {:keys [runs]
           :as fs}
          (repo-state/facts app-dir integration)
@@ -83,7 +85,8 @@
          found (concat (repo-state/findings (cond-> fs
                                               pending repo-state/without-release)
                                             (cons integration kept))
-                       @socle-findings)]
+                       @socle-findings
+                       (for [gap @consumers-gaps] ["consumers" gap]))]
      (doseq [[level text detail] (report found pending)]
        (apply (if (= :ok level) normalln errorln) (remove nil? [text detail])))
      (if (or (seq found) pending) build-exit-codes/general-errors build-exit-codes/ok))))

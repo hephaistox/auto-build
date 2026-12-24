@@ -103,8 +103,12 @@
                                                              "docs/duck.png"
                                                              ["docs/duck.png" "img/logo.png"]
                                                              "missing.md"
+                                                             "tool-versions.env"
                                                              "LICENSE"]}}))
     (spit (str (fs/path root "auto_core" "LICENSE")) "license")
+    (spit (str (fs/path root "auto_core" "tool-versions.env")) "# Shared\nBB_VERSION=2\n")
+    (spit (str (fs/path project "tool-versions.env"))
+          "# Shared\nBB_VERSION=1\n# Of the project\nCHROME_VERSION=3\n")
     (let
       [{:keys [out]}
        (th/run-bb
@@ -115,7 +119,10 @@
         "REQ-DEV-007 Each listed file is copied from the sibling project to the same path, or to the target"
         (is (= "zprint" (slurp (str (fs/path project ".zprintrc")))))
         (is (= "duck" (slurp (str (fs/path project "docs" "duck.png")))))
-        (is (= "duck" (slurp (str (fs/path project "img" "logo.png"))))))
+        (is (= "duck" (slurp (str (fs/path project "img" "logo.png")))))
+        (is (= "# Shared\nBB_VERSION=2\n# Of the project\nCHROME_VERSION=3\n"
+               (slurp (str (fs/path project "tool-versions.env"))))
+            "an env file keeps the variables only the project sets"))
       (testing
         "REQ-DEV-009 A failing copy names the source and the target, and the next files are copied"
         (is (str/includes? out

@@ -1,23 +1,26 @@
 name: Dependencies up to date
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
-# `main` points at the `main` of its dependencies (auto-build:REQ-MNT-001, auto-build:REQ-MNT-011): before a pull request is
-# merged on main, and on main itself, `bb deps-check` fails when a hephaistox pin is behind the main of
-# its repository, a hephaistox dependency is local, shadow-cljs differs between npm and clojure, or the specs cite
-# a requirement of the socle its main does not define (auto-build:REQ-MNT-013). A work branch is free to pin a given
-# commit or a local directory: it is told, not blocked. On la, the branch of an application before production, a late
-# pin is only told.
+# The integration branch, the default one (main, la for an application), points at the `main` of its dependencies
+# (auto-build:REQ-MNT-001, auto-build:REQ-MNT-011, socle:REQ-MAJ-009): towards it, `bb deps-check` fails when a hephaistox
+# pin is behind the main of its repository, a hephaistox dependency is local, shadow-cljs differs between npm and
+# clojure, or the specs cite a requirement of the socle its main does not define (auto-build:REQ-MNT-013). Go towards it:
+# itself, a pull request to it, and the branches proposing a commit (ship/, deps/, dependabot/). Another branch is free to
+# pin a given commit or a local directory: it is told at each push, not blocked.
 # The conformity registry to the socle (specs/socle.edn) is checked too, on every branch, la included: a requirement
 # of the socle not classified, or a gap without an open issue, fails (auto-build:REQ-MNT-016 to 018). Once a week,
 # and on the default branch, its requirements to classify are listed in one issue, closed when none is left (auto-build:REQ-MNT-020):
 # a change of the socle triggers nothing in the projects, the week catches it.
 # « Dependencies » and « Dependabot merge » start it on the branch they integrate (.github/scripts/integrate.sh). It runs
 # by hand too.
+# On the default branch, the third-party steps of the chain with a vulnerability are listed in one issue too, each with the
+# line to write (auto-build:REQ-MNT-027), closed when none is left; « Vulnerabilities » starts it when it finds one.
 on:
   workflow_dispatch:
   pull_request:
     branches: [main, la]
   push:
-    branches: [main, la]
+    # not the published documentation, which is no work
+    branches: ['**', '!gh-pages']
   schedule:
     - cron: '0 6 * * 1'
 jobs:
@@ -58,7 +61,7 @@ jobs:
         # The socle is public (hephaistox/auto-socle): the runner has no ssh key, it reads it over https, without
         # secret (auto-build:REQ-MNT-013)
         run: git config --global url."https://github.com/hephaistox/auto-socle.git".insteadOf "git@github.com:hephaistox/auto-socle.git"
-      - name: Dependencies up to date for main
+      - name: Dependencies up to date for the integration branch
         env:
           # to read whether the issue of a gap is open (auto-build:REQ-MNT-018)
           GH_TOKEN: ${{ github.token }}
@@ -101,4 +104,33 @@ jobs:
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "Toutes les exigences du socle sont classées."
+          fi
+      - name: Issue of the third-party steps to fix
+        # Kept up to date even when the check fails; untouched when the vulnerabilities can't be read
+        # (auto-build:REQ-MNT-027)
+        if: >-
+          always() &&
+          (github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Étapes tierces de la chaîne à corriger"
+          if ! bb -m auto-build.tasks.vulns > "$RUNNER_TEMP/steps.md"; then
+            echo "::warning::The third-party steps to fix can't be listed, the issue is left as it is"
+            exit 0
+          fi
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+                     -q ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -s "$RUNNER_TEMP/steps.md" ]; then
+            { echo "Étapes tierces des workflows qui ont une vulnérabilité publiée, critique ou haute. Aucun robot ne peut les"
+              echo "changer (socle:REQ-MAJ-008) : la ligne à écrire est donnée pour chacune."
+              echo
+              cat "$RUNNER_TEMP/steps.md"; } > "$RUNNER_TEMP/steps-body.md"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$RUNNER_TEMP/steps-body.md"
+            else
+              gh issue create --title "$title" --body-file "$RUNNER_TEMP/steps-body.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "Aucune étape tierce n'a plus de vulnérabilité publiée critique ou haute."
           fi
