@@ -22,17 +22,22 @@
                          "hephaistox/himalaya"
                          "hephaistox/monorepo"]
              :not-awaited {"hephaistox/auto-js" "set aside, see the README of the monorepo"}})
+          (def test-dirs
+            {:source-dirs ["src"]
+             :test-dirs ["test/unit"]
+             :resource-dirs ["test/resources"]})
           ;; The path of a commit, read by claude-ship
           (def path
             {:kind :library
              :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
              :release release-consumers}))
   :requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
-  bb-test {:doc "Run the tests under babashka, the platform of the tasks"
-           :requires [[auto-build.tasks.bb-test :as build-bb-test]
-                      [auto-build.echo :refer [level1-header]]]
-           :task (-> (build-bb-test/bb-test level1-header "." ["test/unit"] ["test/resources"])
-                     exit)}
+  bb-test
+  {:doc
+   "Run the tests; a long one only if what it depends on changed since the last validated commit"
+   :requires [[auto-build.tasks.bb-test :as build-bb-test] [auto-build.echo :refer [level1-header]]]
+   :task (-> (build-bb-test/bb-test level1-header "." test-dirs)
+             exit)}
   bp {:doc "Fast tests before pushing, run by claude-ship: the rest is tested on GitHub"
       :task (do (shell "bb format") (shell "bb lint") (shell "bb test"))}
   claude-release
@@ -53,15 +58,6 @@
                                      [".cpcache" ".shadow-cljs"]
                                      (current-task))
                    exit)}
-  clj-test {:doc "Run clojure test"
-            :requires [[auto-build.tasks.clj-test :as build-clj-test]
-                       [auto-build.echo :refer [level1-header]]]
-            :task (-> (build-clj-test/clj-test level1-header
-                                               "."
-                                               "clj-test-runner:for-clj-repl"
-                                               (current-task)
-                                               ["test-unit"])
-                      exit)}
   deploy
   {:doc
    "Publish a version, by the Release workflow: candidate <v>-rc.<n> first, then <v> on its commit"
@@ -101,12 +97,10 @@
           :task (-> (task-format/format level1-header "." (current-task))
                     exit)}
   gha
-  {:doc "Every test, exactly what the workflow « Commit validation » runs: a new one is added here"
+  {:doc
+   "Every test of a commit, exactly what the workflow « Commit validation » runs: a new one is added here"
    :requires [[auto-build.tasks.gha :as gha] [auto-build.echo :refer [level1-header]]]
-   :task (exit (gha/gha
-                level1-header
-                "."
-                ["bb lint" "bb clj-test test-unit -v" "bb bb-test" "bb deps-used" "bb resources"]))}
+   :task (exit (gha/gha level1-header "." ["bb lint" "bb bb-test" "bb deps-used" "bb resources"]))}
   heph-info {:doc "Hephaistox project info"
              :requires [[auto-build.tasks.heph-info :as heph-info]
                         [auto-build.echo :refer [level1-header]]]
@@ -135,7 +129,12 @@
    :task (-> (socle-registry/pending level1-header "." (current-task))
              exit)}
   test {:doc "Fast tests: the Clojure ones"
-        :task (shell "bb clj-test all")}
+        :task (shell "bb bb-test")}
+  test-long
+  {:doc "Run every long test, whatever changed: once a week, by the workflow « Long tests »"
+   :requires [[auto-build.tasks.bb-test :as build-bb-test] [auto-build.echo :refer [level1-header]]]
+   :task (-> (build-bb-test/bb-test level1-header "." (assoc test-dirs :long-only? true))
+             exit)}
   tidy
   {:doc
    "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green, the socle followed"

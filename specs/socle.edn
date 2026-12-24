@@ -5,14 +5,14 @@
    {:titre "Code indépendant de la technologie"
     :statut :tenue
     :preuve
-    "Test ci-test/jvm-test ; relecture du 2026-12-23 de src/ : un seul code pour la JVM et babashka, chaque outil externe dans son espace de noms de tasks/"
+    "Test ci-test/babashka-test ; relecture du 2026-12-23 de src/ : chaque outil externe dans son espace de noms de tasks/"
     :le "2026-12-23"
     :lu "88da171b8213"}
    "REQ-BIB-002"
    {:titre "Même comportement sur chaque plateforme"
     :statut :tenue
     :preuve
-    "bb gha, dans commit_validation.yml : bb clj-test puis bb bb-test, qui charge chaque *_test.clj de test/unit"
+    "Une seule plateforme visée, babashka (REQ-NFR-001) : bb bb-test, dans bb gha, y lance chaque *_test.clj de test/unit, les longs quand leur code change et chaque semaine (REQ-QUA-014)"
     :le "2026-12-23"
     :lu "8d7e85805ea6"}
    "REQ-BIB-003"
@@ -205,7 +205,7 @@
    {:titre "Dépendances utilisées seulement"
     :statut :tenue
     :preuve
-    "bb deps-used, dans bb gha, pour nrepl et tools.cli ; relecture du 2026-12-23 des alias de deps.edn (antq, test-runner, codox, for-clj-repl, test-unit), chacun appelé par une tâche"
+    "bb deps-used, dans bb gha, pour nrepl et tools.cli ; relecture du 2026-12-23 des alias de deps.edn (antq, codox, for-clj-repl, test-unit), chacun appelé par une tâche"
     :le "2026-12-23"
     :lu "6e1ec0036c51"}
    "REQ-DPT-004"

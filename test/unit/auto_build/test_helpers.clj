@@ -51,25 +51,43 @@
                        :err err-stream})))
     out-stream))
 
+(defn- new-git-repo
+  "A temporary git repository on branch `main`, with an identity, a first commit and, when `remote?`, a bare
+  `origin` it tracks. Returns its directory."
+  [remote?]
+  (let [dir (temp-dir)]
+    (git dir "init" "-q" "-b" "main")
+    (git dir "config" "user.name" "test")
+    (git dir "config" "user.email" "test@example.invalid")
+    (git dir "config" "commit.gpgsign" "false")
+    (git dir "config" "tag.gpgsign" "false")
+    (spit (str (fs/path dir "README.md")) "test")
+    (git dir "add" ".")
+    (git dir "commit" "-q" "-m" "init")
+    (when remote?
+      (let [remote (str (fs/path (temp-dir) "origin.git"))]
+        (git "." "init" "-q" "--bare" "-b" "main" remote)
+        (git dir "remote" "add" "origin" remote)
+        (git dir "push" "-q" "-u" "origin" "main")))
+    dir))
+
+(def ^:private models
+  "The repositories [[git-repo]] copies, made once: copying is faster than running git again."
+  {false (delay (new-git-repo false))
+   true (delay (new-git-repo true))})
+
 (defn git-repo
   "A temporary git repository on branch `main`, with an identity, a first commit and, when `remote?`, a bare
   `origin` it tracks. Returns its directory."
   ([] (git-repo false))
   ([remote?]
-   (let [dir (temp-dir)]
-     (git dir "init" "-q" "-b" "main")
-     (git dir "config" "user.name" "test")
-     (git dir "config" "user.email" "test@example.invalid")
-     (git dir "config" "commit.gpgsign" "false")
-     (git dir "config" "tag.gpgsign" "false")
-     (spit (str (fs/path dir "README.md")) "test")
-     (git dir "add" ".")
-     (git dir "commit" "-q" "-m" "init")
+   (let [model @(models (boolean remote?))
+         dir (temp-dir)]
+     (fs/copy-tree model dir {:replace-existing true})
      (when remote?
        (let [remote (str (fs/path (temp-dir) "origin.git"))]
-         (git "." "init" "-q" "--bare" "-b" "main" remote)
-         (git dir "remote" "add" "origin" remote)
-         (git dir "push" "-q" "-u" "origin" "main")))
+         (fs/copy-tree (first (git model "remote" "get-url" "origin")) remote)
+         (git dir "remote" "set-url" "origin" remote)))
      dir)))
 
 (defn remote-of [dir] (first (git dir "remote" "get-url" "origin")))
@@ -100,7 +118,7 @@
 
 (defmacro with-no-cli-args
   "Runs `body` as if the command line was empty: the tasks parse their options when their namespace is loaded, and
-  under the JVM test runner the command line holds the runner options. `cli-opts-vars` are the `cli-opts` of the
+  under a test runner the command line holds the options of the runner. `cli-opts-vars` are the `cli-opts` of the
   tested tasks."
   [cli-opts-vars & body]
   `(binding [*command-line-args* nil]

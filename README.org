@@ -26,7 +26,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Integrate a pull request by the script of the version pinned, for a project that does not copy it (`bb -m auto-build.tasks.integrate "$PR"`)
 - Check that each link to another site, in what a project deploys, answers (`links`)
 - Check the conformity of the project to the socle, its registry `specs/socle.edn` (`deps-check`, `socle`)
-- Test (clj in the JVM and under babashka, cljs on node and in the browser), lint and format project code, the fast tests before pushing (`bp`), all of them in one task that the chain runs as is (`gha`)
+- Test (clj in the JVM, or under babashka with each namespace in its own process and the long ones only when what they depend on changed, cljs on node and in the browser), lint and format project code, the fast tests before pushing (`bp`), all of them in one task that the chain runs as is (`gha`)
 - Run the Clojure examples of the org documentation and check their results (`examples`)
 - Standardize repl
 - Publish a version, by the `release.yml` workflow only: a candidate `<v>-rc.<n>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, a label the repository must have, pull request, workflow not green), then `<v>` on its commit once every internal consumer pins it on its `main`, validated, the production of an application included (`deploy`). The project declares them all, `:consumers`, written `owner/name`, and `:not-awaited`, those a final version does not wait for, each with its reason
@@ -39,7 +39,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 
 * How a project uses it
 - Its `bb.edn` pins auto-build by git sha, always the last commit of `main`: the CI checks it on each push, and refuses a late one towards the integration branch (`main`, `la` for an application), a pull request to it or a `ship/` branch.
-- The tasks have the same names in every project: `bb try` (what is tried by hand), `bb bp` (`bb format`, `bb lint`, `bb test`), `bb gha` (every test, exactly what « Commit validation » runs), `bb deps-check`, `bb vulns`, `bb claude-ship`.
+- The tasks have the same names in every project: `bb try` (what is tried by hand), `bb bp` (`bb format`, `bb lint`, `bb test`), `bb gha` (every test of a commit, exactly what « Commit validation » runs), `bb deps-check`, `bb vulns`, `bb claude-ship`.
 - Its registry `specs/socle.edn` classifies every requirement of the socle: `bb deps-check` refuses one not classified, or a gap without an open issue.
 - It assembles its own tasks in its `bb.edn`, with its directories, aliases and branches: auto-build gives high level functions, no template nor structure.
 - `bb <task> -h` prints the help of a task; a wrong use returns the code 2.

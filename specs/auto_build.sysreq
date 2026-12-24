@@ -314,22 +314,38 @@ requirements "Qualité du code" scoped-to Qualite {
     priority should
 
   REQ-QUA-012 "Tests sous babashka" : event-driven
-    source "AC-007-05 ; socle:REQ-BIB-002 ; code : src/auto_build/tasks/bb_test.clj, bb.edn:gha"
-    :: "Les tâches tournent sous babashka, les tests Clojure en JVM : une différence de comportement ne se voit que si
-        les mêmes tests tournent aussi sous babashka, dans le processus de la tâche"
-    "Quand un développeur lance les tests sous babashka, auto-build doit charger chaque espace de noms de test des
-     répertoires donnés et en exécuter les tests sous babashka, puis terminer avec le code 0 s'ils réussissent tous,
-     1 sinon."
+    source "AC-007-05 ; socle:REQ-BIB-002 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/bb_test.clj, bb.edn:bb-test"
+    :: "Les tâches tournent sous babashka, et là seulement (REQ-NFR-001) : c'est là que leurs tests tournent. Chaque espace
+        de noms a son processus, car certains tests remplacent des fonctions pour tout le processus ; plusieurs
+        tournent à la fois, pour attendre moins"
+    "Quand un développeur ou la chaîne lance les tests sous babashka, auto-build doit exécuter chaque espace de noms de
+     test des répertoires donnés dans son propre processus babashka, plusieurs à la fois, puis terminer avec le code 0
+     s'ils réussissent tous, et sinon avec le code 1 en nommant ceux qui échouent."
     priority must
 
   REQ-QUA-013 "Tests de la chaîne lancés par une seule tâche" : event-driven
-    source "AC-008-02 ; décision d'Anthony Caumond du 2026-12-23 ; code : src/auto_build/tasks/gha.clj:gha, .github/workflows/commit_validation.yml"
+    source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-23 et du 2026-12-24 ; code : src/auto_build/tasks/gha.clj:gha, .github/workflows/commit_validation.yml"
     :: "Le workflow « Commit validation » ne lance que bb gha : on refait sur le poste, à l'identique, ce que fait
-        GitHub, pour tout commit, quels que soient les fichiers touchés. Un nouveau test s'ajoute dans le bb gha du projet, jamais dans le workflow. Ses parties, quand il en
-        a, tournent côte à côte dans la chaîne (bb gha <partie>) et l'une après l'autre sur le poste"
-    "Quand un développeur ou la chaîne lance tous les tests d'un projet, auto-build doit vérifier que le formatage ne
+        GitHub pour un commit, quels que soient les fichiers touchés. Un nouveau contrôle s'ajoute dans le bb gha du
+        projet, jamais dans le workflow. Un test peut être décalé hors du commit, dans un autre workflow (REQ-QUA-014).
+        Ses parties, quand il en a, tournent côte à côte dans la chaîne (bb gha <partie>) et l'une après l'autre sur le
+        poste"
+    "Quand un développeur ou la chaîne lance tous les tests d'un commit, auto-build doit vérifier que le formatage ne
      réécrit aucun fichier, puis lancer chaque contrôle donné par le projet, en s'arrêtant au premier échec et en le nommant."
     priority must
+
+  REQ-QUA-014 "Tests longs hors du chemin critique" : state-driven
+    depends-on REQ-QUA-012
+    source "AC-008-02 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/bb_test.clj:unchanged?, .github/workflows/long_tests.yml"
+    :: "Un test long (^:long dans son espace de noms) refait à chaque commit, sur un code identique, fait attendre sans rien
+        apprendre. Ce dont il dépend est lu dans le code, pas tenu à la main : son fichier, ceux des espaces de noms
+        qu'il nomme, de proche en proche, les ressources de test, bb.edn, deps.edn et les versions des outils. La
+        comparaison se fait avec le dernier commit validé de main, pas avec le précédent : un échec n'est pas oublié au
+        commit suivant. GitHub ne répondant pas, le test est lancé. Une fois par semaine, « Long tests » les lance
+        tous : ce qui change hors du dépôt est vu"
+    "Tant que rien de ce dont dépend un test long n'a changé depuis le dernier commit de main validé, auto-build doit le
+     nommer sans le lancer avec les tests d'un commit, et doit le lancer une fois par semaine."
+    priority should
 }
 
 // -----------------------------------------------------------------------------
@@ -491,7 +507,7 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
         (REQ-MNT-016). Ici, ses seuls paramètres ; ses dérogations sont listées dans le registre, avec leur raison. Chaque paramètre est tenu par son exigence :
         REQ-NFR-001 (socle:REQ-BIB-001), REQ-NFR-008 (socle:REQ-CHD-012), REQ-NFR-009 (socle:REQ-CHD-011), le fichier
         LICENSE (socle:REQ-DPT-002). Vérifiée hors test : par ces exigences et à la relecture"
-    "auto-build doit appliquer le socle avec pour paramètres les plateformes babashka et JVM, les outils de sa chaîne
+    "auto-build doit appliquer le socle avec pour paramètres la seule plateforme babashka, les outils de sa chaîne
      à une version fixée dans son dépôt et la licence EPL-2.0."
     priority must
 
@@ -1316,11 +1332,12 @@ requirements "Environnement de développement" scoped-to Developpement {
 requirements "Exigences non fonctionnelles" scoped-to Execution {
   prd-source "auto_build.prd"
 
-  REQ-NFR-001 "Exécution sous babashka et en JVM" : ubiquitous
-    source "Constraint: Exécution sous babashka ; code : deps.edn:for-clj-repl"
-    :: "Les tâches tournent sous babashka ; leur code se charge aussi dans un REPL Clojure pour être testé"
-    "auto-build doit pouvoir être chargé sous babashka et sous Clojure JVM, avec babashka/fs, babashka/process,
-     cheshire, hiccup et nextjournal/markdown, que babashka embarque, comme seules dépendances supplémentaires en JVM."
+  REQ-NFR-001 "Exécution sous babashka" : ubiquitous
+    source "Constraint: Exécution sous babashka ; décision d'Anthony Caumond du 2026-12-24 ; code : bb.edn"
+    :: "Aucun projet ne charge auto-build ailleurs que dans son bb.edn : babashka est la seule plateforme visée et testée.
+        codox et le REPL de développement chargent ce code sur la JVM, avec l'alias :for-clj-repl : c'est un outillage, pas
+        une plateforme promise"
+    "auto-build doit s'exécuter sous babashka."
     priority must
 
   REQ-NFR-004 "Mémoire bornée des sorties" : ubiquitous

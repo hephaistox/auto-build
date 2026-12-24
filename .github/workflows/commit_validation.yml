@@ -15,6 +15,8 @@ jobs:
   clojure:
     permissions:
        contents: read
+       # the last validated commit, to know which long tests can be left out (REQ-QUA-014)
+       actions: read
     strategy:
       matrix:
         os: [ubuntu-24.04]
@@ -83,6 +85,8 @@ jobs:
       - name: bb gha
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a failing test is not (REQ-NFR-009, socle:REQ-CHD-011)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           for attempt in 1 2 3; do

@@ -339,13 +339,13 @@ product "auto-build" {
           AC-007-02 "Les tests ClojureScript sous Node sont compilés et exécutés pour les builds de test Node retenus ; un test en échec fait échouer la tâche"
           AC-007-03 "Les tests ClojureScript dans le navigateur sont lancés en surveillance pour les builds de test navigateur retenus"
           AC-007-04 "Les alias possibles sont lus dans deps.edn pour Clojure et dans shadow-cljs.edn pour ClojureScript"
-          AC-007-05 "Les tests Clojure tournent aussi sous babashka, la plateforme des tâches"
+          AC-007-05 "Les tests d'auto-build tournent sous babashka, la plateforme des tâches"
         }
       }
       US-008 "En tant que mainteneur, je veux une commande qui fasse avant le push ce que fera la CI, afin d'échouer vite et en local." {
         acceptance-criteria {
-          AC-008-01 "Une commande enchaîne formatage, lint et tests rapides, jusqu'au premier échec ; la CI lance tous les tests"
-          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI avec des versions d'outils fixées, par une seule tâche, bb gha, que l'on peut lancer à l'identique sur le poste ; aucun fichier n'en est exempté"
+          AC-008-01 "Une commande enchaîne formatage, lint et tests rapides, jusqu'au premier échec ; la CI lance tous les tests du commit"
+          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI avec des versions d'outils fixées, par une seule tâche, bb gha, que l'on peut lancer à l'identique sur le poste ; aucun fichier n'en est exempté ; un test long dont le code n'a pas changé est décalé à une fois par semaine"
           AC-008-03 "La CI échoue si le code poussé n'était pas déjà formaté"
         }
       }
@@ -683,9 +683,9 @@ product "auto-build" {
     threatens "Une seule chaîne pour tous les projets"
   }
 
-  // Source : deps.edn (:for-clj-repl), bb.edn
+  // Source : bb.edn
   constraint "Exécution sous babashka" {
-    statement "Les tâches tournent sous babashka et leur code doit aussi se charger en Clojure JVM pour être testé au REPL"
+    statement "Les tâches tournent sous babashka, seule plateforme visée"
     source technical
     constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-008", "FEAT-009", "FEAT-010"
   }

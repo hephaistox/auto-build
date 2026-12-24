@@ -203,7 +203,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     // Conteneurs
     // -------------------------------------------------------------------------
     container BibliothequeDeTaches :: "Code d'auto-build (src/auto_build), chargé par le bb.edn du projet consommateur"
-        technology "Clojure sous babashka ; aussi chargeable en JVM avec babashka/fs et babashka/process"
+        technology "Clojure sous babashka"
         satisfies [REQ-NFR-001, REQ-NFR-006] {
 
       component Taches :: "tasks/ : une tâche par espace de noms ; chacune analyse ses options, enchaîne ses étapes et rend un code de sortie"

@@ -1,25 +1,29 @@
 (ns auto-build.ci-test
   "The CI chain of auto-build, whose workflows are copied in every hephaistox project."
   (:require
+   [auto-build.tasks.bb-test :as build-bb-test]
    [auto-build.tasks.docs]
-   [auto-build.test-helpers :as th]
-   [babashka.fs             :as fs]
-   [babashka.process        :as p]
-   [clojure.edn             :as edn]
-   [clojure.string          :as str]
-   [clojure.test            :refer [deftest is testing]]))
+   [auto-build.test-helpers  :as th]
+   [babashka.fs              :as fs]
+   [babashka.process         :as p]
+   [clojure.edn              :as edn]
+   [clojure.string           :as str]
+   [clojure.test             :refer [deftest is testing]]))
 
 (defn- workflow [file] (slurp (str ".github/workflows/" file)))
 
 (defn- includes-all? [s parts] (every? #(str/includes? s %) parts))
 
-(deftest jvm-test
-  (testing
-    "REQ-NFR-001 In the JVM, the only additional dependencies are libraries built in babashka"
-    (is (= #{'babashka/fs 'babashka/process 'cheshire/cheshire 'hiccup/hiccup
-             'io.github.nextjournal/markdown}
-           (set (keys (get-in (edn/read-string (slurp "deps.edn"))
-                              [:aliases :for-clj-repl :extra-deps])))))))
+(deftest babashka-test
+  (testing "REQ-NFR-001 Each namespace of auto-build loads under babashka, tested or not"
+    (doseq [n (keys (build-bb-test/sources "." ["src"]))] (is (nil? (require n)) n))))
+
+(deftest long-tests-test
+  (testing "REQ-QUA-014 the long tests are all run once a week, by their own workflow"
+    (is (includes-all? (workflow "long_tests.yml") ["cron: '0 7 * * 1'" "bb test-long"])))
+  (testing "REQ-QUA-014 the chain can read the last validated commit"
+    (is (includes-all? (workflow "commit_validation.yml")
+                       ["actions: read" "GH_TOKEN: ${{ github.token }}" "fetch-depth: 0"]))))
 
 (deftest commit-validation-test
   (let [wf (workflow "commit_validation.yml")]
@@ -38,7 +42,7 @@
              (set (map second (re-seq #"(?<![\w`])bb ([a-z][\w-]*)(?= 2>&1| &&)" wf)))))
       (let [tasks (:tasks (edn/read-string (slurp "bb.edn")))
             gha (pr-str (get tasks 'gha))]
-        (is (includes-all? gha ["bb lint" "bb clj-test" "bb bb-test" "bb deps-used"]))
+        (is (includes-all? gha ["bb lint" "bb bb-test" "bb deps-used" "bb resources"]))
         (is (= '(do (shell "bb format") (shell "bb lint") (shell "bb test"))
                (get-in tasks ['bp :task])))))
     (testing "REQ-SOC-002 a new push stops the validation of the former one, never a publication"
@@ -85,6 +89,7 @@
    "dependabot_merge.yml"
    "deps_check.yml"
    "docs.yml"
+   "long_tests.yml"
    "release.yml"
    "vulnerabilities.yml"])
 

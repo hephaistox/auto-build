@@ -158,5 +158,4 @@
       (is (= '(do (shell "bb format") (shell "bb lint") (shell "bb test"))
              (get-in tasks ['bp :task]))
           "shell stops the task at the first non zero exit code")
-      (is (= '(shell "bb clj-test all") (get-in tasks ['test :task]))
-          "All Clojure tests are run"))))
+      (is (= '(shell "bb bb-test") (get-in tasks ['test :task])) "All Clojure tests are run"))))

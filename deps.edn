@@ -2,10 +2,6 @@
  {:antq {:deps {com.github.liquidz/antq {:mvn/version "2.11.1276"}
                 org.slf4j/slf4j-nop {:mvn/version "2.0.20"}}
          :main-opts ["-m" "antq.core"]}
-  :clj-test-runner {:exec-fn cognitect.test-runner.api/test
-                    :extra-deps {com.cognitect/test-runner
-                                 {:git/url "https://github.com/cognitect-labs/test-runner"
-                                  :sha "3f288f1f16d167723ad87cc35b1dfee3c1681e10"}}}
   :codox {:exec-args
           {:description "`auto-build` is a library to ease project cicd: build, test, deployment..."
            :doc-paths ["docs/codox"]
@@ -14,15 +10,14 @@
            :source-uri "https://github.com/hephaistox/auto-build/blob/{version}/{filepath}#L{line}"}
           :exec-fn codox.main/generate-docs
           :extra-deps {codox/codox {:mvn/version "0.10.8"}}}
-  :for-clj-repl {:doc "Dependencies necessary to use bb in clojure"
+  :for-clj-repl {:doc "Libraries built in babashka, for what runs on the JVM: codox and the REPL"
                  :extra-deps {babashka/fs {:mvn/version "0.5.35"}
                               babashka/process {:mvn/version "0.6.27"}
                               cheshire/cheshire {:mvn/version "6.2.1"}
                               hiccup/hiccup {:mvn/version "2.0.0"}
                               io.github.nextjournal/markdown {:mvn/version "0.7.232"}}}
   :test-unit {:extra-deps {org.clojure/test.check {:mvn/version "1.1.3"}}
-              :extra-paths ["test/unit" "test/resources"]
-              :main-opts ["-m" "cognitect.test-runner" "-r" ".*-test.*" "-d" "test/unit"]}}
+              :extra-paths ["test/unit" "test/resources"]}}
  :deps {nrepl/nrepl {:mvn/version "1.8.0"}
         org.clojure/tools.cli {:mvn/version "1.4.256"}}
  :mvn/repos {"central" {:url "https://maven-central.storage-download.googleapis.com/maven2/"}

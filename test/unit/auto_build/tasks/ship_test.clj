@@ -1,4 +1,4 @@
-(ns auto-build.tasks.ship-test
+(ns ^:long auto-build.tasks.ship-test
   (:require
    [auto-build.tasks.deploy :as build-deploy]
    [auto-build.tasks.ship   :as sut]

@@ -4,7 +4,7 @@ stack: clojure
 
 conventions:
   rootNamespace: auto-build
-  runtime: babashka            # chargé par le bb.edn des projets ; aussi chargeable en JVM (alias :for-clj-repl)
+  runtime: babashka            # chargé par le bb.edn des projets, seule plateforme visée
   build: deps-edn
   namespaces:                  # un espace de noms par tâche ou par outil
     taches: auto-build.tasks.<tache>
@@ -40,7 +40,7 @@ libraries:
   repl:               { lib: nrepl/nrepl, version: "1.8.0" }
   fichiers:           { lib: babashka/fs, version: "0.5.34", portee: "alias :for-clj-repl (intégrée à babashka)" }
   processus:          { lib: babashka/process, version: "0.6.26", portee: "alias :for-clj-repl (intégrée à babashka)" }
-  lanceurDeTests:     { lib: com.cognitect/test-runner, version: "git, commit fixé dans deps.edn", portee: test }
+  lanceurDeTests:     { lib: clojure.test, version: "fournie par babashka", portee: test }
   documentation:      { lib: codox/codox, version: "0.10.8", portee: "alias :codox" }
   lectureDuMarkdown:  { lib: io.github.nextjournal/markdown, version: "0.7.232", portee: "alias :for-clj-repl (intégrée à babashka)" }
   ecritureDuHtml:     { lib: hiccup/hiccup, version: "2.0.0", portee: "alias :for-clj-repl (intégrée à babashka)" }
@@ -72,7 +72,7 @@ chaineCI:
   - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", bloque: oui, exigences: "REQ-NFR-009" }
   - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-SOC-002" }
   - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "socle:REQ-DPT-001" }
-  - { etape: tests,           outil: "bb gha (clj-test test-unit)",  bloque: oui, exigences: "REQ-SOC-002" }
+  - { etape: tests,           outil: "bb gha (bb-test)", bloque: oui, exigences: "REQ-SOC-002" }
   - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque tag poussé ou à la demande pour un tag)
