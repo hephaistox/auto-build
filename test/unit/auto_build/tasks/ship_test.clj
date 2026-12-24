@@ -117,11 +117,6 @@
   (testing "REQ-SHP-003 a branch that has a pull request already keeps its name"
     (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
-(deftest text-only-test
-  (is (sut/text-only? "\\.md$" ["a.md" "b/c.md"]))
-  (is (not (sut/text-only? "\\.md$" ["a.md" "b.clj"])))
-  (is (not (sut/text-only? nil ["a.md"]))))
-
 (deftest next-candidate-test
   (testing "REQ-SHP-005 a new candidate follows the former ones of its version"
     (is (= "1.2.3-rc.1" (sut/next-candidate "1.2.3" ["1.2.2-rc.4" "1.2.2"])))

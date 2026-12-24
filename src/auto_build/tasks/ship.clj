@@ -13,8 +13,9 @@
   - `:kind`: `:tool` (reaching main is delivering), `:library` (pushed on main, tested there), `:site` (reaching main
     puts online), `:application` (a pull request, then la, then main);
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
-  - `:deploy`: the workflow putting online, by its name, for a site or an application;
-  - `:texts`: a regular expression of the files whose change alone does not launch « Commit validation »."
+  - `:deploy`: the workflow putting online, by its name, for a site or an application.
+
+  Every commit passes every check, whatever the files it changes."
   (:require
    [auto-build.os.cli-opts   :as build-cli-opts]
    [auto-build.os.exit-codes :as build-exit-codes]
@@ -231,24 +232,16 @@
            (str (fs/file-name %)))
         (fs/glob dir ".github/workflows/*.yml")))
 
-(defn text-only?
-  "Do all the `files` match the regular expression `texts`?"
-  [texts files]
-  (boolean (and texts (seq files) (every? #(re-find (re-pattern texts) %) files))))
-
 (defn- on-missing
-  "What to do of the checks not started on the `branch` of `dir`: a change of texts only does not launch « Commit
-  validation », which a version, la or main ask for; it is started by hand unless `optional?`."
-  [{:keys [normalln]} dir branch optional?]
+  "What to do of the checks not started on the `branch` of `dir`, by a push of a workflow for instance: they are
+  started by hand."
+  [{:keys [normalln]} dir branch]
   (fn [checks missing]
-    (if optional?
-      (do (normalln "Texts only, not launched:" (str/join ", " missing))
-          (remove (set missing) checks))
-      (do (doseq [m missing]
-            (let [file (or (workflow-file dir m) (stop! "No workflow named" m))]
-              (normalln "Not started by the push, started by hand:" m)
-              (gh! dir "workflow" "run" file "--ref" branch)))
-          checks))))
+    (doseq [m missing]
+      (let [file (or (workflow-file dir m) (stop! "No workflow named" m))]
+        (normalln "Not started by the push, started by hand:" m)
+        (gh! dir "workflow" "run" file "--ref" branch)))
+    checks))
 
 ;; ********************************************************************************
 ;; *** The path
@@ -256,16 +249,15 @@
 
 (defn- deliver-to-main!
   "Pushes the work of a library on main, and waits for its checks there."
-  [printers dir {:keys [checks texts]} version sha]
-  (let [files (lines (git! dir "diff" "--name-only" "origin/main" sha))]
-    (when-not (= sha (git! dir "rev-parse" "origin/main"))
-      (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
-    (wait-checks! printers
-                  dir
-                  {:sha sha
-                   :branch "main"}
-                  checks
-                  (on-missing printers dir "main" (and (nil? version) (text-only? texts files))))))
+  [printers dir {:keys [checks]} sha]
+  (when-not (= sha (git! dir "rev-parse" "origin/main"))
+    (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+  (wait-checks! printers
+                dir
+                {:sha sha
+                 :branch "main"}
+                checks
+                (on-missing printers dir "main")))
 
 (defn- open-pr?
   "Has the `branch` an open pull request to `target`?"
@@ -300,7 +292,7 @@
                 {:sha sha
                  :branch branch}
                 checks
-                (on-missing printers dir branch false))
+                (on-missing printers dir branch))
   (git! dir "fetch" "-q" "origin")
   (if (and (ancestor? dir (str "origin/" target) sha)
            (:ok? (git dir "push" "-q" "origin" (str sha ":refs/heads/" target))))
@@ -387,25 +379,24 @@
    {:keys [kind checks deploy]}]
   (git! dir "fetch" "-q" "origin")
   (case kind
-    :application
-    (let [sha (git! dir "rev-parse" "origin/la")]
-      (if (= sha (git! dir "rev-parse" "origin/main"))
-        (when-not (resume-deploy! printers dir sha deploy)
-          (normalln "main is already on" (subs sha 0 7)))
-        (do (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la" false))
-            (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
-    :site
-    (let [sha (git! dir "rev-parse" "HEAD")
-          on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
-      (when-not (and (on-main?) (resume-deploy! printers dir sha deploy))
-        (when-not (on-main?)
-          (wait-checks! printers
-                        dir
-                        {:sha sha}
-                        checks
-                        (fn [_ missing] (stop! "Not validated:" missing)))
-          (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
-        (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main" false))))
+    :application (let [sha (git! dir "rev-parse" "origin/la")]
+                   (if (= sha (git! dir "rev-parse" "origin/main"))
+                     (when-not (resume-deploy! printers dir sha deploy)
+                       (normalln "main is already on" (subs sha 0 7)))
+                     (do
+                       (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
+                       (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
+    :site (let [sha (git! dir "rev-parse" "HEAD")
+                on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
+            (when-not (and (on-main?) (resume-deploy! printers dir sha deploy))
+              (when-not (on-main?)
+                (wait-checks! printers
+                              dir
+                              {:sha sha}
+                              checks
+                              (fn [_ missing] (stop! "Not validated:" missing)))
+                (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+              (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main"))))
     (stop! "Nothing to promote: reaching main is delivering")))
 
 (defn- monorepo-of
@@ -538,7 +529,7 @@
         (let [sha (gather! dir base message keep?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
           (if (= :library kind)
-            (deliver-to-main! printers dir path version sha)
+            (deliver-to-main! printers dir path sha)
             (let [branch (proposal-branch current
                                           target
                                           (or message (git! dir "log" "-1" "--format=%s"))

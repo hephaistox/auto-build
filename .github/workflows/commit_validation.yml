@@ -2,13 +2,11 @@ name: Commit validation
 # Runs `bb gha`, and nothing else: a new check is added there, never here, so the same ones run on the developer's
 # computer (REQ-QUA-013). Validated once per commit: a branch moved by a fast-forward keeps the validation of its commit.
 on:
-  # By hand: before a version, on a commit changing texts only. By « Dependencies » and « Dependabot merge » too, whose
+  # By hand: when a push started none. By « Dependencies » and « Dependabot merge » too, whose
   # pushes trigger no workflow
   workflow_dispatch:
   push:
     branches: ['**', '!gh-pages']
-    # Texts only: nothing to validate. README.org is no such text, `bb resources` reads it, nor the images of docs/
-    paths-ignore: ['**.md']
 concurrency:
   # A new push stops the validation of the former one
   group: validation-${{ github.ref }}

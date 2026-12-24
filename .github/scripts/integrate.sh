@@ -27,7 +27,7 @@ state() {
 for _ in 1 2 3; do
   sha=$(gh api "repos/$repo/git/ref/heads/$branch" -q .object.sha)
   echo "Validation of $sha: ${checks[*]}"
-  # A branch pushed by a workflow starts none by itself, and a change of texts only starts no validation
+  # A branch pushed by a workflow starts none by itself
   for w in "${checks[@]}"; do
     if [ -z "$(state "$w" "$sha")" ]; then gh workflow run "$w.yml" --ref "$branch" -R "$repo"; fi
   done

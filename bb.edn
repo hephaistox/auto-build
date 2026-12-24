@@ -26,7 +26,6 @@
           (def path
             {:kind :library
              :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
-             :texts "\\.md$"
              :release release-consumers}))
   :requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
   bb-test {:doc "Run the tests under babashka, the platform of the tasks"

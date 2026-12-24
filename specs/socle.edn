@@ -193,7 +193,7 @@
    {:titre "Chaque changement vérifié"
     :statut :tenue
     :preuve
-    "commit_validation.yml, à chaque push : bb gha (formatage, lint, tests) ; seuls en sont dispensés les changements de textes, qu'aucun de ces contrôles ne lit"
+    "commit_validation.yml, à chaque push : bb gha (formatage, lint, tests), quels que soient les fichiers touchés"
     :le "2026-12-23"
     :lu "c420d42bb2b5"}
    "REQ-DPT-002" {:titre "Licence déclarée"

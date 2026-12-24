@@ -43,6 +43,10 @@
       (doseq [f ["release.yml" "docs.yml"]]
         (is (str/includes? (workflow f) "cancel-in-progress: false") f)))))
 
+(deftest whatever-the-files-test
+  (doseq [f (.listFiles (java.io.File. ".github/workflows"))]
+    (is (not (re-find #"(?m)^\s*paths(-ignore)?:" (slurp f))) (str f))))
+
 (deftest dependencies-test
   (let [wf (workflow "dependencies.yml")
         dependabot (workflow "dependabot_merge.yml")

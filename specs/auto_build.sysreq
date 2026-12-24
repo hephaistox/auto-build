@@ -325,7 +325,7 @@ requirements "Qualité du code" scoped-to Qualite {
   REQ-QUA-013 "Tests de la chaîne lancés par une seule tâche" : event-driven
     source "AC-008-02 ; décision d'Anthony Caumond du 2026-12-23 ; code : src/auto_build/tasks/gha.clj:gha, .github/workflows/commit_validation.yml"
     :: "Le workflow « Commit validation » ne lance que bb gha : on refait sur le poste, à l'identique, ce que fait
-        GitHub. Un nouveau test s'ajoute dans le bb gha du projet, jamais dans le workflow. Ses parties, quand il en
+        GitHub, pour tout commit, quels que soient les fichiers touchés. Un nouveau test s'ajoute dans le bb gha du projet, jamais dans le workflow. Ses parties, quand il en
         a, tournent côte à côte dans la chaîne (bb gha <partie>) et l'une après l'autre sur le poste"
     "Quand un développeur ou la chaîne lance tous les tests d'un projet, auto-build doit vérifier que le formatage ne
      réécrit aucun fichier, puis lancer chaque contrôle donné par le projet, en s'arrêtant au premier échec et en le nommant."
