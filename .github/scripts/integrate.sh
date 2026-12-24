@@ -24,7 +24,11 @@ state() {
     -q '[.workflow_runs[] | select(.conclusion != "action_required")] | sort_by(.created_at) | last | if . == null then "" else (.conclusion // .status) end'
 }
 
+# How many commits of the integration branch the commit $1 does not have: 0 when the branch did not move
+behind() { gh api "repos/$repo/compare/$target...$1" -q .behind_by; }
+
 for _ in 1 2 3; do
+  refusal=''
   sha=$(gh api "repos/$repo/git/ref/heads/$branch" -q .object.sha)
   echo "Validation of $sha: ${checks[*]}"
   # A branch pushed by a workflow starts none by itself
@@ -47,8 +51,8 @@ for _ in 1 2 3; do
   [ -z "$left" ] || { echo "::error::not over after an hour:$left"; exit 1; }
   # Not forced: refused unless it is a fast-forward. Through the API: a git push with this token is refused when a
   # commit changes a workflow, moving the branch is not.
-  if [ "$(gh api "repos/$repo/compare/$target...$sha" -q .behind_by)" = 0 ] \
-    && gh api -X PATCH "repos/$repo/git/refs/heads/$target" -f sha="$sha" -F force=false --silent; then
+  if [ "$(behind "$sha")" = 0 ] \
+    && refusal=$(gh api -X PATCH "repos/$repo/git/refs/heads/$target" -f sha="$sha" -F force=false --silent 2>&1); then
     echo "$target is on $sha"
     gh api -X DELETE "repos/$repo/git/refs/heads/$branch" --silent || true
     # Moved with the token of a workflow, the branch starts none: what follows a commit is started by hand
@@ -56,6 +60,11 @@ for _ in 1 2 3; do
       if has_workflow "$w"; then gh workflow run "$w.yml" --ref "$target" -R "$repo"; fi
     done
     exit 0
+  fi
+  # Refused though the branch did not move: validating again would end the same way
+  if [ "$(behind "$sha")" = 0 ]; then
+    echo "::error::GitHub refuses to move $target to $sha, validated, the pull request #$pr stays open: ${refusal:-no answer}"
+    exit 1
   fi
   echo "$target moved meanwhile: rebased, then validated again"
   gh pr update-branch "$pr" --rebase -R "$repo"

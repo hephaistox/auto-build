@@ -206,6 +206,37 @@
                          :site ["--unknown"]}]
       (is (= 2 (:exit (apply ship "." {:kind kind} [] args)))))))
 
+(deftest secret-test
+  (testing
+    "REQ-SHP-009 a secret in the commits stops the delivery before any push, and is not printed"
+    (doseq [kind [:library :tool]
+            :let [dir (project ["A"])
+                  token (str "ghp_" (str/join (repeat 36 "a")))]]
+      (spit (str (fs/path dir "conf.edn")) (pr-str {:token token}))
+      (th/git dir "add" "-A")
+      (th/git dir "commit" "-q" "-m" "conf")
+      (let [{:keys [exit printed]} (ship dir {:kind kind} green "-m" "A")]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "GitHub token in conf.edn"))
+        (is (not (str/includes? (pr-str @printed) token)))
+        (is (= ["tasks" "init"] (remote-log dir "main")))
+        (is (= #{"main" "la"} (remote-branches dir)))))))
+
+(deftest refused-push-test
+  (testing "REQ-SHP-010 a push refused while the branch did not move ends at once, with the answer"
+    (let [dir (project ["A"])
+          hook (str (fs/path (th/remote-of dir) "hooks" "update"))]
+      (fs/create-dirs (fs/parent hook))
+      (spit
+       hook
+       "#!/bin/sh\n[ \"$1\" != refs/heads/main ] || { echo 'not allowed here' >&2; exit 1; }\n")
+      (fs/set-posix-file-permissions hook "rwxr-xr-x")
+      (let [{:keys [exit printed]} (ship dir {:kind :tool} green "-m" "A")]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "not allowed here"))
+        (is (not (th/printed? printed :normalln "moved meanwhile")))
+        (is (contains? (remote-branches dir) "ship/a"))))))
+
 (deftest release-test
   (testing "A version has its form and its message"
     (doseq [args [["1.2"] ["1.2.3"] ["1.2.3-beta" "-m" "M"] []]]

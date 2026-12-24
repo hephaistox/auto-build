@@ -27,15 +27,40 @@ jobs:
   deps-check:
     permissions:
       contents: read
+      # the runs of a commit already checked
+      actions: read
       issues: write
     runs-on: ubuntu-24.04
     steps:
+      - name: Commit already checked
+        # The integration branch receives, as it is, a commit already checked on its branch: checking it again would teach
+        # nothing. Only a run going towards that branch counts, another does not block. One pushed there by hand is
+        # checked on arrival, and so is any commit while an issue kept below is open, to close it. GitHub not
+        # answering, it is checked (auto-build:REQ-MNT-031, socle:REQ-DPT-018)
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          n=0
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$GITHUB_REF_NAME" = "$DEFAULT" ] || [ "$GITHUB_REF_NAME" = main ]; }; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deps_check.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
+                  -q '[.workflow_runs[] | select(.event == "pull_request" or .head_branch == env.DEFAULT or ((.head_branch // "") | test("^(ship|deps|dependabot)/")))] | length') || n=0
+            kept=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json title \
+                     -q '[.[] | select(.title == "Socle : exigences à classer" or .title == "Étapes tierces de la chaîne à corriger")] | length') || kept=1
+            if [ "$kept" -gt 0 ]; then n=0; fi
+          fi
+          echo "Successful runs on $GITHUB_SHA: $n"
+          if [ "$n" -gt 0 ]; then echo "accepted=true"; else echo "accepted=false"; fi >> "$GITHUB_OUTPUT"
       - name: Checkout
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Versions of the tools
+        if: steps.commit.outputs.accepted != 'true'
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
       - name: Cache clojure dependencies
+        if: steps.commit.outputs.accepted != 'true'
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
         # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,21 +72,25 @@ jobs:
           key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
           restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
       - name: Install babashka
+        if: steps.commit.outputs.accepted != 'true'
         # Same pin as « Commit validation »
         uses: DeLaGuardo/setup-clojure@904f30e4c15ed93873427f018aac3de830a2f04a #v13.8.0
         with:
           cli: ${{ env.CLOJURE_CLI_VERSION }}
           bb: ${{ env.BB_VERSION }}
       - name: Read the socle over https
+        if: steps.commit.outputs.accepted != 'true'
         # The socle is public (hephaistox/auto-socle): the runner has no ssh key, it reads it over https, without
         # secret (auto-build:REQ-MNT-013)
         run: git config --global url."https://github.com/hephaistox/auto-socle.git".insteadOf "git@github.com:hephaistox/auto-socle.git"
       - name: Dependencies up to date for the integration branch
+        if: steps.commit.outputs.accepted != 'true'
         env:
           # to read whether the issue of a gap is open (auto-build:REQ-MNT-018)
           GH_TOKEN: ${{ github.token }}
@@ -80,7 +109,7 @@ jobs:
       - name: Issue of the requirements of the socle to classify
         # Kept up to date even when the check fails; untouched when the socle can't be read (auto-build:REQ-MNT-020)
         if: >-
-          always() && hashFiles('specs/socle.edn') != '' &&
+          always() && steps.commit.outputs.accepted != 'true' && hashFiles('specs/socle.edn') != '' &&
           (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch))
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,7 +138,7 @@ jobs:
         # Kept up to date even when the check fails; untouched when the vulnerabilities can't be read
         # (auto-build:REQ-MNT-027)
         if: >-
-          always() &&
+          always() && steps.commit.outputs.accepted != 'true' &&
           (github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch))
         env:
           GH_TOKEN: ${{ github.token }}

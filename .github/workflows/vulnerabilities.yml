@@ -26,12 +26,31 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     steps:
+      - name: Commit already checked
+        # The integration branch receives, as it is, a commit already checked on its branch: checking it again would teach
+        # nothing. One pushed there by hand is checked on arrival. GitHub not answering, it is checked
+        # (auto-build:REQ-MNT-031, socle:REQ-DPT-018)
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          n=0
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$GITHUB_REF_NAME" = "$DEFAULT" ] || [ "$GITHUB_REF_NAME" = main ]; }; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vulnerabilities.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+                  -q .total_count) || n=0
+          fi
+          echo "Successful runs on $GITHUB_SHA: $n"
+          if [ "$n" -gt 0 ]; then echo "accepted=true"; else echo "accepted=false"; fi >> "$GITHUB_OUTPUT"
       - name: Checkout
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Versions of the tools
+        if: steps.commit.outputs.accepted != 'true'
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
       - name: Cache clojure dependencies
+        if: steps.commit.outputs.accepted != 'true'
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
         # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -43,22 +62,26 @@ jobs:
           key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
           restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
       - name: Install Node.js
+        if: steps.commit.outputs.accepted != 'true'
         # npm audits the packages of the project and of its tools: at the fixed version, not the one of the runner
         # (socle:REQ-CHD-012)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install clojure tools
+        if: steps.commit.outputs.accepted != 'true'
         uses: DeLaGuardo/setup-clojure@904f30e4c15ed93873427f018aac3de830a2f04a #v13.8.0
         with:
           cli: ${{ env.CLOJURE_CLI_VERSION }}
           bb: ${{ env.BB_VERSION }}
       - name: Known vulnerabilities
+        if: steps.commit.outputs.accepted != 'true'
         id: vulns
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a vulnerability is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
@@ -87,7 +110,7 @@ jobs:
       - name: Propose the fix of the third-party steps
         # No token of a workflow may change a workflow (socle:REQ-MAJ-008), and Dependabot does not alert for a step fixed by
         # a commit: the line to write is given in an issue, kept by « Dependencies up to date »
-        if: always() && github.event_name == 'schedule' && steps.vulns.outputs.steps == 'true'
+        if: always() && steps.commit.outputs.accepted != 'true' && github.event_name == 'schedule' && steps.vulns.outputs.steps == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

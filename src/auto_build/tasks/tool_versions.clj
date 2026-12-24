@@ -3,7 +3,8 @@
   workflows and the scripts they run read: Java (`JAVA_VERSION=`), Node.js (`NODE_VERSION=`), the Clojure CLI
   (`CLOJURE_CLI_VERSION=`), babashka (`BB_VERSION=`), clj-kondo (`CLJ_KONDO_VERSION=`), zprint (`ZPRINT_VERSION=`),
   clever-tools (`CLEVER_TOOLS_VERSION=`), the date of the Ubuntu archive its packages come from (`UBUNTU_SNAPSHOT=`),
-  the commit of specy (`SPECY_REF=`), and, each with the SHA-256 of its archive (`…_SHA256=`), fd (`FD_VERSION=`),
+  the commit of specy (`SPECY_REF=`), and, each with the SHA-256 of its archive (`…_SHA256=`), or of its installer for
+  the Clojure CLI (`CLOJURE_CLI_SHA256=`), fd (`FD_VERSION=`),
   Chrome for Testing (`CHROME_VERSION=`), ImageMagick (`IMAGEMAGICK_VERSION=`), the Inter font (`INTER_VERSION=`) and
   shellcheck (`SHELLCHECK_VERSION=`). The same names are followed in its other shell scripts, such as the one building
   a deployment (`CLOJURE_VERSION=`).
@@ -89,6 +90,8 @@
     :pattern #"(?m)^(\s*IMAGEMAGICK_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
    {:tool :inter
     :pattern #"(?m)^(\s*INTER_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
+   {:tool :clojure-cli
+    :pattern #"(?m)^(\s*CLOJURE_CLI_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}
    {:tool :shellcheck
     :pattern #"(?m)^(\s*SHELLCHECK_SHA256=['\"]?)([0-9a-f]{64})(['\"]?\s*$)"}])
 
@@ -238,6 +241,11 @@
        "/shellcheck-v"
        version
        ".linux.x86_64.tar.gz"))
+
+(defn clojure-cli-url
+  "The installer of the Clojure CLI `version`, that a build out of GitHub downloads."
+  [version]
+  (str "https://github.com/clojure/brew-install/releases/download/" version "/linux-install.sh"))
 
 (def ^:private snapshot-format
   (.withZone (java.time.format.DateTimeFormatter/ofPattern "yyyyMMdd'T'HHmmss'Z'")
@@ -504,6 +512,7 @@
                :chrome (sha256-of-url (chrome-url version))
                :imagemagick (sha256-of-url (imagemagick-url version))
                :inter (sha256-of-url (inter-url version))
+               :clojure-cli (sha256-of-url (clojure-cli-url version))
                :shellcheck (sha256-of-url (shellcheck-url version))))))
 
 ;; ********************************************************************************
@@ -555,7 +564,11 @@
    (let [app-dir (steps/real-dir app-dir)
          unknown (atom #{})
          delayed (atom #{})
-         checked (set (map :tool checksums))
+         ;; the tools whose SHA-256 the project writes: a project that downloads none has none to follow
+         checked (let [texts (map slurp (version-files app-dir))]
+                   (set (for [{:keys [tool pattern]} checksums
+                              :when (some #(re-find pattern %) texts)]
+                          tool)))
          versions (:versions (meta latest) (constantly nil))
          latest*
          (fn [tool version]

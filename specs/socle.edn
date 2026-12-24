@@ -441,12 +441,13 @@
     ".github/scripts/integrate.sh : la pull request en retard est rebasée, vérifiée de nouveau, puis main avance ; test ci-test/dependencies-test (REQ-SOC-002)"
     :le "2026-12-24"
     :lu "f0e1bebbb795"}
-   "REQ-SEC-012" {:titre "Aucun secret exposé"
-                  :statut :tenue
-                  :preuve
-                  "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt"
-                  :le "2026-12-23"
-                  :lu "8fb0e5bc3d27"}
+   "REQ-SEC-012"
+   {:titre "Aucun secret exposé"
+    :statut :tenue
+    :preuve
+    "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt ; bb claude-ship cherche aussi un secret avant tout envoi (REQ-SHP-009), test ship-test/secret-test"
+    :le "2026-12-23"
+    :lu "8fb0e5bc3d27"}
    "REQ-SEC-014"
    {:titre "Pas de dépendance vulnérable livrée"
     :statut :tenue

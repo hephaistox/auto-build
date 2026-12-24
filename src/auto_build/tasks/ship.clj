@@ -20,6 +20,7 @@
    [auto-build.os.cli-opts   :as build-cli-opts]
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.tasks.deploy  :as build-deploy]
+   [auto-build.tasks.secrets :as secrets]
    [babashka.fs              :as fs]
    [babashka.process         :as p]
    [cheshire.core            :as json]
@@ -247,10 +248,25 @@
 ;; *** The path
 ;; ********************************************************************************
 
+(defn refuse-secrets!
+  "Ends the command, nothing pushed, when a commit of `dir` from `base`, already on GitHub, to `sha` holds a secret. The
+  file is told, never the secret."
+  [dir base sha]
+  (when-let [found (seq (secrets/in-diff (git! dir
+                                               "log"
+                                               "-p" "--no-color"
+                                               "--no-ext-diff" "--unified=0"
+                                               "--format=" (str base ".." sha))))]
+    (stop! "A secret would be pushed, nothing is:"
+           (str/join ", " (map #(str (:kind %) " in " (:file %)) found))
+           (str "- take it out of the commits; on a line that only looks like one, write "
+                secrets/not-a-secret))))
+
 (defn- deliver-to-main!
   "Pushes the work of a library on main, and waits for its checks there."
   [printers dir {:keys [checks]} sha]
   (when-not (= sha (git! dir "rev-parse" "origin/main"))
+    (refuse-secrets! dir "origin/main" sha)
     (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
   (wait-checks! printers
                 dir
@@ -272,12 +288,14 @@
 
 (defn propose!
   "Pushes `sha` on `branch`, with a pull request to `target` when `pr?`, waits for its `checks`, then moves `target`
-  to that very commit. Returns `false`, `target` untouched, when it moved meanwhile."
+  to that very commit. Returns `false`, `target` untouched, when it moved meanwhile; a push refused for another reason
+  ends the command with the answer of GitHub."
   [{:keys [normalln]
     :as printers}
    dir
    sha
    {:keys [branch target checks pr? body]}]
+  (refuse-secrets! dir (str "origin/" target) sha)
   (git! dir "push" "-q" "--force-with-lease" "origin" (str sha ":refs/heads/" branch))
   (when (and pr? (not (open-pr? dir branch target)))
     (normalln "Pull request"
@@ -293,14 +311,18 @@
                  :branch branch}
                 checks
                 (on-missing printers dir branch))
-  (git! dir "fetch" "-q" "origin")
-  (if (and (ancestor? dir (str "origin/" target) sha)
-           (:ok? (git dir "push" "-q" "origin" (str sha ":refs/heads/" target))))
-    (do (normalln target "moved to" (subs sha 0 7))
-        (git dir "push" "-q" "origin" "--delete" branch)
-        (git dir "fetch" "-q" "--prune" "origin")
-        true)
-    (do (normalln target "moved meanwhile: the work is rebased and validated again") false)))
+  (let [follows? #(do (git! dir "fetch" "-q" "origin") (ancestor? dir (str "origin/" target) sha))
+        push (when (follows?) (git dir "push" "-q" "origin" (str sha ":refs/heads/" target)))]
+    (cond
+      (:ok? push) (do (normalln target "moved to" (subs sha 0 7))
+                      (git dir "push" "-q" "origin" "--delete" branch)
+                      (git dir "fetch" "-q" "--prune" "origin")
+                      true)
+      ;; refused, and it did not move: validating again would end the same way
+      (and push (follows?))
+      (stop! "GitHub refuses to move" target "to" (str (subs sha 0 7) ", validated:") (:err push))
+      :else (do (normalln target "moved meanwhile: the work is rebased and validated again")
+                false))))
 
 (defn proposal-branch
   "The branch proposing the work of the branch `current` to `target`: named from the `message` for a work done on

@@ -2,9 +2,12 @@
   "The CI chain of auto-build, whose workflows are copied in every hephaistox project."
   (:require
    [auto-build.tasks.docs]
-   [clojure.edn    :as edn]
-   [clojure.string :as str]
-   [clojure.test   :refer [deftest is testing]]))
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
+   [babashka.process        :as p]
+   [clojure.edn             :as edn]
+   [clojure.string          :as str]
+   [clojure.test            :refer [deftest is testing]]))
 
 (defn- workflow [file] (slurp (str ".github/workflows/" file)))
 
@@ -199,6 +202,96 @@
                          ["Étapes tierces de la chaîne à corriger"
                           "bb -m auto-build.tasks.vulns >"
                           "gh issue close \"$number\" --comment \"Aucune étape"])))))
+
+(defn- run-with-gh
+  "Runs the bash `script`, `gh` being the bash `answers`, with the variables `env`. Returns what it did."
+  [script answers env & args]
+  (let [dir (th/temp-dir)]
+    (doseq [[f content] {"gh" answers
+                         "sleep" "exit 0"}
+            :let [f (str (fs/path dir f))]]
+      (spit f (str "#!/usr/bin/env bash\n" content "\n"))
+      (fs/set-posix-file-permissions f "rwxr-xr-x"))
+    (spit (str (fs/path dir "script")) script)
+    (apply p/shell
+           {:out :string
+            :err :out
+            :continue true
+            :extra-env (merge {"PATH" (str dir ":" (System/getenv "PATH"))
+                               "GITHUB_REPOSITORY" "o/r"}
+                              env)}
+           "bash"
+           (str (fs/path dir "script"))
+           args)))
+
+(defn- accepted?
+  "Does the step « Commit already checked » of the workflow `file` accept a commit, `gh` being `answers`?"
+  [file answers env]
+  (let [output (str (fs/path (th/temp-dir) "output"))
+        script (-> (second (re-find #"(?s)id: commit\n.*?run: \|\n(.*?)\n      - " (workflow file)))
+                   (str/replace #"(?m)^ {10}" ""))]
+    (run-with-gh script
+                 answers
+                 (merge {"GITHUB_OUTPUT" output
+                         "GITHUB_SHA" "abc"
+                         "DEFAULT" "la"}
+                        env))
+    (= "accepted=true\n" (slurp output))))
+
+(deftest commit-already-checked-test
+  (let [checked "case $1 in api) echo 1 ;; *) echo 0 ;; esac"
+        on (fn [event branch]
+             {"GITHUB_EVENT_NAME" event
+              "GITHUB_REF_NAME" branch})]
+    (doseq [file ["deps_check.yml" "vulnerabilities.yml"]]
+      (testing (str "REQ-MNT-031 a commit already checked is not checked again on arrival, " file)
+        (is (accepted? file checked (on "push" "la")))
+        (is (accepted? file checked (on "push" "main"))))
+      (testing (str "REQ-MNT-031 any other run checks it, " file)
+        (is (not (accepted? file "echo 0" (on "push" "la"))) "never checked")
+        (is (not (accepted? file "exit 1" (on "push" "la"))) "GitHub does not answer")
+        (is (not (accepted? file checked (on "push" "ship/a"))))
+        (is (not (accepted? file checked (on "schedule" "la"))))
+        (is (not (accepted? file checked (on "workflow_dispatch" "la")))))
+      (testing (str "REQ-MNT-031 no step of the check runs on an accepted commit, " file)
+        (let [steps (rest (str/split (workflow file) #"(?m)^      - name: "))]
+          (is (< 6 (count steps)))
+          (doseq [step (rest steps)]
+            (is (or (str/includes? step "steps.commit.outputs.accepted != 'true'")
+                    ;; after a failure, or on schedule: never on an accepted commit
+                    (str/starts-with? step "Propose a fixed version"))
+                step)))))
+    (testing "REQ-MNT-020 REQ-MNT-031 an issue still open is read again, to be closed"
+      (is (not (accepted? "deps_check.yml" "echo 1" (on "push" "la")))))))
+
+(deftest integrate-script-test
+  (let [script (slurp ".github/scripts/integrate.sh")
+        ;; one check, already green; `behind` tells how far the branch moved, and the move is refused
+        answers (fn [behind]
+                  (str "case \"$*\" in\n"
+                       "  'repo view'*) echo main ;;\n"
+                       "  'pr view'*) echo deps/x ;;\n"
+                       "  'pr update-branch'*) echo rebased ;;\n"
+                       "  *contents*commit_validation*) ;;\n"
+                       "  *contents*) exit 1 ;;\n"
+                       "  *git/ref/*) echo abc ;;\n"
+                       "  *runs*) echo success ;;\n"
+                       "  *compare*) echo "
+                       behind
+                       " ;;\n"
+                       "  *PATCH*) echo 'Resource not accessible' >&2; exit 1 ;;\n"
+                       "esac"))]
+    (testing
+      "REQ-SOC-002 a refusal of GitHub ends at once, with its answer, the branch not having moved"
+      (let [{:keys [exit out]} (run-with-gh script (answers 0) {} "27")]
+        (is (= 1 exit))
+        (is (str/includes? out "Resource not accessible") out)
+        (is (not (str/includes? out "moved")) out)))
+    (testing "REQ-SOC-002 the branch having moved, the pull request is rebased and validated again"
+      (let [{:keys [exit out]} (run-with-gh script (answers 2) {} "27")]
+        (is (= 1 exit))
+        (is (= 3 (count (re-seq #"rebased\n" out))) out)
+        (is (str/includes? out "main moves too often") out)))))
 
 (deftest deps-check-every-branch-test
   (testing "REQ-MNT-011 the check runs at each push, whatever the branch"

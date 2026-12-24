@@ -517,7 +517,8 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
         attente d'approbation (action_required), qui n'a rien contrôlé. Une fois tous réussis, la branche
         d'intégration, celle par défaut du dépôt, avance sur ce même commit, sans rebase : il est déjà validé, comme une
         version l'exige. Si elle a bougé entre-temps, la proposition est rebasée et validée de nouveau
-        (.github/scripts/integrate.sh). Un projet qui ne copie pas ce script lance celui de la version d'auto-build qu'il
+        (.github/scripts/integrate.sh) ; si GitHub refuse le commit alors qu'elle n'a pas bougé, sa réponse est affichée
+        et la proposition reste ouverte, une nouvelle validation finirait de même. Un projet qui ne copie pas ce script lance celui de la version d'auto-build qu'il
         épingle (bb -m auto-build.tasks.integrate) : cet outil de la chaîne ne change qu'avec son épinglage
         (socle:REQ-CHD-012). Un nouveau push arrête la validation du précédent, jamais une publication. Chaque
         workflow a son propre cache. Chaque job déclare les droits dont il a besoin,
@@ -623,11 +624,13 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         l'archive d'Ubuntu change chaque jour, elle est prise à la date d'il y a 7 jours (REQ-MNT-022) ;
         specy ne publie pas de version : le commit retenu est le plus récent de sa branche main publié depuis 7 jours ;
         une dernière version illisible est signalée sans arrêter les autres mises à
-        jour"
+        jour. La chaîne installe la CLI Clojure par une étape tierce ; le SHA-256 de son installateur sert aux
+        projets construits hors de GitHub, qui le téléchargent (socle:REQ-CHD-018)"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit passer à sa dernière
      version publiée chaque version fixée d'un outil de la chaîne dans le fichier .github/tool-versions.env et les scripts
      shell du projet, et signaler celle qu'un workflow GitHub fixe, sans le modifier : CLI Clojure, babashka, clj-kondo et zprint ; fd, Chrome for
-     Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version ; clever-tools ; Java
+     Testing, ImageMagick, la police Inter et shellcheck, avec le SHA-256 de l'archive de leur nouvelle version, et la CLI Clojure avec
+     celui de son installateur ; clever-tools ; Java
      et Node.js dans leur version majeure ; la date de l'archive d'Ubuntu d'où viennent les paquets installés ; et le commit de specy."
     priority must
 
@@ -847,6 +850,19 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      dans la liste des ressources du projet, alors auto-build doit l'afficher et terminer avec le code 1."
     priority must
 
+  REQ-MNT-031 "Commit déjà contrôlé" : event-driven
+    depends-on REQ-MNT-011, REQ-MNT-021
+    source "AC-013-10 ; socle:REQ-DPT-018 ; décision d'Anthony Caumond du 2026-12-24 ; code : .github/workflows/deps_check.yml, .github/workflows/vulnerabilities.yml"
+    :: "La branche d'intégration reçoit tel quel un commit contrôlé sur la branche qui le propose : le refaire allonge la
+        livraison sans rien apprendre. Un contrôle des dépendances fait sur une autre branche de travail ne compte pas,
+        il n'y bloque rien (REQ-MNT-011). Un commit poussé à la main sur la branche d'intégration y est contrôlé.
+        Les contrôles planifiés, qui voient ce qui a changé depuis, se font toujours, et l'issue ouverte par le contrôle
+        des dépendances (REQ-MNT-020, REQ-MNT-027) est relue à chaque push, pour se fermer. Sans réponse de GitHub, le
+        contrôle est fait"
+    "Quand un commit arrive sur la branche d'intégration ou sur main, les workflows partagés de recherche de vulnérabilités et de
+     contrôle des dépendances ne doivent pas refaire le contrôle qu'ils ont déjà réussi sur ce même commit vers cette branche."
+    priority should
+
   REQ-MNT-025 "Liens sortants des projets" : unwanted
     source "AC-022-10 ; socle:REQ-CHD-010 ; code : src/auto_build/tasks/links.clj"
     :: "Chaque application avait sa copie de ce contrôle, avec ses propres essais et ses propres oublis. Le projet donne ses
@@ -1041,6 +1057,25 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Si la mise en ligne d'un commit déjà arrivé sur main a échoué, alors auto-build doit, à la demande de mise en
      production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
     priority must
+
+  REQ-SHP-009 "Secret refusé avant le push" : unwanted
+    depends-on REQ-SHP-001
+    source "AC-013-09 ; socle:REQ-SEC-012 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/secrets.clj, src/auto_build/tasks/ship.clj:refuse-secrets!"
+    :: "Un secret poussé reste dans l'historique et doit être révoqué. GitHub ne le retient pas pour un dépôt privé de son
+        offre gratuite. Seules les lignes ajoutées par les commits à pousser sont lues, et seul ce qui a une forme connue
+        est reconnu : clé privée, jeton d'un service, mot de passe écrit dans une adresse ; un simple mot de passe n'en a
+        pas. Une ligne qui n'y ressemble que par hasard porte les mots not-a-secret. Un git push à la main n'est pas vu"
+    "Si un commit à livrer ajoute un secret reconnu, alors auto-build doit ne rien pousser, nommer le fichier et la sorte
+     de secret sans afficher celui-ci, et terminer avec le code 1."
+    priority must
+
+  REQ-SHP-010 "Refus de GitHub distingué d'une branche qui a bougé" : unwanted
+    depends-on REQ-SHP-003
+    source "AC-013-03 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/ship.clj:propose!"
+    :: "Rebaser et valider de nouveau ne sert que si la branche a bougé ; sinon, la même cause donne le même refus"
+    "Si GitHub refuse d'avancer la branche principale sur un commit validé alors qu'elle n'a pas bougé, alors auto-build
+     doit afficher la réponse de GitHub et terminer avec le code 1, sans valider de nouveau."
+    priority should
 }
 
 // -----------------------------------------------------------------------------

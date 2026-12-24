@@ -447,6 +447,8 @@ product "auto-build" {
           AC-013-06 "Une application arrive sur la par une pull request ; bb claude-promote, après accord, la met en production"
           AC-013-07 "Un second accord est toujours demandé avant la mise en production des applications et la version finale d'une bibliothèque"
           AC-013-08 "bb claude-promote, relancée après une mise en ligne en échec, la reprend"
+          AC-013-09 "Un secret reconnu dans les commits à livrer arrête la livraison avant tout envoi"
+          AC-013-10 "Un commit déjà contrôlé sur la branche qui le propose ne l'est pas une seconde fois en arrivant sur la branche d'intégration"
         }
       }
     }

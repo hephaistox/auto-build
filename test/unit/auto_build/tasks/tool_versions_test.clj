@@ -182,6 +182,19 @@
        (str/join (repeat 64 "d"))
        "\n"))
 
+(deftest clojure-cli-checksum-test
+  (testing "REQ-MNT-012 the SHA-256 of the installer of the Clojure CLI follows its version"
+    (let [env (str "CLOJURE_CLI_VERSION=1.12.8.1686\nCLOJURE_CLI_SHA256="
+                   (str/join (repeat 64 "b"))
+                   "\n")]
+      (is (= (str "CLOJURE_CLI_VERSION=1.12.9.1700\nCLOJURE_CLI_SHA256=" new-sum "\n")
+             (-> env
+                 (sut/replace-versions (constantly "1.12.9.1700"))
+                 (sut/replace-checksums (fn [tool version]
+                                          (when (= [:clojure-cli "1.12.9.1700"] [tool version])
+                                            new-sum))))))
+      (is (str/ends-with? (sut/clojure-cli-url "1.12.9.1700") "/1.12.9.1700/linux-install.sh")))))
+
 (deftest tools-of-the-browser-tests-test
   (testing
     "REQ-MNT-012 Chrome, ImageMagick and Inter follow in the scripts, each with its own SHA-256"
