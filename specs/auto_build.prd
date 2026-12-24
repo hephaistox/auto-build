@@ -595,7 +595,7 @@ product "auto-build" {
           AC-022-14 "Une image, une police ou un son livré absent de la liste des ressources du projet fait échouer la CI"
           AC-022-09 "Une dépendance livrée que le code n'utilise pas fait échouer la CI"
           AC-022-10 "Un lien vers un autre site qui ne répond pas, dans ce qu'un projet déploie, arrête son déploiement"
-          AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée"
+          AC-022-06 "bb deps passe aussi les outils de la chaîne (CLI Clojure, babashka, clj-kondo, zprint, fd avec le SHA-256 de son archive, Java dans sa version majeure) à leur dernière version, là où leur version est fixée ; un projet peut demander les outils seuls, correctifs de sécurité compris"
         }
       }
     }

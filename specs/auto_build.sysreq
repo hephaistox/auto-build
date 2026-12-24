@@ -730,8 +730,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-022-07 ; socle:REQ-MAJ-003, socle:REQ-MAJ-004, socle:REQ-SEC-014 ; code : src/auto_build/tasks/vulns.clj, .github/workflows/vulnerabilities.yml"
     :: "OSV.dev rassemble les avis de GitHub, du NVD et des écosystèmes, sans jeton. Une dépendance git y est cherchée
         par son commit, un outil de la chaîne par le tag de son dépôt GitHub ; Java, la CLI Clojure, Chrome et l'archive
-        d'Ubuntu n'y sont pas : leurs mises à jour les suivent. Les paquets npm de specy sont lus par npm audit. Les étapes
-        tierces sont cherchées à part (REQ-MNT-028). Une faille d'un outil, jamais
+        d'Ubuntu n'y sont pas : leurs mises à jour les suivent. Les paquets npm de specy et de clever-tools, tout ce
+        qu'ils amènent compris, sont lus par npm audit, celui du Node.js fixé. Les étapes tierces sont cherchées à part
+        (REQ-MNT-028). Un dossier de chaîne sans .github ferait croire que rien n'y est vulnérable. Une faille d'un outil, jamais
         livré, est signalée sans échec ; un avis accepté après revue se déclare dans vulns-ignore.edn. Un avis sans
         gravité compte comme haute. Un échec sur la branche d'intégration lance la mise à jour des dépendances en correctif
         de sécurité"
@@ -739,8 +740,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      vulnérabilités publiées de chaque dépendance, Maven ou git, qu'il livre, de ses alias et de son outillage bb, et de
      chaque outil de sa chaîne qu'OSV.dev connaît, nommer les outils qu'il ne connaît pas, et, avec
      npm audit, de ses paquets npm, ceux de développement compris ; elle doit échouer sur une vulnérabilité de gravité
-     critique ou haute d'une dépendance livrée, signaler les autres sans échouer, et, en cas d'échec sur
-     la branche d'intégration, lancer aussitôt la mise à jour de ses dépendances en correctif de sécurité (REQ-MNT-022)."
+     critique ou haute d'une dépendance livrée, ou quand le dossier de la chaîne qui lui est donné n'a pas de .github,
+     signaler les autres sans échouer, et, en cas d'échec sur la branche d'intégration, lancer aussitôt la mise à jour de ses dépendances en correctif de sécurité (REQ-MNT-022)."
     priority must
 
   REQ-MNT-028 "Vulnérabilités des étapes tierces de la chaîne" : event-driven
@@ -776,8 +777,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         des dépendances, qui en a déjà le droit : le workflow des vulnérabilités est appelé par celui des versions, avec
         des droits fixes"
     "Quand la recherche du matin trouve une vulnérabilité critique ou haute, non écartée, d'un outil dont un correctif est
-     publié, la chaîne du projet doit lancer la mise à jour de ses dépendances en correctif de sécurité ; quand elle en
-     trouve une dans une étape tierce, elle doit ouvrir, ou mettre à jour, une issue unique donnant pour chaque étape la
+     publié, ou dont OSV.dev donne la dernière version atteinte, la chaîne du projet doit lancer la mise à jour de ses
+     dépendances en correctif de sécurité ; quand elle en trouve une dans une étape tierce, elle doit ouvrir, ou mettre à jour, une issue unique donnant pour chaque étape la
      première version corrigée et son commit, et la fermer quand il n'y en a plus."
     priority must
 
@@ -790,7 +791,9 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         cooldown, qui ne retient pas un correctif de sécurité. Un correctif de sécurité (--security) ne lève le délai que
         pour ce qui est vulnérable : la dépendance dont la version assez ancienne garde une faille critique ou haute du
         projet, que la plus ancienne des versions trop récentes corrige sans en ajouter ; l'outil dont la dernière version
-        corrige la faille. Le reste attend ses 7 jours"
+        corrige la faille. Le reste attend ses 7 jours. Quand la dernière version d'un outil est trop récente, la plus
+        récente des versions assez anciennes est prise ; seule la CLI Clojure, dont l'installeur ne nomme que sa dernière
+        version stable, attend celle-ci"
     "auto-build ne doit adopter, à la mise à jour des dépendances, qu'une version d'une dépendance externe ou d'un
      outil publiée depuis au moins 7 jours, sauf, quand la mise à jour est lancée comme correctif de sécurité
      (--security), la version qui corrige une vulnérabilité critique ou haute de cette dépendance ou de cet outil ; les
@@ -823,6 +826,16 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         Une bibliothèque Java, sans espace de noms Clojure, ne peut pas en être jugée : elle est signalée"
     "Si une dépendance des :deps du deps.edn d'un projet ne fournit aucun espace de noms nommé dans ses sources,
      alors auto-build doit l'afficher et terminer avec le code 1."
+    priority must
+
+  REQ-MNT-030 "Outils seuls mis à jour" : event-driven
+    depends-on REQ-MNT-012, REQ-MNT-022
+    source "AC-022-06 ; socle:REQ-MAJ-001, socle:REQ-MAJ-003 ; code : src/auto_build/tasks/maintenance.clj:upgrade-tools"
+    :: "Un projet sans dépendance Clojure, ou dont l'épinglage d'auto-build est dans un autre dossier que sa chaîne, n'a
+        pas à recomposer cette mise à jour"
+    "Quand un projet demande la mise à jour de ses seuls outils, auto-build doit passer ceux de la chaîne du dossier
+     donné à leur version admise, sans attendre pour un outil vulnérable si le projet demande les correctifs de sécurité,
+     et ne toucher à aucune autre dépendance."
     priority must
 
   REQ-MNT-029 "Ressources livrées toutes listées" : unwanted
@@ -932,8 +945,8 @@ requirements "Publication d'une version" scoped-to Publication {
     depends-on REQ-PUB-012, REQ-MNT-024
     source "AC-012-10 ; socle:REQ-BIB-016 ; code : src/auto_build/tasks/deploy.clj:declaration-gaps, bb.edn:release-consumers"
     :: "Un consommateur oublié n'est attendu par personne. release-consumers donne :consumers, ceux qu'une version finale
-        attend (owner/name, ou owner/name@la pour une application), et :not-awaited, les autres, chacun avec sa raison :
-        un dépôt qui n'épingle aucun commit, par exemple. Un dépôt privé est attendu comme les autres : tant que le jeton
+        attend (owner/name, ou owner/name@la pour une application), le monorepo compris, et :not-awaited, s'il y en a,
+        les autres, chacun avec sa raison. Un dépôt privé est attendu comme les autres : tant que le jeton
         de la chaîne ne peut pas le lire, la version finale est refusée. Un consommateur est un dépôt de
         l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne ne voit que les dépôts publics, le
         développeur les voit tous avec bb tidy"

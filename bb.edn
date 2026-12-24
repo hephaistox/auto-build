@@ -21,9 +21,8 @@
                          "hephaistox/box63@la"
                          "hephaistox/vigie"
                          "hephaistox/escaliers-blues"
-                         "hephaistox/himalaya"]
-             :not-awaited {"hephaistox/monorepo"
-                           "it takes auto-build from its sibling directory, it pins no commit"}})
+                         "hephaistox/himalaya"
+                         "hephaistox/monorepo"]})
           ;; The path of a commit, read by claude-ship
           (def path
             {:kind :library

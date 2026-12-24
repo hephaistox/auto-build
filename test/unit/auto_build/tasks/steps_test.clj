@@ -41,7 +41,11 @@
         (spit
          (str f)
          (if (str/ends-with? (str f) "action.yml") "    - uses: c/d@v2\n" "  - uses: a/b@v1\n")))
-      (is (= ["a/b@v1" "c/d@v2"] (map :uses (sut/project-steps dir)))))))
+      (is (= ["a/b@v1" "c/d@v2"] (map :uses (sut/project-steps dir))))
+      (testing "REQ-MNT-028 through a symbolic link too"
+        (let [link (str (fs/path (th/temp-dir) "link"))]
+          (fs/create-sym-link link dir)
+          (is (= ["a/b@v1" "c/d@v2"] (map :uses (sut/project-steps link)))))))))
 
 (defn- advisory
   [step & [range & more]]

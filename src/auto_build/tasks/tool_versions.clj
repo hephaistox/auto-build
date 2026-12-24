@@ -15,7 +15,9 @@
   are not rewritten. A Java version given as its major alone (`'21'`) is left alone, as is a change of major version:
   both are decisions, not upgrades."
   (:require
+   [auto-build.os.cmd         :as build-cmd]
    [auto-build.tasks.cooldown :as cooldown]
+   [auto-build.tasks.steps    :as steps]
    [babashka.fs               :as fs]
    [cheshire.core             :as json]
    [clojure.string            :as str]))
@@ -94,7 +96,8 @@
   "The files of `app-dir` that may hold a tool version: `.github/tool-versions.env`, read by its workflows, its
   GitHub workflows and its shell scripts, outside of the directories of dependencies and builds."
   [app-dir]
-  (let [skipped #{"node_modules" "target" ".cpcache" ".shadow-cljs" ".git"}]
+  (let [app-dir (steps/real-dir app-dir)
+        skipped #{"node_modules" "target" ".cpcache" ".shadow-cljs" ".git"}]
     (->> (concat (fs/glob app-dir ".github/tool-versions.env")
                  (fs/glob app-dir ".github/workflows/*.{yml,yaml}")
                  (fs/glob app-dir "**.sh"))
@@ -333,6 +336,14 @@
     {:version version
      :date date}))
 
+(defn node-date
+  "The date of the `version` of Node.js in `index`, `nil` when it is not there."
+  [index version]
+  (second (re-find (re-pattern (str "\"version\":\"v"
+                                    (java.util.regex.Pattern/quote version)
+                                    "\",\"date\":\"([0-9-]+)\""))
+                   (str index))))
+
 (defn- node-index [] (:body (http-get "https://nodejs.org/dist/index.json")))
 
 (defn- version-numbers [version] (mapv parse-long (re-seq #"\d+" version)))
@@ -368,26 +379,90 @@
                first)
           version))))
 
+(def releases
+  "The GitHub repository of each tool published by its releases, whose tags are its versions."
+  {:babashka "babashka/babashka"
+   :clj-kondo "clj-kondo/clj-kondo"
+   :zprint "kkinnear/zprint"
+   :fd "sharkdp/fd"
+   :imagemagick "ImageMagick/ImageMagick"
+   :inter "rsms/inter"
+   :shellcheck "koalaman/shellcheck"})
+
+(defn between
+  "The versions among `published` above `version`, up to `latest`, the latest first: what is above it is no version to
+  adopt, a preview for instance. Only the whole versions count, numbers alone."
+  [version latest published]
+  (->> published
+       (filter #(re-matches #"\d+(?:[.-]\d+)*" %))
+       distinct
+       (filter #(and (pos? (steps/compare-versions % version))
+                     (not (pos? (steps/compare-versions % latest)))))
+       (sort #(steps/compare-versions %2 %1))))
+
+(defn- github-tags
+  "The versions the tags of the GitHub repository `repo` give, without their `v`."
+  [repo]
+  (let [{:keys [status out-stream]}
+        (build-cmd/as-string ["git" "ls-remote" "--tags" "--refs" (str "https://github.com/" repo)]
+                             ".")]
+    (when (= :success status) (keep #(second (re-find #"refs/tags/v?(\S+)$" %)) out-stream))))
+
+(defn java-versions
+  "The versions of Java, `major.minor.security`, in `answer`, the list of the releases Adoptium publishes."
+  [answer]
+  (map (fn [{:strs [major minor security]}] (str/join "." [major minor security]))
+       (get answer "versions")))
+
+(defn- published-versions
+  "Every version of `tool` published, in the major version of `version` for Java and Node.js; `nil` when they can't be
+  read, or for a tool whose latest version is already chosen by its date, or whose source gives only one."
+  [tool version]
+  (case tool
+    :node (map second
+               (re-seq (re-pattern (str "\"version\":\"v(" (java-major version) "\\.[0-9.]+)\""))
+                       (str (node-index))))
+    :java (let [major (parse-long (java-major version))]
+            (some->
+              (http-get
+               (str "https://api.adoptium.net/v3/info/release_versions?release_type=ga&page_size=20"
+                    "&sort_order=DESC&version=%5B"
+                    major
+                    "%2C"
+                    (inc major)
+                    "%29"))
+              :body
+              json/parse-string
+              java-versions))
+    :clever-tools (for [[v {:strs [deprecated]}] (get (npm-package "clever-tools") "versions")
+                        :when (not deprecated)]
+                    v)
+    (some-> (releases tool)
+            github-tags)))
+
 (defn latest-fetcher
   "A `(latest tool version)` that reads each latest version once: per tool, and per major version for Java and
-  Node.js."
+  Node.js. Its metadata `:versions` is a `(versions tool version)` giving those above `version`, the latest first, for
+  [[update-tool-versions]] to choose one when the latest is too recent; for specy, its very last commit and the one old
+  enough."
   []
-  (memoize (fn [tool version]
-             (case tool
-               :clojure-cli (latest-clojure-cli)
-               :babashka (github-latest-tag "babashka/babashka")
-               :clj-kondo (github-latest-tag "clj-kondo/clj-kondo")
-               :zprint (github-latest-tag "kkinnear/zprint")
-               :fd (github-latest-tag "sharkdp/fd")
-               :java (latest-java (java-major version))
-               :node (:version (latest-node (node-index) (java-major version)))
-               :chrome (latest-chrome version (java.time.Instant/now))
-               :imagemagick (github-latest-tag "ImageMagick/ImageMagick")
-               :inter (github-latest-tag "rsms/inter")
-               :shellcheck (github-latest-tag "koalaman/shellcheck")
-               :clever-tools (get (npm-package "clever-tools/latest") "version")
-               :ubuntu-snapshot (latest-ubuntu-snapshot version (java.time.Instant/now))
-               :specy (latest-commit version (specy-commits) (java.time.Instant/now))))))
+  (let [latest (memoize (fn [tool version]
+                          (case tool
+                            :clojure-cli (latest-clojure-cli)
+                            :java (latest-java (java-major version))
+                            :node (:version (latest-node (node-index) (java-major version)))
+                            :chrome (latest-chrome version (java.time.Instant/now))
+                            :clever-tools (get (npm-package "clever-tools/latest") "version")
+                            :ubuntu-snapshot (latest-ubuntu-snapshot version
+                                                                     (java.time.Instant/now))
+                            :specy (latest-commit version (specy-commits) (java.time.Instant/now))
+                            (github-latest-tag (releases tool)))))
+        versions (memoize (fn [tool version]
+                            (when-let [v (latest tool version)]
+                              (if (= :specy tool)
+                                (remove #{version nil} (distinct [(latest-specy-commit) v]))
+                                (between version v (published-versions tool version))))))]
+    (with-meta (fn [tool version] (latest tool version)) {:versions versions})))
 
 (defn published-fetcher
   "A `(published tool version)` giving when `version` of `tool` was published, `nil` when unknown."
@@ -397,23 +472,14 @@
      (case tool
        :clojure-cli (cooldown/http-date
                      (str "https://download.clojure.org/install/linux-install-" version ".sh"))
-       :babashka (cooldown/github-published-on "babashka/babashka" version)
-       :clj-kondo (cooldown/github-published-on "clj-kondo/clj-kondo" version)
-       :zprint (cooldown/github-published-on "kkinnear/zprint" version)
-       :fd (cooldown/github-published-on "sharkdp/fd" version)
        :chrome (cooldown/http-date (chrome-url version))
-       :imagemagick (cooldown/github-published-on "ImageMagick/ImageMagick" version)
-       :inter (cooldown/github-published-on "rsms/inter" version)
-       :shellcheck (cooldown/github-published-on "koalaman/shellcheck" version)
        :clever-tools (some-> (get-in (npm-package "clever-tools") ["time" version])
                              java.time.Instant/parse)
        :ubuntu-snapshot (snapshot-date version)
        :specy (some #(when (= version (:sha %)) (:date %)) (specy-commits))
-       :node (let [{:keys [date]
-                    :as latest}
-                   (latest-node (node-index) (java-major version))]
-               (when (= version (:version latest))
-                 (java.time.Instant/parse (str date "T00:00:00Z"))))
+       :node (some-> (node-date (node-index) version)
+                     (str "T00:00:00Z")
+                     java.time.Instant/parse)
        :java (let [[major minor security] (str/split version #"\.")
                    next-version (str major "." minor "." (inc (parse-long security)))]
                (some->> (http-get (str
@@ -426,7 +492,8 @@
                         (re-seq #"\"updated_at\"\s*:\s*\"([^\"]+)\"")
                         (map (comp java.time.Instant/parse second))
                         seq
-                        (apply min-key #(.toEpochMilli ^java.time.Instant %))))))))
+                        (apply min-key #(.toEpochMilli ^java.time.Instant %))))
+       (cooldown/github-published-on (releases tool) version)))))
 
 (defn checksum-fetcher
   "A `(checksum tool version)` that reads each SHA-256 once."
@@ -443,13 +510,23 @@
 ;; Update
 ;; ********************************************************************************
 
+(defn choose-version
+  "The version of a tool to adopt after `version`: the latest among `versions`, the latest first, that is `old-enough?`,
+  `version` when none is; or, when `(fixes? version new-version)` for the version so chosen, the oldest of the more
+  recent ones that does: a security fix does not wait (socle:REQ-MAJ-007)."
+  [version versions old-enough? fixes?]
+  (let [[recent [chosen]] (split-with (complement old-enough?) versions)
+        chosen (or chosen version)]
+    (or (some #(when (fixes? chosen %) %) (reverse recent)) chosen)))
+
 (defn update-tool-versions
   "Sets each tool version written in the files of `app-dir` to the latest one, with `latest` (the published
   versions by default), and the SHA-256 of a checked tool to the one of its new version, with `checksum`. A
   latest version that can't be read, or whose SHA-256 can't be, is reported and left as it is: it does not
   stop the other upgrades. A version is adopted once published since 7 days before `now`, `published` giving
-  when, or at once when `(fixes? tool version new-version)`: a security fix (socle:REQ-MAJ-007); the 3 and 4 arities
-  do not wait. A version written in a workflow is told, not changed (socle:REQ-MAJ-008). Returns `nil`."
+  when, or at once when `(fixes? tool version new-version)`: a security fix (socle:REQ-MAJ-007). While the latest is
+  too recent, one between is chosen ([[choose-version]]), when the metadata `:versions` of `latest` gives them, as
+  [[latest-fetcher]] does. The 3 and 4 arities do not wait. A version written in a workflow is told, not changed (socle:REQ-MAJ-008). Returns `nil`."
   ([printers app-dir]
    (update-tool-versions printers
                          app-dir
@@ -475,18 +552,20 @@
    (update-tool-versions printers app-dir latest checksum published now (constantly false)))
   ([{:keys [errorln normalln subtitle uri-str]} app-dir latest checksum published now fixes?]
    (subtitle "Upgrade the versions of the tools of the chain")
-   (let [unknown (atom #{})
+   (let [app-dir (steps/real-dir app-dir)
+         unknown (atom #{})
          delayed (atom #{})
          checked (set (map :tool checksums))
+         versions (:versions (meta latest) (constantly nil))
          latest*
          (fn [tool version]
-           (let [v (latest tool version)
-                 v (if (and v
-                            (not= v version)
-                            (not (cooldown/old-enough? (published tool v) now))
-                            (not (fixes? tool version v)))
-                     (do (swap! delayed conj [tool v]) version)
-                     v)
+           (let [newest (latest tool version)
+                 v (when newest
+                     (choose-version version
+                                     (or (seq (versions tool version)) (remove #{version} [newest]))
+                                     #(cooldown/old-enough? (published tool %) now)
+                                     #(fixes? tool %1 %2)))
+                 _ (when (and v (not= v newest)) (swap! delayed conj [tool newest]))
                  v (if (and v (checked tool) (not= v version) (nil? (checksum tool v))) nil v)]
              (when-not v (swap! unknown conj tool))
              v))]

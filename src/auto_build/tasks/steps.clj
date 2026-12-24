@@ -35,12 +35,16 @@
                       (str/replace #"^v" ""))
      :uses uses}))
 
+(defn real-dir
+  "`dir`, or the directory it is a symbolic link to: a search in a link finds nothing."
+  [dir]
+  (if (fs/sym-link? dir) (str (fs/canonicalize dir)) dir))
+
 (defn project-steps
   "The distinct third-party steps of the workflows and of the composite actions of `app-dir`."
   [app-dir]
-  (->> (concat (fs/glob app-dir ".github/workflows/*.{yml,yaml}")
-               (fs/glob app-dir ".github/actions/**/action.{yml,yaml}")
-               (fs/glob app-dir "action.{yml,yaml}"))
+  (->> [".github/workflows/*.{yml,yaml}" ".github/actions/**/action.{yml,yaml}" "action.{yml,yaml}"]
+       (mapcat #(fs/glob (real-dir app-dir) %))
        (mapcat #(occurrences (slurp (str %))))
        distinct
        (sort-by :uses)))

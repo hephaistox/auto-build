@@ -101,7 +101,7 @@
    {:titre "Consommateurs internes déclarés"
     :statut :tenue
     :preuve
-    "bb.edn, release-consumers : :consumers et :not-awaited, avec leur branche et leur raison ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
+    "bb.edn, release-consumers : tous sont attendus (:consumers), avec leur branche, le monorepo compris ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
     :le "2026-12-24"
     :lu "b169d0a0fe67"}}
   "socle_depot.sysreq"
@@ -137,7 +137,7 @@
    {:titre "Outils de la chaîne à version fixée"
     :statut :tenue
     :preuve
-    ".github/tool-versions.env ; tests ci-test/fixed-versions-test et ci-test/tool-versions-env-test"
+    ".github/tool-versions.env ; tests ci-test/fixed-versions-test, ci-test/tool-versions-env-test et ci-test/npm-at-the-fixed-version-test"
     :le "2026-12-23"
     :lu "ecb4dae8731a"}
    "REQ-CHD-015"
@@ -411,7 +411,7 @@
    {:titre "Délai avant d'adopter une version externe"
     :statut :tenue
     :preuve
-    "Tests maintenance-test/parse-antq-test, maintenance-test/security-excluded-test, tool-versions-test/cooldown-test et properties-test/cooldown-property ; .github/dependabot.yml, cooldown ; essai du 2026-12-24 de bb deps --security : la dépendance vulnérable passe à la plus ancienne version corrigée, les autres attendent"
+    "Tests maintenance-test/parse-antq-test, maintenance-test/security-excluded-test, tool-versions-test/cooldown-test, tool-versions-test/version-between-adopted-test, properties-test/cooldown-property et properties-test/choose-version-property ; .github/dependabot.yml, cooldown ; essai du 2026-12-24 de bb deps --security : la dépendance vulnérable passe à la plus ancienne version corrigée, les autres attendent"
     :le "2026-12-24"
     :lu "727f6356942e"}
    "REQ-MAJ-008"

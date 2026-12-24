@@ -588,41 +588,48 @@
                auto-build.os.exit-codes/general-errors)
            (throw e)))))
 
-(defn security-latest
-  "`latest`, but for specy, which publishes no version: its very last commit, `last-commit`, when the one old enough does
-  not fix the grave advisories of the present one and the last does, by `fixes?`."
-  [latest fixes? last-commit]
-  (fn [tool version]
-    (let [v (latest tool version)]
-      (or (when (and (= :specy tool) v (not (fixes? tool version v)))
-            (when-let [commit (last-commit)]
-              (when (and (not= commit version) (fixes? tool version commit)) commit)))
-          v))))
+(defn tool-fixes?
+  "A `(fixes? tool version new-version)`: does `new-version` fix a critical or high vulnerability of `version`, and bring
+  none? `(grave tool version)` gives those of a version."
+  [grave]
+  (fn [tool version new-version]
+    (let [before (grave tool version)]
+      (boolean (and (seq before) (vulns/fixing? before before (grave tool new-version)))))))
+
+(defn upgrade-tools
+  "Upgrades the tools of the chain only, for a project whose pins are elsewhere or that has no Clojure dependency: each to
+  its latest version published since 7 days (socle:REQ-MAJ-007). Returns an exit code.
+
+  Options:
+  - `:security?`: a vulnerable tool goes at once to the version that fixes it;
+  - `:chain-dir`: the directory holding `.github` and the scripts, `app-dir` by default, which holds
+    `vulns-ignore.edn`."
+  ([printers app-dir] (upgrade-tools printers app-dir {}))
+  ([printers
+    app-dir
+    {:keys [chain-dir security?]
+     :or {chain-dir app-dir}}]
+   (let [ignored (delay (vulns/read-ignored app-dir))]
+     (tool-versions/update-tool-versions
+      printers
+      chain-dir
+      (tool-versions/latest-fetcher)
+      (tool-versions/checksum-fetcher)
+      (tool-versions/published-fetcher)
+      (java.time.Instant/now)
+      (if security?
+        (tool-fixes? (memoize (fn [tool version] (vulns/tool-grave @ignored tool version))))
+        (constantly false)))
+     auto-build.os.exit-codes/ok)))
 
 (defn upgrade
   "Upgrades the dependencies of `app-dir`: the hephaistox pins (`auto-build` included), then the other
-  clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain. An external version is
-  adopted once published since 7 days; when `security?`, a dependency or a tool that is vulnerable does not wait for the
-  version that fixes it, the others do (socle:REQ-MAJ-007). Returns an exit code."
+  clojure dependencies, then the `shadow-cljs` npm package, then the tools of its chain ([[upgrade-tools]]). An external
+  version is adopted once published since 7 days; when `security?`, a dependency or a tool that is vulnerable does not
+  wait for the version that fixes it, the others do (socle:REQ-MAJ-007). Returns an exit code."
   ([printers app-dir] (upgrade printers app-dir false))
   ([printers app-dir security?]
-   (let [ignored (delay (vulns/read-ignored app-dir))
-         grave (memoize (fn [tool version] (vulns/tool-grave @ignored tool version)))
-         fixes? (if security?
-                  (fn [tool version new-version]
-                    (let [before (grave tool version)]
-                      (and (seq before) (vulns/fixing? before before (grave tool new-version)))))
-                  (constantly false))
-         latest (tool-versions/latest-fetcher)]
-     (or (update-pins printers app-dir)
-         (upgrade-clojure-deps printers app-dir security?)
-         (align-shadow-cljs printers app-dir)
-         (tool-versions/update-tool-versions
-          printers
-          app-dir
-          (if security? (security-latest latest fixes? tool-versions/latest-specy-commit) latest)
-          (tool-versions/checksum-fetcher)
-          (tool-versions/published-fetcher)
-          (java.time.Instant/now)
-          fixes?)
-         auto-build.os.exit-codes/ok))))
+   (or (update-pins printers app-dir)
+       (upgrade-clojure-deps printers app-dir security?)
+       (align-shadow-cljs printers app-dir)
+       (upgrade-tools printers app-dir {:security? security?}))))

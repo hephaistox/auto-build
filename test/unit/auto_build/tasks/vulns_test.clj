@@ -1,8 +1,10 @@
 (ns auto-build.tasks.vulns-test
   (:require
-   [auto-build.tasks.vulns :as sut]
-   [cheshire.core          :as json]
-   [clojure.test           :refer [deftest is testing]]))
+   [auto-build.tasks.vulns  :as sut]
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
+   [cheshire.core           :as json]
+   [clojure.test            :refer [deftest is testing]]))
 
 (deftest severity-test
   (testing
@@ -93,11 +95,12 @@
                                "affected" [{"ranges" [{"events" [{"introduced" "0"} event]}]}]}})
         outputs #(sut/chain-outputs % [])]
     (testing
-      "REQ-MNT-027 the fix of a tool is proposed when a grave advisory has a published one, or for specy"
+      "REQ-MNT-027 the fix of a tool is proposed when a grave advisory has one, told by its last version affected too, or for a package a tool brings"
       (doseq [[fix? found] [[true (advisory "HIGH" {"fixed" "2"})]
                             [false (advisory "MODERATE" {"fixed" "2"})]
-                            [false (advisory "HIGH" {"last_affected" "2"})]
-                            [true (assoc (advisory "HIGH" {"last_affected" "2"}) :specy? true)]]]
+                            [true (advisory "HIGH" {"last_affected" "2"})]
+                            [false (advisory "HIGH" {"limit" "2"})]
+                            [true (assoc (advisory "HIGH" {"limit" "2"}) :bundled? true)]]]
         (is (= (str "fix=" fix? "\nsteps=false\n") (outputs [found]))))
       (is (= "fix=false\nsteps=false\n" (outputs []))))
     (testing "REQ-MNT-027 the third-party steps to fix are told apart"
@@ -160,3 +163,25 @@
       (let [res (sut/npm-classify found (sut/npm-found delivered) {"G-1" "reviewed"})]
         (is (empty? (:blocking res)))
         (is (= ["G-1"] (map :id (:accepted res))))))))
+
+(deftest tool-package-json-test
+  (testing "REQ-MNT-021 clever-tools is audited as the only tool of a project, at its fixed version"
+    (is (= {"private" true
+            "devDependencies" {"clever-tools" "5.8.0"}}
+           (json/parse-string (sut/tool-package-json "clever-tools" "5.8.0"))))))
+
+(deftest no-chain-test
+  (testing
+    "REQ-MNT-021 a directory of the chain without .github is told, and fails when it was given"
+    (let [dir (th/temp-dir)
+          run (fn [options]
+                (let [printed (atom [])]
+                  (with-redefs [sut/clojure-deps (constantly {:delivered #{}
+                                                              :tools #{}})
+                                sut/osv-found (constantly [])]
+                    [(sut/vulns (th/recording-printers printed) dir options)
+                     (th/printed? printed :errorln "No .github in")])))]
+      (is (= [0 true] (run {})))
+      (is (= [1 true] (run {:chain-dir dir})))
+      (fs/create-dirs (fs/path dir ".github"))
+      (is (= [0 false] (run {:chain-dir dir}))))))

@@ -432,3 +432,13 @@
                     (= (set (map #(str (repo %) " pins it without being declared")
                                  (remove (set declared) using)))
                        (set told))))))))
+
+(deftest choose-version-property
+  (testing
+    "REQ-MNT-022 without a security fix, no version too recent is ever adopted, and the latest old enough is"
+    (is (passes? 200
+                 (prop/for-all
+                  [versions (gen/vector-distinct (gen/choose 1 30)) old (gen/set (gen/choose 1 30))]
+                  (let [versions (sort > versions)]
+                    (= (or (first (filter old versions)) 0)
+                       (tool-versions/choose-version 0 versions old (constantly false)))))))))

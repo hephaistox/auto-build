@@ -229,6 +229,16 @@
     (is (str/includes? (workflow "vulnerabilities.yml")
                        "github.ref_name == github.event.repository.default_branch)"))))
 
+(deftest npm-at-the-fixed-version-test
+  (testing
+    "REQ-NFR-008 socle:REQ-CHD-012 npm is the one of the fixed Node.js, not the one of the runner"
+    (doseq [[file command] {"vulnerabilities.yml" "if bb vulns"
+                            "dependencies.yml" "if bb deps"
+                            "docs.yml" "npm ci"}
+            :let [wf (workflow file)
+                  node (str/index-of wf "node-version: ${{ env.NODE_VERSION }}")]]
+      (is (and node (< node (str/index-of wf command))) file))))
+
 (deftest cache-test
   (testing "REQ-SOC-002 each workflow has its own cache"
     (doseq [file workflows

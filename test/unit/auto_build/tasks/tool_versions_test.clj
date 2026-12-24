@@ -297,3 +297,67 @@
       (is (= "BB_VERSION=1.13.230\nZPRINT_VERSION=1.3.0\n" (slurp (str env))))
       (is (some #(re-find #"babashka .*1\.13\.231.* not adopted yet" %)
                 (th/printed-by printed :normalln))))))
+
+(deftest between-test
+  (testing
+    "REQ-MNT-012 the whole versions above the present one, up to the latest, compared by numbers"
+    (is (= ["1.10.0" "1.9.0"]
+           (sut/between
+            "1.2.0"
+            "1.10.0"
+            ["1.2.0" "1.9.0" "1.10.0" "1.9.0" "1.10.0-beta1" "2.0.0" "0.9" "1.10.0+1"])))
+    (is (= ["7.1.2-38" "7.1.2-9"]
+           (sut/between "7.1.2-8" "7.1.2-38" ["7.1.2-9" "7.1.2-38" "7.1.2-39"])))
+    (is (empty? (sut/between "1" "2" nil)))))
+
+(deftest choose-version-test
+  (let [versions ["1.4" "1.3" "1.2" "1.1"]
+        old? #{"1.2" "1.1"}
+        choose (fn [fixes?] (sut/choose-version "1.0" versions old? fixes?))]
+    (testing "REQ-MNT-022 the latest old enough, not only the very latest looked at"
+      (is (= "1.2" (choose (constantly false))))
+      (is (= "1.0" (sut/choose-version "1.0" versions (constantly false) (constantly false)))))
+    (testing "REQ-MNT-022 the oldest too recent that fixes what the one old enough does not"
+      (is (= "1.3" (choose (fn [from to] (and (= "1.2" from) (#{"1.3" "1.4"} to)))))))))
+
+(deftest version-between-adopted-test
+  (testing "REQ-MNT-022 the latest too recent, one between is adopted, and the latest told"
+    (let [now (java.time.Instant/parse "2026-12-24T00:00:00Z")
+          dir (fs/create-temp-dir)
+          f (fs/path dir "build.sh")
+          printed (atom [])]
+      (spit (str f) "BB_VERSION=1.0.0\n")
+      (sut/update-tool-versions (th/recording-printers printed)
+                                (str dir)
+                                (with-meta (constantly "1.2.0")
+                                           {:versions (constantly ["1.2.0" "1.1.0"])})
+                                (constantly nil)
+                                (fn [_ v] (if (= "1.1.0" v) java.time.Instant/EPOCH now))
+                                now)
+      (is (= "BB_VERSION=1.1.0\n" (slurp (str f))))
+      (is (th/printed? printed :normalln "`1.2.0` not adopted yet")))))
+
+(deftest version-sources-test
+  (testing "REQ-MNT-022 the date of any version of Node.js"
+    (let
+      [index
+       "[{\"version\":\"v26.2.0\",\"date\":\"2026-12-20\"},{\"version\":\"v26.1.0\",\"date\":\"2026-11-01\"}]"]
+      (is (= "2026-11-01" (sut/node-date index "26.1.0")))
+      (is (nil? (sut/node-date index "26.1")))))
+  (testing "REQ-MNT-012 the versions of Java as they are fixed, without their build"
+    (is (= ["21.0.13"]
+           (sut/java-versions {"versions" [{"major" 21
+                                            "minor" 0
+                                            "security" 13
+                                            "patch" 1}]})))))
+
+(deftest linked-directory-test
+  (testing "REQ-MNT-012 the versions are read and upgraded through a symbolic link to the project"
+    (let [dir (th/temp-dir)
+          link (str (fs/path (th/temp-dir) "link"))
+          f (fs/path dir "build.sh")]
+      (spit (str f) "BB_VERSION=1.13.230\n")
+      (fs/create-sym-link link dir)
+      (is (= 1 (count (sut/version-files link))))
+      (sut/update-tool-versions (th/recording-printers (atom [])) link latest-fn)
+      (is (= "BB_VERSION=1.13.231\n" (slurp (str f)))))))

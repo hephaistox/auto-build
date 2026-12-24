@@ -3,6 +3,8 @@
    [auto-build.os.cmd               :as build-cmd]
    [auto-build.tasks.maintenance    :as sut]
    [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.tasks.tool-versions  :as tool-versions]
+   [auto-build.tasks.vulns          :as vulns]
    [auto-build.test-helpers         :as th]
    [babashka.fs                     :as fs]
    [clojure.edn                     :as edn]
@@ -319,18 +321,28 @@
     (testing "socle:REQ-MAJ-007 an advisory the project does not have, or accepted, lifts nothing"
       (is (= waiting (sut/security-excluded waiting #{"h/h"} outdated grave #{}))))))
 
-(deftest security-latest-test
-  (testing "socle:REQ-MAJ-007 the last commit of specy only when the one old enough does not fix"
-    (let [latest (constantly "old-enough")
-          fix-in (fn [& versions] (fn [_ _ new-version] (contains? (set versions) new-version)))]
-      (is (= "old-enough"
-             ((sut/security-latest latest (fix-in "old-enough" "last") (constantly "last"))
-              :specy
-              "v")))
-      (is (= "last" ((sut/security-latest latest (fix-in "last") (constantly "last")) :specy "v")))
-      (is (= "old-enough" ((sut/security-latest latest (fix-in) (constantly "last")) :specy "v")))
-      (is (= "old-enough"
-             ((sut/security-latest latest (fix-in "last") (constantly "last")) :fd "v"))))))
+(deftest upgrade-tools-test
+  (let [run (fn [opts]
+              (let [app-dir (th/temp-dir)
+                    chain-dir (th/temp-dir)
+                    env (fs/path chain-dir ".github" "tool-versions.env")]
+                (fs/create-dirs (fs/parent env))
+                (spit (str env) "FD_VERSION=1.0.0\nZPRINT_VERSION=1.0.0\n")
+                (with-redefs [tool-versions/latest-fetcher (constantly (constantly "2.0.0"))
+                              tool-versions/published-fetcher (constantly (constantly nil))
+                              tool-versions/checksum-fetcher (constantly (constantly "sum"))
+                              vulns/tool-grave
+                              (fn [_ tool version]
+                                (if (= [:fd "1.0.0"] [tool version]) #{"G-1"} #{}))]
+                  [(sut/upgrade-tools (th/recording-printers (atom []))
+                                      app-dir
+                                      (assoc opts :chain-dir chain-dir))
+                   (slurp (str env))])))]
+    (testing
+      "REQ-MNT-030 the tools only, in the directory of the chain, the too recent ones waiting"
+      (is (= [0 "FD_VERSION=1.0.0\nZPRINT_VERSION=1.0.0\n"] (run {}))))
+    (testing "REQ-MNT-030 socle:REQ-MAJ-007 as a security fix, the vulnerable one does not wait"
+      (is (= [0 "FD_VERSION=2.0.0\nZPRINT_VERSION=1.0.0\n"] (run {:security? true}))))))
 
 (deftest check-test
   (let [dir (project {:git/sha pinned} {})]
