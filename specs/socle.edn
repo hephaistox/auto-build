@@ -56,7 +56,7 @@
     "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"
     :statut :tenue
     :preuve
-    "bb.edn, release-consumers ; tests deploy-test/version-refusals-test et deploy-test/declaration-gaps-test ; ceux qu'une version finale n'attend pas y ont leur raison (REQ-PUB-012, REQ-PUB-013)"
+    "bb.edn, release-consumers : chaque projet qui épingle auto-build est attendu, dépôts privés compris ; tests deploy-test/version-refusals-test et deploy-test/declaration-gaps-test (REQ-PUB-012, REQ-PUB-013)"
     :le "2026-12-24"
     :lu "a85deb208885"}
    "REQ-BIB-010" {:titre "Version égale à un commit validé"
@@ -177,18 +177,16 @@
     :lu "bc96822f00fb"}
    "REQ-COD-002"
    {:titre "Bibliothèques de l'organisation d'abord"
-    :statut :derogation
-    :par "REQ-SOC-003"
+    :statut :sans-objet
     :raison
-    "Outil de la chaîne : dépendre d'une bibliothèque de l'organisation lierait l'outillage à un projet qu'il construit ; les fonctions proches de celles d'auto-core restent donc écrites ici"
+    "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
     :le "2026-12-24"
     :lu "efa04c48422f"}
    "REQ-COD-003"
    {:titre "Version locale suivie jusqu'à sa reprise"
-    :statut :derogation
-    :par "REQ-SOC-003"
+    :statut :sans-objet
     :raison
-    "Les fonctions proches de celles d'auto-core ne sont pas à reprendre dans une bibliothèque : l'outillage ne dépend d'aucun projet qu'il construit"
+    "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : aucune de ses fonctions n'est à reprendre dans une bibliothèque"
     :le "2026-12-24"
     :lu "ff8c512ca632"}
    "REQ-DPT-001"

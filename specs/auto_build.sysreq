@@ -933,7 +933,8 @@ requirements "Publication d'une version" scoped-to Publication {
     source "AC-012-10 ; socle:REQ-BIB-016 ; code : src/auto_build/tasks/deploy.clj:declaration-gaps, bb.edn:release-consumers"
     :: "Un consommateur oublié n'est attendu par personne. release-consumers donne :consumers, ceux qu'une version finale
         attend (owner/name, ou owner/name@la pour une application), et :not-awaited, les autres, chacun avec sa raison :
-        un dépôt privé que le jeton de la chaîne ne peut pas lire, par exemple. Un consommateur est un dépôt de
+        un dépôt qui n'épingle aucun commit, par exemple. Un dépôt privé est attendu comme les autres : tant que le jeton
+        de la chaîne ne peut pas le lire, la version finale est refusée. Un consommateur est un dépôt de
         l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne ne voit que les dépôts publics, le
         développeur les voit tous avec bb tidy"
     "Si un dépôt de l'organisation épingle la bibliothèque sans être déclaré, si un consommateur est déclaré deux fois,
