@@ -1,12 +1,13 @@
 (ns ^:long auto-build.tasks.ship-test
   (:require
-   [auto-build.tasks.deploy :as build-deploy]
-   [auto-build.tasks.ship   :as sut]
-   [auto-build.test-helpers :as th]
-   [babashka.fs             :as fs]
-   [cheshire.core           :as json]
-   [clojure.string          :as str]
-   [clojure.test            :refer [deftest is testing]]))
+   [auto-build.tasks.deploy      :as build-deploy]
+   [auto-build.tasks.maintenance :as maintenance]
+   [auto-build.tasks.ship        :as sut]
+   [auto-build.test-helpers      :as th]
+   [babashka.fs                  :as fs]
+   [cheshire.core                :as json]
+   [clojure.string               :as str]
+   [clojure.test                 :refer [deftest is testing]]))
 
 (defn- run-of
   [workflow conclusion]
@@ -155,6 +156,14 @@
       (is (th/printed? printed :errorln "GitHub refuses"))
       (is (= ["tasks" "init"] (remote-log dir "main")))
       (is (contains? (remote-branches dir) "ship/a"))))
+  (testing "REQ-SHP-003 a dependency not on its main yet, main does not move, the branch stays"
+    (let [dir (project ["A"])
+          {:keys [exit printed]} (with-redefs [maintenance/pins-in-delivery (constantly ['o/lib])]
+                                   (ship dir {:kind :library} green "-m" "A"))]
+      (is (= 1 exit))
+      (is (th/printed? printed :errorln "not on their main yet: o/lib"))
+      (is (= ["tasks" "init"] (remote-log dir "main")))
+      (is (contains? (remote-branches dir) "ship/a"))))
   (testing "REQ-SHP-006 an application: a pull request, then la, never main"
     (let [dir (project [])]
       (th/git dir "switch" "-q" "-c" "ecran" "origin/la")
@@ -194,7 +203,12 @@
       (th/git other "push" "-q" "origin" "main")
       (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "A"))))
       (is (= ["A" "other" "tasks" "init"] (remote-log dir "main")))))
-  (testing "REQ-SHP-007 a library without version stops once main is validated"
+  (testing "REQ-SHP-003 a library failing its checks stays on its branch, as any other project"
+    (let [dir (project ["A"])]
+      (is (= 1 (:exit (ship dir {:kind :library} [(run-of sut/validation "failure")] "-m" "A"))))
+      (is (= ["tasks" "init"] (remote-log dir "main")))
+      (is (contains? (remote-branches dir) "ship/a"))))
+  (testing "REQ-SHP-007 a library without version stops once main has the validated commit"
     (let [dir (project ["A"])
           {:keys [exit gh]} (ship dir {:kind :library} green "-m" "A")]
       (is (= 0 exit))

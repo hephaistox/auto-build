@@ -45,6 +45,10 @@
         (is (includes-all? gha ["bb lint" "bb bb-test" "bb deps-used" "bb resources"]))
         (is (= '(do (shell "bb format") (shell "bb lint") (shell "bb test"))
                (get-in tasks ['bp :task])))))
+    (testing "REQ-MNT-031 a commit already validated on its branch is not validated again on main"
+      (is (includes-all? wf ["id: commit" "commit_validation.yml/runs?head_sha=$GITHUB_SHA"]))
+      (is (= (dec (count (re-seq #"(?m)^      - " wf)))
+             (count (re-seq #"if: steps.commit.outputs.accepted != 'true'" wf)))))
     (testing "REQ-SOC-002 a new push stops the validation of the former one, never a publication"
       (is (str/includes? wf "cancel-in-progress: true"))
       (doseq [f ["release.yml" "docs.yml"]]

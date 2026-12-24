@@ -588,9 +588,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   REQ-MNT-003 "Pin Hephaistox en retard" : unwanted
     depends-on REQ-MNT-002
     source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
-    :: "Dire quoi faire, pas seulement que c'est faux"
-    "Si un sha épinglé n'est pas le dernier commit de la branche main de son dépôt, alors auto-build doit afficher
+    :: "Un commit en cours de livraison n'est pas en retard (REQ-MNT-032). Dire quoi faire, pas seulement que c'est faux"
+    "Si un sha épinglé n'est ni le dernier commit de la branche main de son dépôt, ni en cours de livraison, alors auto-build doit afficher
      la dépendance, le fichier, les deux sha et la commande de mise à jour, puis terminer avec le code 1."
+    priority must
+
+  REQ-MNT-032 "Pin sur un commit en cours de livraison" : state-driven
+    depends-on REQ-MNT-002, REQ-SHP-003
+    source "AC-021-02 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/maintenance.clj:delivery-state"
+    :: "Un commit poussé sur ship/ garde son identifiant en arrivant sur main : les projets qui en dépendent sont validés
+        en même temps que lui, au lieu de l'attendre. S'il échoue, ils n'avancent pas (REQ-SHP-003)"
+    "Tant qu'un sha épinglé est la tête d'une branche ship/ de son dépôt, auto-build doit l'accepter dans le contrôle des
+     dépendances en disant que sa livraison est en cours."
     priority must
 
   REQ-MNT-004 "Dernier commit illisible" : unwanted
@@ -868,14 +877,14 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-031 "Commit déjà contrôlé" : event-driven
     depends-on REQ-MNT-011, REQ-MNT-021
-    source "AC-013-10 ; socle:REQ-DPT-018 ; décision d'Anthony Caumond du 2026-12-24 ; code : .github/workflows/deps_check.yml, .github/workflows/vulnerabilities.yml"
+    source "AC-013-10 ; socle:REQ-DPT-018 ; décision d'Anthony Caumond du 2026-12-24 ; code : .github/workflows/deps_check.yml, .github/workflows/vulnerabilities.yml, .github/workflows/commit_validation.yml"
     :: "La branche d'intégration reçoit tel quel un commit contrôlé sur la branche qui le propose : le refaire allonge la
         livraison sans rien apprendre. Un contrôle des dépendances fait sur une autre branche de travail ne compte pas,
         il n'y bloque rien (REQ-MNT-011). Un commit poussé à la main sur la branche d'intégration y est contrôlé.
         Les contrôles planifiés, qui voient ce qui a changé depuis, se font toujours, et l'issue ouverte par le contrôle
         des dépendances (REQ-MNT-020, REQ-MNT-027) est relue à chaque push, pour se fermer. Sans réponse de GitHub, le
         contrôle est fait"
-    "Quand un commit arrive sur la branche d'intégration ou sur main, les workflows partagés de recherche de vulnérabilités et de
+    "Quand un commit arrive sur la branche d'intégration ou sur main, les workflows de validation du commit, de recherche de vulnérabilités et de
      contrôle des dépendances ne doivent pas refaire le contrôle qu'ils ont déjà réussi sur ce même commit vers cette branche."
     priority should
 
@@ -1013,15 +1022,18 @@ requirements "Livraison d'un travail" scoped-to Publication {
 
   REQ-SHP-003 "Commit validé avant d'arriver sur la branche principale" : event-driven
     depends-on REQ-SHP-002
-    source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:wait-checks!"
-    :: "Pour l'outillage, les sites et les applications. Une bibliothèque pousse sur main et y est validée. Si la
+    source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:open-proposal!, src/auto_build/tasks/ship.clj:close-proposal!, src/auto_build/tasks/ship.clj:wait-checks!"
+    :: "Pour tous les projets, bibliothèques comprises (décision d'Anthony Caumond du 2026-12-24). La branche principale
+        avance par fast-forward : le commit garde son identifiant, un autre projet peut l'épingler dès la branche
+        (REQ-MNT-032), et rien n'est à revalider (REQ-MNT-031). Un projet n'avance qu'après ses dépendances : la
+        livraison de l'une d'elles peut encore échouer. Si la
         branche principale a bougé, le travail est rebasé puis validé de nouveau. La branche poussée porte le préfixe
         ship/, qui dit aux contrôles où va le commit (REQ-MNT-011), sauf si le travail a déjà sa pull request ; seules
         comptent les exécutions de cette branche, et celle de la pull request avant celle du push. Ensuite, la branche
         distante du travail est supprimée si tous ses commits sont livrés"
-    "Quand un travail hors bibliothèque est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
+    "Quand un travail est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
      chaque contrôle GitHub du projet sur ce commit, puis avancer la branche principale jusqu'à ce même commit, sans la
-     bouger si un contrôle échoue."
+     bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
     priority must
 
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven
@@ -1058,7 +1070,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
         application. Il porte sur un candidat déjà essayé partout : donné avant (--agreed au premier lancement), il ne
         compte pas. Il vaut pour la mise en production des applications et pour la version finale. Un consommateur a
         essayé le candidat quand il l'épingle, validé, sur sa branche d'intégration. Sans numéro de version, la livraison
-        d'une bibliothèque s'arrête une fois main validé"
+        d'une bibliothèque s'arrête une fois le commit validé arrivé sur main"
     "Tant que le second accord n'est pas donné sur un candidat que chaque consommateur interne attendu a essayé,
      auto-build doit s'arrêter après le candidat et sa propagation, en nommant ce qui reste, sans rien mettre en
      production ni publier la version finale ; une fois l'accord donné, il doit mettre en production chaque application

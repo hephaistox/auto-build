@@ -10,21 +10,22 @@
 
   A project gives its `path`, in its `bb.edn`:
 
-  - `:kind`: `:tool` (reaching main is delivering), `:library` (pushed on main, tested there), `:site` (reaching main
+  - `:kind`: `:tool` (reaching main is delivering), `:library` (the same, then a version if asked), `:site` (reaching main
     puts online), `:application` (a pull request, then la, then main);
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
   - `:deploy`: the workflow putting online, by its name, for a site or an application.
 
   Every commit passes every check, whatever the files it changes."
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [auto-build.tasks.deploy  :as build-deploy]
-   [auto-build.tasks.secrets :as secrets]
-   [babashka.fs              :as fs]
-   [babashka.process         :as p]
-   [cheshire.core            :as json]
-   [clojure.string           :as str]))
+   [auto-build.os.cli-opts       :as build-cli-opts]
+   [auto-build.os.exit-codes     :as build-exit-codes]
+   [auto-build.tasks.deploy      :as build-deploy]
+   [auto-build.tasks.maintenance :as maintenance]
+   [auto-build.tasks.secrets     :as secrets]
+   [babashka.fs                  :as fs]
+   [babashka.process             :as p]
+   [cheshire.core                :as json]
+   [clojure.string               :as str]))
 
 (def validation "The workflow validating a commit, by its name." "Commit validation")
 
@@ -262,19 +263,6 @@
            (str "- take it out of the commits; on a line that only looks like one, write "
                 secrets/not-a-secret))))
 
-(defn- deliver-to-main!
-  "Pushes the work of a library on main, and waits for its checks there."
-  [printers dir {:keys [checks]} sha]
-  (when-not (= sha (git! dir "rev-parse" "origin/main"))
-    (refuse-secrets! dir "origin/main" sha)
-    (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
-  (wait-checks! printers
-                dir
-                {:sha sha
-                 :branch "main"}
-                checks
-                (on-missing printers dir "main")))
-
 (defn- open-pr?
   "Has the `branch` an open pull request to `target`?"
   [dir branch target]
@@ -286,15 +274,10 @@
                         "--json" "url"
                         "-q" ".[].url"))))
 
-(defn propose!
-  "Pushes `sha` on `branch`, with a pull request to `target` when `pr?`, waits for its `checks`, then moves `target`
-  to that very commit. Returns `false`, `target` untouched, when it moved meanwhile; a push refused for another reason
-  ends the command with the answer of GitHub."
-  [{:keys [normalln]
-    :as printers}
-   dir
-   sha
-   {:keys [branch target checks pr? body]}]
+(defn open-proposal!
+  "Pushes `sha` on `branch`, with a pull request to `target` when `pr?`. Another project can pin this commit at once:
+  `target` moves to it without changing it. A secret in it ends the command, nothing pushed."
+  [{:keys [normalln]} dir sha {:keys [branch target pr? body]}]
   (refuse-secrets! dir (str "origin/" target) sha)
   (git! dir "push" "-q" "--force-with-lease" "origin" (str sha ":refs/heads/" branch))
   (when (and pr? (not (open-pr? dir branch target)))
@@ -304,13 +287,28 @@
                    "--head" branch
                    "--base" target
                    "--title" (git! dir "log" "-1" "--format=%s" sha)
-                   "--body" (or body (git! dir "log" "-1" "--format=%b" sha)))))
+                   "--body" (or body (git! dir "log" "-1" "--format=%b" sha))))))
+
+(defn close-proposal!
+  "Waits for the `checks` of `sha` on `branch`, then moves `target` to that very commit. Returns `false`, `target`
+  untouched, when it moved meanwhile; a push refused for another reason ends the command with the answer of GitHub, and so
+  does a dependency pinned on a commit not on its main yet: its delivery may still fail."
+  [{:keys [normalln]
+    :as printers}
+   dir
+   sha
+   {:keys [branch target checks]}]
   (wait-checks! printers
                 dir
                 {:sha sha
                  :branch branch}
                 checks
                 (on-missing printers dir branch))
+  (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
+    (stop! target
+           "is not moved, these dependencies are not on their main yet:"
+           (str/join ", " pins)
+           "- once they are, run it again"))
   (let [follows? #(do (git! dir "fetch" "-q" "origin") (ancestor? dir (str "origin/" target) sha))
         push (when (follows?) (git dir "push" "-q" "origin" (str sha ":refs/heads/" target)))]
     (cond
@@ -321,8 +319,14 @@
       ;; refused, and it did not move: validating again would end the same way
       (and push (follows?))
       (stop! "GitHub refuses to move" target "to" (str (subs sha 0 7) ", validated:") (:err push))
-      :else (do (normalln target "moved meanwhile: the work is rebased and validated again")
+      :else (do (normalln target "moved meanwhile: the work must be rebased and validated again")
                 false))))
+
+(defn propose!
+  "[[open-proposal!]], then [[close-proposal!]]."
+  [printers dir sha proposal]
+  (open-proposal! printers dir sha proposal)
+  (close-proposal! printers dir sha proposal))
 
 (defn proposal-branch
   "The branch proposing the work of the branch `current` to `target`: named from the `message` for a work done on
@@ -550,23 +554,20 @@
         (warn-socle! printers dir target)
         (let [sha (gather! dir base message keep?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
-          (if (= :library kind)
-            (deliver-to-main! printers dir path sha)
-            (let [branch (proposal-branch current
-                                          target
-                                          (or message (git! dir "log" "-1" "--format=%s"))
-                                          (and (not= current target)
-                                               (open-pr? dir current target)))]
-              (if (propose! printers
-                            dir
-                            sha
-                            {:branch branch
-                             :target target
-                             :checks checks
-                             :pr? (= :application kind)})
-                (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
-                (if (< n 3) (recur (inc n)) (stop! target "moves too often"))))))))
-    (when-not (= :library kind) (back-on-target! printers dir current target))
+          (let [branch (proposal-branch current
+                                        target
+                                        (or message (git! dir "log" "-1" "--format=%s"))
+                                        (and (not= current target) (open-pr? dir current target)))]
+            (if (propose! printers
+                          dir
+                          sha
+                          {:branch branch
+                           :target target
+                           :checks checks
+                           :pr? (= :application kind)})
+              (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
+              (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
+    (back-on-target! printers dir current target)
     (case kind
       :site (promote! printers dir path)
       :library (when version (library-version! printers dir path version message agreed?))

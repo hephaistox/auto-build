@@ -128,7 +128,9 @@
 (defn- with-latest
   "Runs `f` with each repository's latest sha read from `shas`, a map url -> sha."
   [shas f]
-  (with-redefs [sut/latest-sha (fn [url _] (get shas url))] (f)))
+  (with-redefs [sut/latest-sha (fn [url _] (get shas url))
+                sut/delivery-state (constantly nil)]
+    (f)))
 
 (deftest check-pins-test
   (let [dir (project {:git/sha latest} {:deps {'a/clj {:local/root "clj"}}})]
@@ -156,6 +158,36 @@
                (with-latest {sut/auto-build-url latest}
                             #(sut/check-pins (th/recording-printers printed) dir))))
         (is (th/printed? printed :errorln core-url))))))
+
+(deftest pin-in-delivery-test
+  (let [lib (th/git-repo true)
+        url (th/remote-of lib)
+        head #(first (th/git lib "rev-parse" "HEAD"))
+        commit! (fn [msg] (th/git lib "commit" "-q" "--allow-empty" "-m" msg) (head))
+        on-main (head)
+        shipped (commit! "shipped")
+        _ (th/git lib "push" "-q" "origin" "HEAD:refs/heads/ship/a")
+        other (commit! "other")
+        _ (th/git lib "push" "-q" "origin" "HEAD:refs/heads/work")
+        pinned-on (fn [sha]
+                    (project nil
+                             {:deps {'com.github.hephaistox/auto-core {:git/sha sha
+                                                                       :git/url url}}}))
+        printers (th/recording-printers (atom []))
+        check #(sut/check-pins printers (pinned-on %))
+        waiting #(sut/pins-in-delivery printers (pinned-on %))]
+    (testing "REQ-MNT-032 a commit on its delivery branch is accepted, and told as not on main yet"
+      (is (nil? (check shipped)))
+      (is (= ['com.github.hephaistox/auto-core] (waiting shipped))))
+    (testing "REQ-MNT-032 not one of another branch"
+      (is (= 1 (check other)))
+      (is (empty? (waiting other))))
+    (testing "REQ-MNT-032 once main moved to it, the former commit is late"
+      (th/git lib "push" "-q" "origin" (str shipped ":refs/heads/main"))
+      (th/git lib "push" "-q" "origin" "--delete" "ship/a")
+      (is (nil? (check shipped)))
+      (is (empty? (waiting shipped)))
+      (is (= 1 (check on-main))))))
 
 (defn- package
   [dir version]

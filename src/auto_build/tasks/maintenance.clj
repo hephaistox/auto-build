@@ -191,6 +191,20 @@
                                                          app-dir)]
     (when (= :success status) (parse-ls-remote out-stream))))
 
+(defn delivery-state
+  "Where the commit `sha` of the repository at `url` is: `:delivered`, the head of its `main`; `:in-delivery`, the head of
+  a branch `ship/`, whose checks move `main` to this very commit once they succeed; `nil` otherwise. Both are read at
+  once, as `main` moves just before the branch is deleted."
+  [url sha app-dir]
+  (let [{:keys [status out-stream]} (build-cmd/as-string
+                                     ["git" "ls-remote" url "refs/heads/main" "'refs/heads/ship/*'"]
+                                     app-dir)
+        refs (when (= :success status)
+               (keep #(let [[s ref] (str/split % #"\s+")] (when (= sha s) ref)) out-stream))]
+    (cond
+      (some #{"refs/heads/main"} refs) :delivered
+      (seq refs) :in-delivery)))
+
 (defn- pins-with-latest
   "`pins` each with its `:url` and the `:latest` sha of its `main`, each repository read once."
   [pins app-dir]
@@ -212,7 +226,7 @@
 
 (defn check-pins
   "Returns `nil` if every hephaistox dependency of `app-dir` is pinned on the latest commit of the `main`
-  of its repository, an exit code otherwise."
+  of its repository, or on a commit being delivered to it (see [[delivery-state]]), an exit code otherwise."
   [{:keys [errorln normalln subtitle uri-str]
     :as printers}
    app-dir]
@@ -228,18 +242,36 @@
                                            nil)
                            :unknown-latest
                            (do (errorln "Can't read the latest commit of" (uri-str url)) :failed)
-                           :outdated (do (errorln (uri-str dep-alias)
-                                                  "is pinned on"
-                                                  (uri-str (:git/sha dep))
-                                                  "in"
-                                                  (uri-str (pin-file pin))
-                                                  "instead of its latest commit"
-                                                  (uri-str latest)
-                                                  "- run `bb deps`")
-                                         :failed)
+                           :outdated (if (delivery-state url (:git/sha dep) app-dir)
+                                       (normalln
+                                        (uri-str dep-alias)
+                                        "is pinned on"
+                                        (uri-str (:git/sha dep))
+                                        "in"
+                                        (uri-str (pin-file pin))
+                                        "- being delivered, its main is about to move to it")
+                                       (do (errorln (uri-str dep-alias)
+                                                    "is pinned on"
+                                                    (uri-str (:git/sha dep))
+                                                    "in"
+                                                    (uri-str (pin-file pin))
+                                                    "instead of its latest commit"
+                                                    (uri-str latest)
+                                                    "- run `bb deps`")
+                                           :failed))
                            nil)))
                       doall)]
     (when (seq failures) auto-build.os.exit-codes/general-errors)))
+
+(defn pins-in-delivery
+  "The hephaistox dependencies `app-dir` pins on a commit still on its delivery branch: a project moves its own `main`
+  after theirs."
+  [printers app-dir]
+  (->> (hephaistox-pins printers app-dir)
+       (map (fn [{:keys [dep-alias dep]}] [dep-alias (dep-url dep-alias dep) (:git/sha dep)]))
+       distinct
+       (filter (fn [[_ url sha]] (= :in-delivery (delivery-state url sha app-dir))))
+       (mapv first)))
 
 (defn update-pins
   "Pins each hephaistox dependency of `app-dir` on the latest commit of the `main` of its repository.

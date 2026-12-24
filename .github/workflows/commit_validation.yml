@@ -22,14 +22,31 @@ jobs:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Commit already validated
+        # main receives, as it is, a commit validated on its branch: validating it again would teach nothing. One pushed
+        # there by hand is validated on arrival. GitHub not answering, it is validated (REQ-MNT-031, socle:REQ-DPT-018)
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = main ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/commit_validation.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+                  -q .total_count) || n=0
+          fi
+          echo "Successful runs on $GITHUB_SHA: $n"
+          if [ "$n" -gt 0 ]; then echo "accepted=true"; else echo "accepted=false"; fi >> "$GITHUB_OUTPUT"
       - name: Checkout
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Versions of the tools
+        if: steps.commit.outputs.accepted != 'true'
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
       - name: Cache clojure dependencies
+        if: steps.commit.outputs.accepted != 'true'
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
         # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -41,11 +58,13 @@ jobs:
           key: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
           restore-keys: cljdeps-${{ github.workflow }}-
       - name: Install java
+        if: steps.commit.outputs.accepted != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
       - name: Install clojure tools
+        if: steps.commit.outputs.accepted != 'true'
         # See https://github.com/DeLaGuardo/setup-clojure/commits/main/
         uses: DeLaGuardo/setup-clojure@904f30e4c15ed93873427f018aac3de830a2f04a #v13.8.0
         with:
@@ -54,6 +73,7 @@ jobs:
           clj-kondo: ${{ env.CLJ_KONDO_VERSION }}
           zprint: ${{ env.ZPRINT_VERSION }}
       - name: Dependencies of bb
+        if: steps.commit.outputs.accepted != 'true'
         # The first bb call fetches what bb.edn declares (auto-build in a project): a source that refuses it
         # is tried again 30 then 60 s later (REQ-NFR-009, socle:REQ-CHD-011)
         run: |
@@ -64,8 +84,10 @@ jobs:
             sleep $((attempt * 30))
           done
       - name: Setup zprint
+        if: steps.commit.outputs.accepted != 'true'
         run: echo "{:search-config? true}" >> ~/.zprintrc
       - name: Install fd
+        if: steps.commit.outputs.accepted != 'true'
         # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (REQ-NFR-008,
         # REQ-MNT-012, socle:REQ-CHD-012); a refused download is tried again 30 then 60 s later (REQ-NFR-009,
         # socle:REQ-CHD-011)
@@ -83,6 +105,7 @@ jobs:
           cp "$RUNNER_TEMP/fd-v$FD_VERSION-x86_64-unknown-linux-musl/fd" ~/.local/bin/fd
           echo "$HOME/.local/bin" >> $GITHUB_PATH
       - name: bb gha
+        if: steps.commit.outputs.accepted != 'true'
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
         # later; a failing test is not (REQ-NFR-009, socle:REQ-CHD-011)
         env:
