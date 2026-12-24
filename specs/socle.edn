@@ -56,9 +56,9 @@
     "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"
     :statut :tenue
     :preuve
-    "bb.edn, release-consumers : chaque projet qui épingle auto-build est attendu, dépôts privés compris ; tests deploy-test/version-refusals-test et deploy-test/declaration-gaps-test (REQ-PUB-012, REQ-PUB-013)"
+    "bb.edn, release-consumers : chaque consommateur attendu l'est sur son main, applications et dépôts privés compris ; tests deploy-test/version-refusals-test, deploy-test/trial-progress-test et deploy-test/declaration-gaps-test (REQ-PUB-012, REQ-PUB-013)"
     :le "2026-12-24"
-    :lu "a85deb208885"}
+    :lu "77e617ad9a26"}
    "REQ-BIB-010" {:titre "Version égale à un commit validé"
                   :statut :tenue
                   :preuve "Tests deploy-test/deploy-test et deploy-test/last-run-status-test"
@@ -101,9 +101,9 @@
    {:titre "Consommateurs internes déclarés"
     :statut :tenue
     :preuve
-    "bb.edn, release-consumers : tous sont attendus (:consumers), avec leur branche, le monorepo compris ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
+    "bb.edn, release-consumers : chaque projet qui épingle auto-build est attendu (:consumers), applications et monorepo compris, sauf auto-js, mis de côté (:not-awaited, avec sa raison) ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation, et refusent une autre branche que main (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
     :le "2026-12-24"
-    :lu "b169d0a0fe67"}}
+    :lu "b6f1afd48da4"}}
   "socle_depot.sysreq"
   {"REQ-CHD-001"
    {:titre "Livraison par la chaîne seulement"
@@ -365,6 +365,13 @@
     "La documentation d'auto-build, README.org et les specs, ne présente aucun exemple de code comme exécutable"
     :le "2026-12-24"
     :lu "4e6dacaf7698"}
+   "REQ-LIV-010"
+   {:titre "Parcours de livraison commun"
+    :statut :tenue
+    :preuve
+    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), claude-release, second accord avant la mise en production des applications et la version finale (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-test/library-version-test et ci-test/commit-validation-test"
+    :le "2026-12-24"
+    :lu "2f87c9377b7a"}
    "REQ-MAJ-001"
    {:titre "Mise à jour des dépendances"
     :statut :tenue

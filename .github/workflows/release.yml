@@ -4,7 +4,7 @@ name: Release
 # `gh workflow run release.yml -f tag=1.3.2-rc.1 -f message='…'`. A version candidate (<version>-rc.<n>) first, once
 # nothing blocks it on GitHub: no stray branch, issue labelled « bloquant » nor pull request, the workflows green (socle:REQ-BIB-008);
 # then the final version, on the commit of one of its candidates, once every internal consumer pins it on its validated
-# integration branch (socle:REQ-BIB-009, socle:REQ-CHD-015). What is delivered is checked before: no
+# main, the production of an application included (socle:REQ-BIB-009, socle:REQ-CHD-015). What is delivered is checked before: no
 # vulnerable dependency, no unused one (socle:REQ-CHD-003, socle:REQ-SEC-014). `bb deploy` checks the commit is on
 # main, validated, and that the tag does not exist (socle:REQ-BIB-010, socle:REQ-BIB-011); the documentation of the
 # version is then published (socle:REQ-LIV-005, socle:REQ-BIB-012).

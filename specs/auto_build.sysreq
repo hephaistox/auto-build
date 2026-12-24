@@ -934,25 +934,25 @@ requirements "Publication d'une version" scoped-to Publication {
     depends-on REQ-PUB-011
     source "AC-012-09 ; socle:REQ-BIB-009, socle:REQ-CHD-015 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/deploy.clj:consumer-refusals, bb.edn:deploy"
     :: "Les consommateurs internes, bibliothèques et applications, sont déclarés dans le bb.edn (REQ-PUB-013) et
-        lus sur leur branche d'intégration. Leurs fichiers bb.edn et deps.edn et la
-        validation du dernier commit de cette branche sont lus sur GitHub"
+        lus sur leur branche main. Pour une application, main est la production : son environnement d'essai, la, ne suffit
+        pas (socle:REQ-LIV-010). Leurs fichiers bb.edn et deps.edn et la validation du dernier commit de main sont lus sur
+        GitHub"
     "Si le commit d'une version finale n'a pas le tag d'une de ses versions candidates, ou si un consommateur interne
-     déclaré ne l'épingle pas sur sa branche main, ou celle déclarée, dont le dernier commit est validé, alors auto-build doit
-     refuser de la publier en nommant la cause."
+     attendu, application comprise, ne l'épingle pas sur sa branche main, dont le dernier commit est validé, alors
+     auto-build doit refuser de la publier en nommant la cause."
     priority must
 
   REQ-PUB-013 "Consommateurs internes tous déclarés" : unwanted
     depends-on REQ-PUB-012, REQ-MNT-024
     source "AC-012-10 ; socle:REQ-BIB-016 ; code : src/auto_build/tasks/deploy.clj:declaration-gaps, bb.edn:release-consumers"
     :: "Un consommateur oublié n'est attendu par personne. release-consumers donne :consumers, ceux qu'une version finale
-        attend (owner/name, ou owner/name@la pour une application), le monorepo compris, et :not-awaited, s'il y en a,
-        les autres, chacun avec sa raison. Un dépôt privé est attendu comme les autres : tant que le jeton
+        attend (owner/name, une application comme une bibliothèque), le monorepo compris, et :not-awaited, s'il y en a,
+        les autres, chacun avec sa raison : un projet mis de côté, par exemple. Un dépôt privé est attendu comme les autres : tant que le jeton
         de la chaîne ne peut pas le lire, la version finale est refusée. Un consommateur est un dépôt de
         l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne ne voit que les dépôts publics, le
         développeur les voit tous avec bb tidy"
     "Si un dépôt de l'organisation épingle la bibliothèque sans être déclaré, si un consommateur est déclaré deux fois,
-     sous une forme illisible ou avec une branche qui n'est pas la branche d'intégration de son dépôt, si un consommateur
-     attendu ne peut pas être lu, ou si un consommateur non attendu n'a pas de raison, alors auto-build doit le signaler à
+     sous une forme illisible ou avec une autre branche que main, si un consommateur attendu ne peut pas être lu, ou si un consommateur non attendu n'a pas de raison, alors auto-build doit le signaler à
      la vérification du dépôt et refuser de publier une version finale en nommant la cause."
     priority must
 }
@@ -1012,7 +1012,9 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-003
     source "AC-013-06 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:promote!"
     :: "On essaie l'application sur la, puis bb claude-promote, après un second accord, lance son déploiement. Pour un
-        site statique, sans environnement d'essai, la mise en ligne suit sans autre accord"
+        site statique, sans environnement d'essai, la mise en ligne suit sans autre accord. bb claude-promote refuse un
+        commit dont un contrôle a échoué ; la bonne santé de la et les réglages de production sont contrôlés par le
+        workflow Deploy de l'application"
     "Tant que le projet est une application, auto-build doit proposer le travail par une pull request vers la, avancer
      la, et ne pas toucher à main avant la commande de mise en production."
     priority must
@@ -1021,9 +1023,23 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-005, REQ-PUB-012
     source "AC-013-07 ; code : src/auto_build/tasks/ship.clj:library-version!"
     :: "Les consommateurs externes et les autres essais ne sont pas connus : l'accord est toujours demandé, même sans
-        application. Sans numéro de version, la livraison d'une bibliothèque s'arrête une fois main validé"
-    "Tant que le second accord n'est pas donné, auto-build doit s'arrêter après le candidat et sa propagation, en
-     nommant les commandes qui restent, sans publier la version finale."
+        application. Il porte sur un candidat déjà essayé partout : donné avant (--agreed au premier lancement), il ne
+        compte pas. Il vaut pour la mise en production des applications et pour la version finale. Un consommateur a
+        essayé le candidat quand il l'épingle, validé, sur sa branche d'intégration. Sans numéro de version, la livraison
+        d'une bibliothèque s'arrête une fois main validé"
+    "Tant que le second accord n'est pas donné sur un candidat que chaque consommateur interne attendu a essayé,
+     auto-build doit s'arrêter après le candidat et sa propagation, en nommant ce qui reste, sans rien mettre en
+     production ni publier la version finale ; une fois l'accord donné, il doit mettre en production chaque application
+     qui a essayé le candidat, puis publier la version finale."
+    priority must
+
+  REQ-SHP-008 "Mise en ligne reprise après un échec" : unwanted
+    depends-on REQ-SHP-006
+    source "AC-013-08 ; socle:REQ-LIV-010 ; code : src/auto_build/tasks/ship.clj:promote!, src/auto_build/tasks/ship.clj:resume-deploy!"
+    :: "bb claude-promote se relance seule après un échec. Le commit étant déjà sur main, seule sa mise en ligne est à
+        refaire"
+    "Si la mise en ligne d'un commit déjà arrivé sur main a échoué, alors auto-build doit, à la demande de mise en
+     production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
     priority must
 }
 

@@ -4,9 +4,8 @@
  :paths ["src"]
  :tasks
  {:init (do
-          ;; Every internal consumer, with its integration branch when it is not main: those proving a version
-          ;; candidate there before the final version, and those it does not wait for, with the reason why; read by
-          ;; deploy, claude-ship and tidy
+          ;; Every internal consumer, applications included: a final version waits for each of :consumers to pin its
+          ;; candidate on its main, validated; read by deploy, claude-ship and tidy
           (def release-consumers
             {:coordinate "com.github.hephaistox/auto-build"
              :consumers ["hephaistox/auto-core"
@@ -14,15 +13,15 @@
                          "hephaistox/auto-web"
                          "hephaistox/auto-sim"
                          "hephaistox/auto-network-design"
-                         "hephaistox/auto-js"
                          "hephaistox/auto-socle"
-                         "hephaistox/landing@la"
-                         "hephaistox/agora@la"
-                         "hephaistox/box63@la"
+                         "hephaistox/landing"
+                         "hephaistox/agora"
+                         "hephaistox/box63"
                          "hephaistox/vigie"
                          "hephaistox/escaliers-blues"
                          "hephaistox/himalaya"
-                         "hephaistox/monorepo"]})
+                         "hephaistox/monorepo"]
+             :not-awaited {"hephaistox/auto-js" "set aside, see the README of the monorepo"}})
           ;; The path of a commit, read by claude-ship
           (def path
             {:kind :library

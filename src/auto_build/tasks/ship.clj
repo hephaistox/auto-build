@@ -361,9 +361,26 @@
              {:tag tag
               :message message}))
 
+(defn- resume-deploy!
+  "Runs again the last run of the workflow `deploy` on `sha`, already on main, when it failed, and follows it. Returns
+  `true` when it did."
+  [{:keys [normalln]
+    :as printers}
+   dir
+   sha
+   deploy]
+  (when-let [{:keys [databaseId url]} (first (:failed (checks-state [deploy]
+                                                                    (runs-of dir sha nil))))]
+    (normalln "The deployment had failed, it is run again:" url)
+    (gh! dir "run" "rerun" (str databaseId))
+    (Thread/sleep pause-ms)
+    (wait-checks! printers dir {:sha sha} [deploy] (fn [checks _] checks))
+    true))
+
 (defn promote!
   "Moves the project of this `path` to production: for a site, `main` to `sha`, validated, then its deployment is
-  followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production."
+  followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production. A
+  commit already on main whose deployment failed is deployed again."
   [{:keys [normalln]
     :as printers}
    dir
@@ -373,30 +390,68 @@
     :application
     (let [sha (git! dir "rev-parse" "origin/la")]
       (if (= sha (git! dir "rev-parse" "origin/main"))
-        (normalln "main is already on" (subs sha 0 7))
+        (when-not (resume-deploy! printers dir sha deploy)
+          (normalln "main is already on" (subs sha 0 7)))
         (do (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la" false))
             (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
-    :site (let [sha (git! dir "rev-parse" "HEAD")
-                on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
-            (when-not (on-main?)
-              (wait-checks! printers
-                            dir
-                            {:sha sha}
-                            checks
-                            (fn [_ missing] (stop! "Not validated:" missing)))
-              (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
-            (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main" false)))
+    :site
+    (let [sha (git! dir "rev-parse" "HEAD")
+          on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
+      (when-not (and (on-main?) (resume-deploy! printers dir sha deploy))
+        (when-not (on-main?)
+          (wait-checks! printers
+                        dir
+                        {:sha sha}
+                        checks
+                        (fn [_ missing] (stop! "Not validated:" missing)))
+          (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+        (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main" false))))
     (stop! "Nothing to promote: reaching main is delivering")))
 
-(defn- pending-consumers
-  "Why the consumers of `release` do not let `sha` be a final version yet."
-  [{:keys [consumers coordinate]} sha]
-  (build-deploy/consumer-refusals (mapv #(build-deploy/consumer-state % (symbol coordinate))
-                                        consumers)
-                                  sha))
+(defn- monorepo-of
+  "The directory of the monorepo `dir` is in, `nil` when it is in none."
+  [dir]
+  (let [parent (fs/parent (fs/canonicalize dir))]
+    (when (fs/exists? (fs/path parent "resources" "propagate.edn")) (str parent))))
+
+(defn- run-bb
+  "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
+  [dir & args]
+  (zero? (:exit (apply p/shell
+                       {:dir (str dir)
+                        :continue true}
+                       "bb"
+                       args))))
+
+(defn consumer-dir
+  "The directory of the repository `repo`, `owner/name`, in the `monorepo`; `nil` when it is not there."
+  [monorepo repo]
+  (when-let [project (when monorepo (last (str/split repo #"/")))]
+    (->> [project (str/replace project "-" "_")]
+         (map #(str (fs/path monorepo %)))
+         (some #(when (and (fs/directory? %)
+                           (re-find (re-pattern
+                                     (str "[:/]" (java.util.regex.Pattern/quote repo) "(\\.git)?$"))
+                                    (:out (git % "remote" "get-url" "origin"))))
+                  %)))))
+
+(defn- promote-consumers!
+  "Moves to production, one after the other, the applications `repos`, which tried the candidate."
+  [{:keys [subtitle]} monorepo repos]
+  (let [dirs (mapv (juxt identity #(consumer-dir monorepo %)) repos)]
+    (when-let [absent (seq (keep (fn [[repo dir]] (when-not dir repo)) dirs))]
+      (stop! "Not in the monorepo:"
+             (str/join ", " absent)
+             "- run `bb claude-promote` there, then the same command again"))
+    (doseq [[repo dir] dirs]
+      (subtitle "To production:" repo)
+      (when-not (run-bb dir "claude-promote")
+        (stop! "The production of" repo "failed: once repaired, run the same command again")))))
 
 (defn- library-version!
-  "The end of the path of a library: a candidate, its propagation, then, `agreed?`, the final version."
+  "The end of the path of a library: a candidate, its propagation, then, `agreed?`, the production of the applications
+  using it and the final version. The agreement counts only for a candidate tried everywhere already: given before, it
+  would be on trials nobody has seen."
   [{:keys [normalln]
     :as printers}
    dir
@@ -407,30 +462,37 @@
   (let [tags (do (git! dir "fetch" "-q" "--tags" "origin") (lines (git! dir "tag" "-l")))
         sha (git! dir "rev-parse" "origin/main")
         candidate (build-deploy/candidate-of version (lines (git! dir "tag" "--points-at" sha)))
-        monorepo (str (fs/path (fs/parent (fs/canonicalize dir))))]
+        monorepo (monorepo-of dir)
+        progress #(build-deploy/read-trial-progress release sha)]
     (when (some #{version} tags) (stop! "The version" version "exists already"))
     (when-not candidate (release! printers dir (next-candidate version tags) message))
-    (when (seq (pending-consumers release sha))
-      (if (fs/exists? (fs/path monorepo "resources" "propagate.edn"))
-        (when-not (zero? (:exit (p/shell {:dir monorepo
-                                          :continue true}
-                                         "bb"
-                                         "claude-propagate"
-                                         (str (fs/file-name (fs/canonicalize dir))))))
-          (stop! "The propagation failed: once repaired, run the same command again"))
-        (stop!
-         "Not in the monorepo: run there `bb claude-propagate`, then the same command again")))
-    (if-not agreed?
-      (do
-        (normalln
-         "The candidate is tried everywhere. Your agreement is needed to go on, once your other trials are over:")
-        (normalln "1. `bb claude-promote` in each application using it")
-        (normalln "2."
-                  (str "`bb claude-ship " version " --agreed -m \"…\"`")
-                  "for the final version"))
-      (let [refusals (pending-consumers release sha)]
-        (when (seq refusals) (stop! "Not final yet:" (str/join "; " refusals)))
-        (release! printers dir version message)))))
+    (let [{:keys [untried to-promote]} (progress)]
+      (if (and agreed? candidate (empty? untried))
+        (do (promote-consumers! printers monorepo to-promote)
+            (let [refusals (build-deploy/consumer-refusals
+                            (mapv #(build-deploy/consumer-state % (symbol (:coordinate release)))
+                                  (:consumers release))
+                            sha)]
+              (when (seq refusals) (stop! "Not final yet:" (str/join "; " refusals))))
+            (release! printers dir version message))
+        (do
+          (when (seq untried)
+            (when-not monorepo
+              (stop!
+               "Not in the monorepo: run there `bb claude-propagate`, then the same command again"))
+            (when-not (run-bb monorepo
+                              "claude-propagate"
+                              (str (fs/file-name (fs/canonicalize dir))))
+              (stop! "The propagation failed: once repaired, run the same command again")))
+          (let [{:keys [untried to-promote]} (if (seq untried) (progress) {:to-promote to-promote})]
+            (when (seq untried) (stop! "Not tried everywhere yet:" (str/join "; " untried)))
+            (normalln
+             "The candidate is tried everywhere. Your agreement is needed to go on, once your other trials are over:")
+            (normalln (str "`bb claude-ship " version " --agreed -m \"…\"`")
+                      (if (seq to-promote)
+                        (str "puts in production " (str/join ", " to-promote) ", then publishes")
+                        "publishes")
+                      "the final version")))))))
 
 (defn- warn-socle!
   "Tells the gaps towards `target` and the requirements of the socle not treated, before GitHub refuses the commit."
@@ -527,18 +589,21 @@
 (defn ship
   "Task `bb claude-ship [version] -m <message>`: delivers the commits of `app-dir` along its `path` (see the
   namespace). Stops at the first check that fails; run again, it goes on. Launching it is the agreement for all it
-  does; for a library with a version, it stops before the production of the applications and the final version, a second
-  agreement (`--agreed`) being needed. Returns an exit code."
+  does; for a library with a version, it stops before the production of the applications and the final version, both
+  done by a second agreement (`--agreed`). Returns an exit code."
   [{:keys [normalln]
     :as printers}
    app-dir
    path]
   (let [{:keys [options arguments errors summary]}
         (build-cli-opts/parse-cli-args
-         (concat build-cli-opts/help-options
-                 message-opt
-                 [["-k" "--keep" "Keep the commits as they are, one per feature already"]
-                  ["-a" "--agreed" "Second agreement: publish the final version of a library"]]))
+         (concat
+          build-cli-opts/help-options
+          message-opt
+          [["-k" "--keep" "Keep the commits as they are, one per feature already"]
+           ["-a"
+            "--agreed"
+            "Second agreement: applications to production, then the final version of a library"]]))
         usage "bb claude-ship [<version>] -m \"<message>\" [--keep]"
         {:keys [help message keep agreed]} options
         version (first arguments)]

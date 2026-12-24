@@ -432,7 +432,7 @@ product "auto-build" {
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
           AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
-          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne sur sa branche main validée"
+          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne attendu, application comprise, sur sa branche main validée"
           AC-012-10 "Un dépôt qui épingle la bibliothèque sans être déclaré, ou mal déclaré, est signalé et retient la version finale"
         }
       }
@@ -445,7 +445,8 @@ product "auto-build" {
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
           AC-013-05 "bb claude-release publie un candidat ou une version finale par la chaîne et suit la publication"
           AC-013-06 "Une application arrive sur la par une pull request ; bb claude-promote, après accord, la met en production"
-          AC-013-07 "Un second accord est toujours demandé avant la version finale d'une bibliothèque"
+          AC-013-07 "Un second accord est toujours demandé avant la mise en production des applications et la version finale d'une bibliothèque"
+          AC-013-08 "bb claude-promote, relancée après une mise en ligne en échec, la reprend"
         }
       }
     }

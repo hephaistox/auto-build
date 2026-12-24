@@ -104,11 +104,20 @@
                                   args)]
     (when (zero? exit) (str/trim out))))
 
-(defn consumer-branch
-  "The repository and the branch read of the internal consumer `consumer`: `owner/name`, on main, or
-  `owner/name@branch`."
+(def proof-branch
+  "The branch of an internal consumer that proves a final version: for a library, the one it is integrated on, for an
+  application, the one in production (socle:REQ-BIB-009, socle:REQ-LIV-010)."
+  "main")
+
+(defn consumer-repo
+  "The repository of the internal consumer `consumer`, `owner/name`; a branch written after `@` is left out."
   [consumer]
-  (let [[repo branch] (str/split consumer #"@" 2)] [repo (or (not-empty branch) "main")]))
+  (first (str/split consumer #"@" 2)))
+
+(defn- default-branch
+  "The branch `repo` is integrated on, its default one; `proof-branch` when it can't be read."
+  [repo]
+  (or (not-empty (gh-out "api" (str "repos/" repo) "-q" ".default_branch")) proof-branch))
 
 (defn repositories
   "The default branch of each repository of `owner` that is not archived and that the GitHub CLI can read, by its full
@@ -143,27 +152,26 @@
 
 (defn declaration-gaps
   "What is wrong in the declaration of the internal consumers of a library (socle:REQ-BIB-016): `consumers`, those a
-  final version waits for, `owner/name` integrated on main or `owner/name@branch`, and `not-awaited`, the others, each
-  with the reason why. `default-branches` gives the integration branch of each repository that can be read, `using` the
-  repositories pinning the library."
+  final version waits for on their `proof-branch`, written `owner/name`, and `not-awaited`, the others, each with the
+  reason why. `default-branches` has an entry for each repository that can be read, `using` the repositories pinning the
+  library."
   [{:keys [consumers not-awaited]} default-branches using]
   (let [declared (concat consumers (keys not-awaited))
-        names (map (comp first consumer-branch) declared)]
+        names (map consumer-repo declared)]
     (concat (for [c declared
                   :when (not (re-matches #"[\w.-]+/[\w.-]+(@[\w./-]+)?" (str c)))]
-              (str c " is not written owner/name nor owner/name@branch"))
+              (str c " is not written owner/name"))
             (for [[c reason] not-awaited
                   :when (str/blank? reason)]
               (str c " is not waited for, without a reason"))
             (for [[repo n] (frequencies names) :when (< 1 n)] (str repo " is declared twice"))
             (for [c consumers
-                  :when (not (contains? default-branches (first (consumer-branch c))))]
+                  :when (not (contains? default-branches (consumer-repo c)))]
               (str c " can't be read: a final version would wait for it forever"))
             (for [c declared
-                  :let [[repo branch] (consumer-branch c)
-                        default-branch (get default-branches repo)]
-                  :when (and default-branch (not= default-branch branch))]
-              (str c " is integrated on " default-branch ": declare " repo "@" default-branch))
+                  :let [branch (second (str/split c #"@" 2))]
+                  :when (and branch (not= proof-branch branch))]
+              (str c " is waited for on its " proof-branch ": declare " (consumer-repo c)))
             (for [repo (sort (remove (set names) using))]
               (str repo " pins it without being declared")))))
 
@@ -196,32 +204,62 @@
                                doall))))))
 
 (defn consumer-state
-  "The state of the integration branch of the internal `consumer` (`consumer-branch`): the shas its `bb.edn` and
+  "The state of the `branch` of the internal `consumer`, its `proof-branch` by default: the shas its `bb.edn` and
   `deps.edn` files pin for `coordinate`, and the status of the validation of its last commit."
-  [consumer coordinate]
-  (let [[repo branch] (consumer-branch consumer)
-        head (gh-out "api" (str "repos/" repo "/commits/" branch) "-q" ".sha")]
-    {:repo repo
-     :branch branch
-     :pins (repo-pins repo branch coordinate)
-     :validation (if head
-                   (:status (last-run-status
-                             (first (str/split-lines
-                                     (or (apply gh-out "-R" repo (rest (gh-run-list-cmd head)))
-                                         "")))))
-                   :no-run)}))
+  ([consumer coordinate] (consumer-state consumer coordinate proof-branch))
+  ([consumer coordinate branch]
+   (let [repo (consumer-repo consumer)
+         head (gh-out "api" (str "repos/" repo "/commits/" branch) "-q" ".sha")]
+     {:repo repo
+      :branch branch
+      :pins (repo-pins repo branch coordinate)
+      :validation (if head
+                    (:status (last-run-status
+                              (first (str/split-lines
+                                      (or (apply gh-out "-R" repo (rest (gh-run-list-cmd head)))
+                                          "")))))
+                    :no-run)})))
 
 (defn consumer-refusals
   "Why the commit `sha` can't become a final version, given the `states` of the internal consumers: each must pin it
-  on its integration branch, validated (socle:REQ-BIB-009)."
+  on its `proof-branch`, validated (socle:REQ-BIB-009)."
   [states sha]
   (for [{:keys [repo branch pins validation]} states
-        :let [branch (or branch "main")
+        :let [branch (or branch proof-branch)
               why (cond
                     (not (contains? pins sha)) (str "does not pin it on its " branch)
                     (not= :success validation) (str "has not validated its " branch))]
         :when why]
     (str repo " " why)))
+
+(defn trial-progress
+  "Where the trial of the commit `sha` is, given for each internal consumer the state of its `proof-branch`, `:proof`,
+  and of its integration branch, `:trial`: `:untried`, why it is not tried yet, and `:to-promote`, the repositories of
+  the applications that tried it and do not have it in production."
+  [consumers sha]
+  (reduce (fn [acc {:keys [proof trial]}]
+            (let [refusals (consumer-refusals [trial] sha)]
+              (cond
+                (empty? (consumer-refusals [proof] sha)) acc
+                (seq refusals) (update acc :untried into refusals)
+                :else (update acc :to-promote conj (:repo proof)))))
+          {:untried []
+           :to-promote []}
+          consumers))
+
+(defn read-trial-progress
+  "The [[trial-progress]] of `sha` in the consumers of a library, read on GitHub."
+  [{:keys [consumers coordinate]} sha]
+  (trial-progress (pmap (fn [consumer]
+                          (let [coordinate (symbol coordinate)
+                                branch (default-branch (consumer-repo consumer))
+                                proof (consumer-state consumer coordinate)]
+                            {:proof proof
+                             :trial (if (= proof-branch branch)
+                                      proof
+                                      (consumer-state consumer coordinate branch))}))
+                        consumers)
+                  sha))
 
 (defn version-refusals
   "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate that
@@ -334,7 +372,7 @@
   version never changes: an existing tag fails the task. Run by the chain only; a version candidate
   (`<version>-rc.<n>`) once nothing blocks it in the repository on GitHub
   (`auto-build.tasks.repo-state/candidate-findings`), its branches being the target one and the `kept` ones (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
-  `consumers` (`owner/name`, or `owner/name@branch`) pins it, under `coordinate`, on its validated integration branch, all being declared, those not waited for in
+  `consumers` (`owner/name`) pins it, under `coordinate`, on its validated `main`, the production one of an application, all being declared, those not waited for in
   `not-awaited` with the reason why (`declaration-gaps`).
   Returns an exit code."
   ([printers app-dir target-branch-name current-task]

@@ -115,17 +115,30 @@
                    (th/git dir "ls-remote" "--tags" "origin"))
              "The remote tag still points to the published commit"))))))
 
-(deftest consumer-branch-test
-  (testing "REQ-PUB-012 an internal consumer is read on main, or on the branch it names"
-    (is (= ["o/a" "main"] (sut/consumer-branch "o/a")))
-    (is (= ["o/landing" "la"] (sut/consumer-branch "o/landing@la"))))
-  (testing "REQ-PUB-012 the consumer is told with its integration branch"
-    (is (= ["o/l does not pin it on its la"]
-           (sut/consumer-refusals [{:repo "o/l"
-                                    :branch "la"
-                                    :pins #{}
-                                    :validation :success}]
-                                  "abc")))))
+(deftest trial-progress-test
+  (let [state (fn [branch pin]
+                {:repo "o/x"
+                 :branch branch
+                 :pins #{pin}
+                 :validation :success})
+        progress (fn [proof trial]
+                   (sut/trial-progress [{:proof proof
+                                         :trial trial}]
+                                       "abc"))]
+    (testing "REQ-PUB-012 an application having it on la only is still to put in production"
+      (is (= {:untried []
+              :to-promote ["o/x"]}
+             (progress (state "main" "old") (state "la" "abc"))))
+      (is (= ["o/x does not pin it on its main"]
+             (sut/consumer-refusals [(state "main" "old")] "abc"))))
+    (testing "REQ-SHP-007 a consumer that did not try it is named with the branch it tries it on"
+      (is (= {:untried ["o/x does not pin it on its la"]
+              :to-promote []}
+             (progress (state "main" "old") (state "la" "old")))))
+    (testing "REQ-PUB-012 main proves it, even when la went further"
+      (is (= {:untried []
+              :to-promote []}
+             (progress (state "main" "abc") (state "la" "newer")))))))
 
 (deftest declaration-gaps-test
   (let [branches {"o/lib" "main"
@@ -137,11 +150,11 @@
                                      branches
                                      using))]
     (testing
-      "REQ-PUB-013 every repository pinning the library is declared, with its integration branch"
-      (is (empty? (gaps ["o/lib" "o/app@la"] {"o/private" "private"} "o/lib" "o/app" "o/private"))))
+      "REQ-PUB-013 every repository pinning the library is declared, an application as a library"
+      (is (empty? (gaps ["o/lib" "o/app"] {"o/private" "private"} "o/lib" "o/app" "o/private"))))
     (testing "REQ-PUB-013 each wrong declaration is told"
       (is (= ["o/private pins it without being declared"] (gaps ["o/lib"] {} "o/lib" "o/private")))
-      (is (= ["o/app is integrated on la: declare o/app@la"] (gaps ["o/app"] {})))
+      (is (= ["o/app@la is waited for on its main: declare o/app"] (gaps ["o/app@la"] {} "o/app")))
       (is (= ["o/lib is not waited for, without a reason"] (gaps [] {"o/lib" " "})))
       (is (= ["o/lib is declared twice"] (gaps ["o/lib"] {"o/lib" "why"})))
       (is (= ["o/gone can't be read: a final version would wait for it forever"]
