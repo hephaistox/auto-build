@@ -54,7 +54,7 @@
 
 (deftest secret-test
   (testing
-    "REQ-SHP-009 a secret in the commits stops the delivery before any push, and is not printed"
+    "REQ-SHP-009 REQ-NFR-007 a secret in the commits stops the delivery before any push, and is not printed"
     (doseq [kind [:library :tool]
             :let [dir (project ["A"])
                   token (str "ghp_" (str/join (repeat 36 "a")))]]

@@ -58,7 +58,7 @@ outils:
   fd:           { version: "10.5.2 en CI (voir outilsCI)" }
   git:          { version: "non fixée" }
   gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
-  npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs, npx @tailwindcss/cli" }
+  npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs" }
   shadowCljs:   { version: "celle du projet consommateur" }
 
 # Alias :repl que la tâche repl propose d'ajouter à ~/.clojure/deps.edn (repl -e)

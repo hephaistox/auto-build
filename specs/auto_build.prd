@@ -53,9 +53,9 @@ product "auto-build" {
     type analytics
     summary "Les 6 projets du monorepo déclarent auto-build dans leur bb.edn. Tous utilisent clean, clj-test,
              cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
-             et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
+             et docs. Les sha épinglés diffèrent
              (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
-    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-sim et landing ; REQ-LVR-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-sim et landing"
     date 2026-12-04
     confidence strong
     supports "Une seule chaîne pour tous les projets"
@@ -175,22 +175,6 @@ product "auto-build" {
       "Minimiser le nombre de commandes propres à un seul projet" {
         importance medium
         current-satisfaction high
-      }
-    }
-  }
-
-  job "Mettre une application web en production" {
-    persona "Développeur d'une application cliente"
-    statement "Quand une version de l'application est prête,
-               je veux construire son uberjar avec son front compilé et le pousser chez l'hébergeur,
-               afin de la mettre en ligne sans manipulation manuelle."
-    type functional
-    importance important
-    satisfaction unserved
-    desired-outcomes {
-      "Minimiser le nombre d'étapes manuelles entre le code et l'application en ligne" {
-        importance high
-        current-satisfaction low
       }
     }
   }
@@ -375,7 +359,7 @@ product "auto-build" {
     }
   }
 
-  // Source : README (« Update deps ») ; tasks/deps, project/deps, project/cfg-mgt ;
+  // Source : README (« Update deps ») ; tasks/maintenance, project/deps, project/cfg-mgt ;
   // tâches status, local, latest et projects du monorepo
   feature FEAT-005 "Dépendances et outillage du monorepo" {
     summary "Bloquer les dépendances locales, et fournir au monorepo la lecture et la modification des dépendances Hephaistox et de l'état git des projets"
@@ -391,8 +375,8 @@ product "auto-build" {
     stories {
       US-010 "En tant que mainteneur, je veux savoir si mon projet dépend d'un dépôt local, afin de ne pas le pousser ainsi." {
         acceptance-criteria {
-          AC-010-01 "Les dépendances du bb.edn, du deps.edn et de chacun de ses alias sont examinées"
-          AC-010-02 "Toute dépendance locale est nommée, avec l'endroit où elle est déclarée, et le contrôle échoue"
+          AC-010-01 "Les dépendances Hephaistox du deps.edn, de chacun de ses alias et de ses sous-projets sont examinées"
+          AC-010-02 "Celle prise dans un dépôt local est nommée, avec l'endroit où elle est déclarée, et le contrôle échoue vers la branche d'intégration"
         }
       }
       US-011 "En tant que mainteneur du monorepo, je veux des outils pour lire et modifier les dépendances Hephaistox
@@ -480,32 +464,9 @@ product "auto-build" {
     }
   }
 
-  // Source : README (« Build and deploy … uberjar », « clojurescript with shadow-cljs ») ; tasks/frontend, uberjar, web/prod-build.
-  // Aucun projet du monorepo n'appelle ces tâches : priorité could ; elles sont gardées
-  feature FEAT-008 "Livraison d'applications web" {
-    summary "Construire l'uberjar d'une application avec son front compilé, et le pousser chez l'hébergeur"
-    persona "Développeur d'une application cliente"
-    value-proposition "Mettre une application en ligne d'une commande, sans adresse de déploiement dans le code"
-    priority could
-    status delivered
-    addresses "Mettre une application web en production"
-    advances "Une seule chaîne pour tous les projets"
-    stories {
-      US-014 "En tant que développeur d'une application cliente, je veux construire et livrer mon application d'une commande,
-              afin de la mettre en production sans manipulation." {
-        acceptance-criteria {
-          AC-014-01 "L'uberjar est construit dans un répertoire vidé au préalable, et commité dans un dépôt git local prêt à pousser"
-          AC-014-02 "Pour une application avec front, les paquets npm sont installés et le front est compilé en release avant l'uberjar"
-          AC-014-03 "L'uberjar peut être poussé chez l'hébergeur, en remplaçant la version déployée"
-          AC-014-04 "L'adresse de déploiement est lue dans une variable d'environnement ; si elle manque, rien n'est construit et la variable attendue est nommée"
-        }
-      }
-    }
-  }
-
-  // Source : README (« Standardize repl ») ; ADR-002 (« repl ») ; tasks/repl, repl-fe, web/dev-repl, web/css
+  // Source : README (« Standardize repl ») ; ADR-002 (« repl ») ; tasks/repl
   feature FEAT-009 "REPL standardisé" {
-    summary "Lancer le même REPL nREPL / CIDER dans tous les projets, et surveiller le front et la feuille de style"
+    summary "Lancer le même REPL nREPL / CIDER dans tous les projets"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Brancher son éditeur de la même façon dans tous les projets"
     priority must
@@ -517,13 +478,6 @@ product "auto-build" {
         acceptance-criteria {
           AC-015-01 "Le REPL démarre avec les alias et le port déclarés par le projet"
           AC-015-02 "Une option affiche la configuration personnelle à ajouter pour disposer de l'alias :repl"
-        }
-      }
-      US-016 "En tant que développeur d'une application cliente, je veux que le front et la feuille de style se recompilent
-              à chaque modification, afin de voir mes changements tout de suite." {
-        acceptance-criteria {
-          AC-016-01 "Le front ClojureScript est compilé en continu pour les builds demandés"
-          AC-016-02 "La feuille de style Tailwind est régénérée en continu"
         }
       }
     }
@@ -687,14 +641,14 @@ product "auto-build" {
   constraint "Exécution sous babashka" {
     statement "Les tâches tournent sous babashka, seule plateforme visée"
     source technical
-    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-008", "FEAT-009", "FEAT-010"
+    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-009", "FEAT-010"
   }
 
   // Source : .github/workflows/commit_validation.yml ; appels à rm, cp, ln, fd
   constraint "Linux et macOS" {
     statement "Les tâches appellent des commandes Unix ; Windows n'est pas pris en charge"
     source technical
-    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-008", "FEAT-009", "FEAT-010"
+    constrains "FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005", "FEAT-006", "FEAT-007", "FEAT-009", "FEAT-010"
   }
 
   // Source : os/cmd.clj, data/fixed_size_queue.clj
@@ -704,11 +658,11 @@ product "auto-build" {
     constrains "FEAT-002"
   }
 
-  // Source : web/prod_build.clj (« For security reasons »)
+  // Source : socle:REQ-SEC-012 ; tasks/secrets.clj
   constraint "Secrets hors du code" {
     statement "Identifiants et adresses de déploiement viennent de l'environnement ou des secrets de la CI, jamais du code ni de la configuration versionnée, et ne sont pas affichés"
     source organizational
-    constrains "FEAT-006", "FEAT-008"
+    constrains "FEAT-006"
   }
 
   // Source : socle:REQ-CHD-011 et socle:REQ-CHD-012 ; .github/workflows
@@ -790,7 +744,6 @@ product "auto-build" {
       "FEAT-005"
       "FEAT-006"
       "FEAT-007"
-      "FEAT-008"
       "FEAT-009"
       "FEAT-010"
     }

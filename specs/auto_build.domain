@@ -329,7 +329,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         tester(alias: AliasDeTest)
       }
       infrastructure service ShadowCljs {
-        satisfies [REQ-QUA-007, REQ-QUA-008, REQ-DEV-003, REQ-DEV-004, REQ-LVR-002]
+        satisfies [REQ-QUA-007, REQ-QUA-008]
         described-by CompilateurClojureScript
         operations {
           compilerEnRelease(builds: list<string>)
@@ -424,7 +424,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       enum TypeDeFichierDeConfiguration {
-        satisfies [REQ-PRJ-001, REQ-QUA-009]
+        satisfies [REQ-QUA-009]
         depsEdn :: "deps.edn — dépendances et alias"
         bbEdn :: "bb.edn — tâches babashka et dépendance à auto-build"
         shadowCljsEdn :: "shadow-cljs.edn — builds ClojureScript"
@@ -448,7 +448,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       value Dependance :: "Une dépendance d'un fichier de configuration" {
-        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003, REQ-PRJ-011]
+        satisfies [REQ-PRJ-003, REQ-PRJ-011]
         fields {
           coordonnee     : string required :: "Par exemple com.github.hephaistox/auto-core"
           emplacement    : list<string> required ordered :: "Chemin dans le fichier : [:deps], [:aliases alias :extra-deps]…"
@@ -467,7 +467,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       entity Projet :: "Un projet du monorepo, repéré par son répertoire (app-dir)" {
-        satisfies [REQ-PRJ-001, REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-011, REQ-PRJ-012]
+        satisfies [REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-011, REQ-PRJ-012]
         identity repertoire : string
         fields {
           depsEdn       : FichierEdn optional
@@ -486,9 +486,8 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
 
       domain service ControleDesDependances {
-        satisfies [REQ-PRJ-001, REQ-PRJ-002, REQ-PRJ-003, REQ-PRJ-011]
+        satisfies [REQ-PRJ-003, REQ-PRJ-011]
         operations {
-          dependancesLocales(projet: Projet) : list<Dependance> { safe idempotent }
           dependancesHephaistox(projet: Projet) : list<Dependance> { safe idempotent }
         }
       }
@@ -525,11 +524,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         depots(repertoire: string) : list<string>
       }
 
-      command ControlerLesDependances {
-        satisfies [REQ-PRJ-001]
-        identity commandeId : uuid
-        fields { repertoire : string required }
-      }
       command ModifierDependance {
         satisfies [REQ-PRJ-004]
         identity commandeId : uuid
@@ -546,11 +540,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         caused-by ModifierDependance
         fields { projetId : string required }
       }
-      error event DependanceLocaleTrouvee {
-        satisfies [REQ-PRJ-002]
-        caused-by ControlerLesDependances
-        fields { dependance : Dependance required }
-      }
       error event FichierDeConfigurationInvalide {
         satisfies [REQ-CLI-012, REQ-PRJ-006, REQ-PRJ-007]
         fields { fichier : FichierEdn required }
@@ -561,7 +550,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
   // ###########################################################################
   // Publication
   // ###########################################################################
-  context Publication (pub) :: "Publier une version, sa documentation d'API et les livrables d'une application" {
+  context Publication (pub) :: "Publier une version, et sa documentation d'API" {
     requirements-source "auto_build.sysreq"
     models ChaineDeConstruction
     map {
@@ -570,7 +559,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
     }
 
     module Versions {
-      requires { Documentation CI Hebergement }
+      requires { Documentation CI }
 
       entity Version :: "Un tag annoté git (par exemple 1.3.2), poussé sur le dépôt distant" {
         satisfies [REQ-PUB-001, REQ-PUB-006, REQ-PUB-008, REQ-PUB-009]
@@ -616,16 +605,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      value Livrable :: "Uberjar commité dans un dépôt git local, prêt à pousser chez l'hébergeur" {
-        satisfies [REQ-LVR-001, REQ-LVR-002, REQ-LVR-005]
-        fields {
-          repertoireCible : string required
-          aliasDeBuild    : list<string> required
-          buildsDuFront   : list<string> optional
-          variableDAdresse : string optional :: "Nom de la variable d'environnement qui contient l'adresse de production"
-        }
-      }
-
       infrastructure service Codox {
         satisfies [REQ-DOC-003]
         described-by Documentation
@@ -644,16 +623,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         describes GitHubActions
         derniereExecutionReussie() : boolean
       }
-      infrastructure service HebergeurClever :: "Déploie l'uberjar poussé sur son dépôt git" {
-        satisfies [REQ-LVR-003, REQ-LVR-004, REQ-NFR-007]
-        described-by Hebergement
-        operations { pousser(livrable: Livrable, adresse: string) }
-      }
-      spi interface Hebergement {
-        describes HebergeurClever
-        pousser(livrable: Livrable, adresse: string)
-      }
-
       command PublierVersion {
         satisfies [REQ-PUB-001]
         identity commandeId : uuid
@@ -673,15 +642,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
           alias                  : string required
         }
       }
-      command ConstruireLivrable {
-        satisfies [REQ-LVR-001, REQ-LVR-002, REQ-LVR-005]
-        identity commandeId : uuid
-        fields {
-          livrable : Livrable required
-          pousser  : boolean required
-        }
-      }
-
       event VersionTaguee :: "Le tag est poussé sur le dépôt distant" {
         satisfies [REQ-PUB-009]
         about Version
@@ -705,7 +665,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
   // ###########################################################################
   // Développement
   // ###########################################################################
-  context Developpement (dev) :: "REPL, surveillance du front, nettoyage, copie de fichiers et informations d'environnement" {
+  context Developpement (dev) :: "REPL, nettoyage, copie de fichiers et informations d'environnement" {
     requirements-source "auto_build.sysreq"
     models ChaineDeConstruction
     map {
@@ -741,11 +701,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
           port    : int required
           exemple : boolean required :: "Option -e : affiche l'alias :repl à ajouter"
         }
-      }
-      command SurveillerLeFront {
-        satisfies [REQ-DEV-003, REQ-DEV-004, REQ-DEV-005, REQ-DEV-012]
-        identity commandeId : uuid
-        fields { cibles : list<string> required }
       }
       command Nettoyer {
         satisfies [REQ-DEV-006]

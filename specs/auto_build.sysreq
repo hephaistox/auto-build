@@ -407,21 +407,6 @@ requirements "Exemples de documentation" scoped-to Qualite {
 requirements "Configuration de projet" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
-  REQ-PRJ-001 "Contrôle des dépendances locales" : event-driven
-    source "AC-010-01 ; code : src/auto_build/tasks/deps.clj:task"
-    :: "Une dépendance :local/root ne fonctionne que sur le poste du développeur : elle ne doit pas être poussée"
-    "Quand un développeur lance le contrôle des dépendances, auto-build doit examiner les dépendances du bb.edn,
-     celles du deps.edn et celles (:deps et :extra-deps) de chacun de ses alias."
-    priority must
-
-  REQ-PRJ-002 "Dépendance locale trouvée" : unwanted
-    depends-on REQ-PRJ-001
-    source "AC-010-02 ; code : src/auto_build/tasks/deps.clj:task"
-    :: "Bloquer le push tant que le projet pointe sur un dépôt local"
-    "Si une dépendance examinée pointe vers un répertoire local, alors auto-build doit afficher qu'elle se réfère à un
-     dépôt local, avec l'emplacement où elle est déclarée, et terminer avec le code 1."
-    priority must
-
   REQ-PRJ-003 "Dépendances Hephaistox d'un projet" : ubiquitous
     source "AC-011-01 ; code : src/auto_build/project/deps.clj:flatten-deps"
     :: "Base des tâches local et latest du monorepo, qui basculent ces dépendances entre dépôt local et sha publié"
@@ -661,7 +646,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-011 "Contrôle bloquant seulement vers la branche d'intégration" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
-    source "AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
+    source "AC-010-01, AC-010-02, AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
     :: "La branche d'intégration est celle par défaut du dépôt : main, la pour une application, dont main, la production,
         reste contrôlée. La branche visée est la base de la pull request en CI, sinon la branche courante ; une branche
         qui propose un commit (ship/, deps/, dependabot/) vise la branche d'intégration. La chaîne lance le contrôle à
@@ -1232,51 +1217,6 @@ requirements "Documentation d'API" scoped-to Publication {
     priority must
 }
 
-requirements "Livrables applicatifs" scoped-to Publication {
-  prd-source "auto_build.prd"
-
-  REQ-LVR-001 "Uberjar dans un dépôt local" : event-driven
-    source "AC-014-01 ; code : src/auto_build/tasks/uberjar.clj:uberjar*"
-    :: "Déduite : préparer un livrable déployable par git push chez un hébergeur.
-        Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur construit l'uberjar d'un projet, auto-build doit vider le répertoire cible, y construire
-     l'uberjar avec le build du projet, puis y créer un dépôt git sur la branche master contenant un commit du livrable."
-    priority could
-
-  REQ-LVR-002 "Uberjar avec front ClojureScript" : event-driven
-    source "AC-014-02 ; code : src/auto_build/tasks/frontend.clj:uberjar*"
-    :: "Une application web embarque le JavaScript compilé dans son uberjar.
-        Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur construit l'uberjar d'une application web, auto-build doit supprimer le livrable et le
-     JavaScript précédents, installer les paquets npm, compiler le front en release avec shadow-cljs, puis construire
-     l'uberjar."
-    priority could
-
-  REQ-LVR-003 "Mise en production chez l'hébergeur" : event-driven
-    depends-on REQ-LVR-002
-    source "AC-014-03 ; code : src/auto_build/tasks/frontend.clj:deploy"
-    :: "Hébergeur nommé « clever » dans le code (déduite : Clever Cloud), qui déploie sur git push"
-    "Quand un développeur met une application web en production, auto-build doit commiter l'uberjar dans un dépôt
-     dont le distant est l'adresse de l'hébergeur et le pousser en remplaçant la version déployée."
-    priority could
-
-  REQ-LVR-004 "Adresse de déploiement dans l'environnement" : unwanted
-    source "AC-014-04 ; code : src/auto_build/tasks/web/prod_build.clj:build"
-    :: "L'adresse du dépôt de production donne accès au déploiement : elle ne doit pas être écrite dans le code"
-    "Si la variable d'environnement qui doit contenir l'adresse du dépôt de production n'est pas définie, alors
-     auto-build doit afficher qu'elle doit l'être, avec son nom, ne rien construire et terminer avec le code 3."
-    priority should
-
-  REQ-LVR-005 "Build de production web" : event-driven
-    depends-on REQ-LVR-004
-    source "AC-014-03 ; code : src/auto_build/tasks/web/prod_build.clj:build*"
-    :: "Variante de REQ-LVR-002 et REQ-LVR-003 ; aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur lance le build de production d'une application web, auto-build doit nettoyer les builds
-     précédents, compiler les fronts en release, construire l'uberjar avec les alias donnés et le commiter dans un dépôt
-     lié à l'adresse de production, puis, pour la variante avec envoi, le pousser."
-    priority could
-}
-
 // -----------------------------------------------------------------------------
 // Développement — REPL, surveillance, initialisation, utilitaires
 // -----------------------------------------------------------------------------
@@ -1297,34 +1237,6 @@ requirements "Environnement de développement" scoped-to Developpement {
     "Où l'option -e ou --example est donnée, auto-build doit afficher l'alias :repl à ajouter à ~/.clojure/deps.edn
      (cider-nrepl, nrepl, refactor-nrepl) au lieu de lancer le REPL, et terminer avec le code 0."
     priority should
-
-  REQ-DEV-003 "REPL ClojureScript" : event-driven
-    source "AC-016-01 ; code : src/auto_build/tasks/repl_fe.clj:repl-fe*"
-    :: "Développer le front avec rechargement à chaud. Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur lance le REPL du front, auto-build doit lancer shadow-cljs en surveillance continue sur les
-     builds déclarés par le projet."
-    priority could
-
-  REQ-DEV-004 "Surveillance du front web" : event-driven
-    source "AC-016-01 ; code : src/auto_build/tasks/web/dev_repl.clj:cljs-repl-watch*"
-    :: "Variante de REQ-DEV-003 avec l'affichage d'auto-build. Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur lance la surveillance du front d'une application web, auto-build doit lancer shadow-cljs en
-     surveillance continue sur l'application nommée et en afficher la sortie."
-    priority could
-
-  REQ-DEV-005 "Surveillance de la feuille de style" : event-driven
-    source "AC-016-02 ; code : src/auto_build/tasks/web/css.clj:css-repl-watch*"
-    :: "Regénérer le CSS Tailwind à chaque modification. Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur lance la surveillance du CSS, auto-build doit lancer Tailwind CSS en surveillance continue
-     du fichier source vers le fichier cible et en afficher la sortie."
-    priority could
-
-  REQ-DEV-012 "Surveillance ClojureScript d'une application" : event-driven
-    source "AC-016-01 ; code : src/auto_build/tasks/frontend.clj:repl-cljs"
-    :: "Troisième variante de REQ-DEV-003, dans la tâche frontend. Aucun projet du monorepo n'appelle cette tâche"
-    "Quand un développeur lance la surveillance ClojureScript d'une application, auto-build doit lancer shadow-cljs en
-     surveillance continue sur le build nommé, et terminer avec le code 1 si la surveillance échoue."
-    priority could
 
   REQ-DEV-006 "Nettoyage des fichiers temporaires" : event-driven
     source "AC-017-01 ; code : src/auto_build/tasks/clean.clj:clean*"
@@ -1403,8 +1315,8 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     priority must
 
   REQ-NFR-007 "Secrets hors du code" : ubiquitous
-    source "Constraint: Secrets hors du code ; code : src/auto_build/tasks/web/prod_build.clj:build"
-    :: "Adresse de production en variable d'environnement, jamais affichée, même dans les messages d'étape"
+    source "Constraint: Secrets hors du code ; code : src/auto_build/tasks/secrets.clj"
+    :: "Un secret écrit dans le code ne doit pas partir sur GitHub (REQ-SHP-009), ni s'afficher quand il est trouvé"
     "auto-build doit lire les identifiants et adresses de déploiement dans l'environnement, jamais dans le code ni dans
      la configuration versionnée, et ne pas les afficher."
     priority must

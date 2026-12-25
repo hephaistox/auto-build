@@ -3,7 +3,6 @@
   (:require
    [auto-build.project.cfg-mgt :as cfg-mgt]
    [auto-build.project.deps    :as deps]
-   [auto-build.tasks.deps      :as tasks-deps]
    [auto-build.test-helpers    :as th]
    [babashka.fs                :as fs]
    [clojure.edn                :as edn]
@@ -18,39 +17,6 @@
     dir))
 
 (def sha "51070f5793bd5c3526a1d5812ac9ded1bfceafeb")
-
-(deftest local-deps-check-test
-  (th/with-no-cli-args
-   [tasks-deps/cli-opts]
-   (testing
-     "REQ-PRJ-001 The deps of bb.edn, deps.edn and of each alias (:deps, :extra-deps) are examined"
-     (is (= [["bb.edn"]
-             ["deps.edn"]
-             ["deps.edn" :aliases :a :deps]
-             ["deps.edn" :aliases :b :extra-deps]]
-            (map :path
-                 (tasks-deps/extract-deps-to-check
-                  {}
-                  (project {:deps {}}
-                           {:deps {}
-                            :aliases {:a {:deps {'x/y {:mvn/version "1"}}}
-                                      :b {:extra-deps {'x/z {:mvn/version "1"}}}}}))))))
-   (testing "Without local dependency, the check passes"
-     (is (nil? (tasks-deps/task (th/recording-printers (atom []))
-                                (project {:deps {'com.github.hephaistox/auto-build {:git/sha sha}}}
-                                         {:deps {}})))))
-   (testing
-     "REQ-PRJ-002 A local dependency is named with where it is declared, and the check ends with 1"
-     (let [printed (atom [])]
-       (is (= 1
-              (tasks-deps/task (th/recording-printers printed)
-                               (project {:deps {}}
-                                        {:aliases {:test {:extra-deps {'x/local {:local/root
-                                                                                 "../x"}}}}}))))
-       (is (th/printed? printed :errorln "`x/local` refers to a local repo"))
-       (is (th/printed? printed
-                        :subtitle
-                        "Local deps are found in [\"deps.edn\" :aliases :test :extra-deps]"))))))
 
 (defn- modified-time [dir file] (fs/last-modified-time (fs/path dir file)))
 
