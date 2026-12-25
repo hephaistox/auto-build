@@ -18,7 +18,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   // ===========================================================================
   person Developpeur :: "Mainteneur d'un projet Hephaistox ; lance les tâches avec bb <tâche> depuis la racine du projet"
 
-  externalSystem ProjetHephaistox :: "Projet consommateur (auto-core, auto-opti, auto-js, auto-web, auto-sim, landing, applications clientes) ; déclare ses tâches dans son bb.edn" {
+  externalSystem ProjetHephaistox :: "Projet consommateur (auto-core, auto-opti, auto-js, auto-sim, landing, applications clientes) ; déclare ses tâches dans son bb.edn" {
     consumes LancementDesTaches
   }
   externalSystem OutilsClojure :: "CLI Clojure (clojure, clj) avec tools.deps : lanceur de tests, codox, uberjar, REPL nREPL, antq (versions de Maven Central et Clojars)" {

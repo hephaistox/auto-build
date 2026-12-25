@@ -10,7 +10,6 @@
             {:coordinate "com.github.hephaistox/auto-build"
              :consumers ["hephaistox/auto-core"
                          "hephaistox/auto-opti"
-                         "hephaistox/auto-web"
                          "hephaistox/auto-sim"
                          "hephaistox/auto-network-design"
                          "hephaistox/auto-socle"

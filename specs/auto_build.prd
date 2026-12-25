@@ -18,7 +18,7 @@ product "auto-build" {
   // Source : adr.org (ADR-002, contexte et alternatives) ; formulation de la complication et de la question : proposé
   problem {
     situation "Hephaistox développe plusieurs bibliothèques Clojure et ClojureScript (auto-core, auto-opti, auto-js,
-               auto-web, auto-sim) et des applications (landing, applications clientes), chacune dans son propre
+               auto-sim) et des applications (landing, applications clientes), chacune dans son propre
                dépôt, qui doivent toutes être formatées, lintées, testées, documentées et publiées."
     complication "Copier la chaîne de build dans chaque projet (gabarits) rend toute évolution presque impossible
                   à propager et mélange les spécificités des projets ; imposer une structure commune aux projets
@@ -55,7 +55,7 @@ product "auto-build" {
              cljs-node-test, cljs-browser-test, copy, formatting, heph-info, lint et repl ; 5 sur 6 utilisent deploy
              et docs. Aucun n'utilise frontend, uberjar, repl-fe ni web/*. Les sha épinglés diffèrent
              (cd0854a pour 4 projets, 352489c pour landing, :local/root pour auto-opti)."
-    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-web, auto-sim et landing ; REQ-LVR-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
+    source-reference "bb.edn d'auto-core, auto-opti, auto-js, auto-sim et landing ; REQ-LVR-001 à 005, REQ-DEV-003 à 005 et REQ-DEV-012"
     date 2026-12-04
     confidence strong
     supports "Une seule chaîne pour tous les projets"
