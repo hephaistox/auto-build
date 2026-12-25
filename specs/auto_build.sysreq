@@ -902,7 +902,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         des dépendances (REQ-MNT-020, REQ-MNT-027) est relue à chaque push, pour se fermer. Sans réponse de GitHub, le
         contrôle est fait"
     "Quand un commit arrive sur la branche d'intégration ou sur main, les workflows de validation du commit, de recherche de vulnérabilités et de
-     contrôle des dépendances ne doivent pas refaire le contrôle qu'ils ont déjà réussi sur ce même commit vers cette branche."
+     contrôle des dépendances ne doivent pas refaire le contrôle qu'ils ont déjà réussi sur ce même commit vers cette branche, sauf pour y garder le cache (REQ-MNT-034)."
+    priority should
+
+  REQ-MNT-034 "Cache des dépendances gardé sur la branche d'intégration" : event-driven
+    depends-on REQ-MNT-031, REQ-NFR-009
+    source "AC-013-10 ; code : .github/workflows/deps_check.yml, .github/workflows/vulnerabilities.yml, .github/workflows/commit_validation.yml"
+    :: "Une branche ne lit que ses propres caches et ceux de la branche par défaut. Un commit accepté sans contrôle n'y
+        enregistre rien : après un changement de deps.edn ou de bb.edn, chaque livraison manquait le cache et l'envoyait
+        de nouveau, pour elle seule. Personne n'attend ce contrôle de plus. Sans réponse de GitHub, le commit reste accepté"
+    "Quand un commit déjà contrôlé arrive sur la branche d'intégration et que le cache de ses dépendances, enregistré par
+     une autre branche, y manque, les workflows de validation du commit, de recherche de vulnérabilités et de contrôle
+     des dépendances doivent refaire leur contrôle une fois, pour l'y enregistrer."
     priority should
 
   REQ-MNT-025 "Liens sortants des projets" : unwanted

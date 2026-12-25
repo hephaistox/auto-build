@@ -47,7 +47,7 @@
                (get-in tasks ['bp :task])))))
     (testing "REQ-MNT-031 a commit already validated on its branch is not validated again on main"
       (is (includes-all? wf ["id: commit" "commit_validation.yml/runs?head_sha=$GITHUB_SHA"]))
-      (is (= (dec (count (re-seq #"(?m)^      - " wf)))
+      (is (= (- (count (re-seq #"(?m)^      - " wf)) 2)
              (count (re-seq #"if: steps.commit.outputs.accepted != 'true'" wf)))))
     (testing "REQ-SOC-002 a new push stops the validation of the former one, never a publication"
       (is (str/includes? wf "cancel-in-progress: true"))
@@ -265,13 +265,39 @@
       (testing (str "REQ-MNT-031 no step of the check runs on an accepted commit, " file)
         (let [steps (rest (str/split (workflow file) #"(?m)^      - name: "))]
           (is (< 6 (count steps)))
-          (doseq [step (rest steps)]
+          (is (= ["Checkout" "Commit already checked"]
+                 (map #(first (str/split-lines %)) (take 2 steps))))
+          (doseq [step (drop 2 steps)]
             (is (or (str/includes? step "steps.commit.outputs.accepted != 'true'")
                     ;; after a failure, or on schedule: never on an accepted commit
                     (str/starts-with? step "Propose a fixed version"))
                 step)))))
     (testing "REQ-MNT-020 REQ-MNT-031 an issue still open is read again, to be closed"
       (is (not (accepted? "deps_check.yml" "echo 1" (on "push" "la")))))))
+
+(deftest cache-of-the-default-branch-test
+  (let [gh #(str "case \"$*\" in *actions/caches*) " % " ;; *runs*) echo 1 ;; *) echo 0 ;; esac")
+        on (fn [branch]
+             {"GITHUB_EVENT_NAME" "push"
+              "GITHUB_REF_NAME" branch})]
+    (doseq [[file default] {"commit_validation.yml" "main"
+                            "deps_check.yml" "la"
+                            "vulnerabilities.yml" "la"}
+            :let [env (assoc (on default) "DEFAULT" default)
+                  wf (workflow file)]]
+      (testing (str "REQ-MNT-034 the default branch without the cache a branch saved checks again, "
+                    file)
+        (is (not (accepted? file (gh "echo true") env))))
+      (testing (str "REQ-MNT-034 the cache there, or GitHub not answering, the commit is accepted, "
+                    file)
+        (is (accepted? file (gh "echo false") env))
+        (is (accepted? file (gh "exit 1") env)))
+      (testing (str "REQ-MNT-034 the key looked for is the one saved, " file)
+        (let [keys-of #(map second (re-seq % wf))]
+          (is (= (keys-of #"(?m)^          CACHE: (.*)$")
+                 (keys-of #"(?m)^          key: (.*)$"))))))
+    (testing "REQ-MNT-034 the production of an application is not checked again for a cache"
+      (is (accepted? "vulnerabilities.yml" (gh "echo true") (on "main"))))))
 
 (deftest integrate-script-test
   (let [script (slurp ".github/scripts/integrate.sh")

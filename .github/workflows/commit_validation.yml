@@ -22,12 +22,21 @@ jobs:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Checkout
+        # before all: the key of the cache is read from its files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Commit already validated
         # main receives, as it is, a commit validated on its branch: validating it again would teach nothing. One pushed
         # there by hand is validated on arrival. GitHub not answering, it is validated (REQ-MNT-031, socle:REQ-DPT-018)
+        # The other branches only read the caches of the default one: when a branch saved the cache of these dependencies
+        # and the default one lacks it, the check is made there once more, to save it (REQ-MNT-034)
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
+          CACHE: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
           n=0
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = main ]; then
@@ -35,12 +44,15 @@ jobs:
                   -q .total_count) || n=0
           fi
           echo "Successful runs on $GITHUB_SHA: $n"
+          if [ "$n" -gt 0 ] && [ "$GITHUB_REF_NAME" = "$DEFAULT" ]; then
+            lacking=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="$CACHE" \
+                        -q '[.actions_caches[].ref] | length > 0 and (index("refs/heads/" + env.DEFAULT) == null)') || lacking=false
+            if [ "$lacking" = true ]; then
+              echo "The cache of these dependencies is not on $DEFAULT yet: checked again, to save it"
+              n=0
+            fi
+          fi
           if [ "$n" -gt 0 ]; then echo "accepted=true"; else echo "accepted=false"; fi >> "$GITHUB_OUTPUT"
-      - name: Checkout
-        if: steps.commit.outputs.accepted != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Versions of the tools
         if: steps.commit.outputs.accepted != 'true'
         # Fixed in .github/tool-versions.env, out of the workflows (socle:REQ-CHD-012, socle:REQ-MAJ-008)
