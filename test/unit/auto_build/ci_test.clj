@@ -99,11 +99,14 @@
 
 (deftest docs-test
   (let [wf (workflow "docs.yml")]
-    (testing "REQ-DOC-010 A pushed tag publishes the documentation of its version, in gh-pages"
-      (is
-       (includes-all?
-        wf
-        ["tags: ['[0-9]*']" "contents: write" "$SPECY_REF" "bb docs -t \"$TAG\" -m \"$message\""])))
+    (testing "REQ-DOC-010 A tag publishes the documentation of its version, a commit of main none"
+      (is (includes-all? wf
+                         ["push:\n    # Version tags only"
+                          "tags: ['[0-9]*']"
+                          "contents: write"
+                          "$SPECY_REF"
+                          "bb docs -t \"$TAG\" -m \"$message\""]))
+      (is (not (str/includes? wf "branches:"))))
     (testing "REQ-DOC-006 The models are read in specs/, as in every hephaistox project"
       (is (= "specs" auto-build.tasks.docs/specy-dir)))))
 
@@ -165,7 +168,6 @@
                           ["dependencies.yml" "bb deps"]
                           ["deps_check.yml" "bb deps-check"]
                           ["vulnerabilities.yml" "bb vulns"]
-                          ["release.yml" "bb deps-used"]
                           ["docs.yml" "bb docs"]]
           :let [wf (workflow file)]]
     (testing (str "REQ-NFR-009 "
@@ -199,13 +201,11 @@
             "github.event_name == 'schedule' && steps.vulns.outputs.steps == 'true'"
             "gh workflow run deps_check.yml --ref \"$branch\""])))
     (testing
-      "REQ-MNT-027 « Release » calls it with these permissions, one more would keep it from starting"
-      (doseq [file ["vulnerabilities.yml" "release.yml"]]
-        (is
-         (str/includes?
-          (workflow file)
-          "  vulnerabilities:\n    permissions:\n      contents: read\n      actions: write\n    ")
-         file)))
+      "REQ-MNT-027 the publication of a demonstrator calls it with these permissions, one more would keep it from starting"
+      (is
+       (str/includes?
+        wf
+        "  vulnerabilities:\n    permissions:\n      contents: read\n      actions: write\n    ")))
     (testing "REQ-MNT-027 one issue gives the steps to fix, closed when none is left"
       (is (includes-all? (workflow "deps_check.yml")
                          ["Étapes tierces de la chaîne à corriger"
@@ -335,14 +335,16 @@
 (deftest release-test
   (let [wf (workflow "release.yml")]
     (testing
-      "REQ-PUB-010 a version is published by the Release workflow, delivered content checked before"
+      "REQ-PUB-010 a version is published by the Release workflow, on the commit that was tried"
       (is (includes-all? wf
                          ["workflow_dispatch:"
-                          "uses: ./.github/workflows/vulnerabilities.yml"
-                          "bb deps-used"
-                          "bb deploy -t \"$TAG\" -m \"$MESSAGE\""
-                          "uses: ./.github/workflows/docs.yml"]))
-      (is (< (str/index-of wf "if bb deps-used") (str/index-of wf "bb deploy -t"))))))
+                          "ref: ${{ inputs.commit }}"
+                          "bb deploy -t \"$TAG\" -m \"$MESSAGE\""])))
+    (testing "REQ-PUB-010 nothing is tested again: the commit was on its way to main"
+      (is (not-any? #(str/includes? wf %) ["vulnerabilities.yml" "bb deps-used"])))
+    (testing "REQ-DOC-010 the documentation follows the tag: one pushed by a workflow starts none"
+      (is (str/includes? wf "needs: release"))
+      (is (str/includes? wf "uses: ./.github/workflows/docs.yml")))))
 
 (deftest cooldown-workflows-test
   (testing "REQ-MNT-022 Dependabot and the weekly upgrade wait 7 days, a security fix does not"

@@ -47,11 +47,6 @@
   (testing "REQ-SHP-003 a branch that has a pull request already keeps its name"
     (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
-(deftest next-candidate-test
-  (testing "REQ-SHP-005 a new candidate follows the former ones of its version"
-    (is (= "1.2.3-rc.1" (sut/next-candidate "1.2.3" ["1.2.2-rc.4" "1.2.2"])))
-    (is (= "1.2.3-rc.11" (sut/next-candidate "1.2.3" ["1.2.3-rc.2" "1.2.3-rc.10"])))))
-
 (deftest ship-test
   (testing
     "REQ-SHP-001 REQ-SHP-002 a tool: the work is one commit, validated on a branch, then on main"
@@ -63,7 +58,7 @@
       (testing "REQ-SHP-004 the gaps with the socle are told before the push"
         (is (th/printed? printed :normalln "Gap: REQ-A-1")))))
   (testing
-    "REQ-SHP-002 with --keep, the commits stay as they are ; REQ-SHP-007 a library without version stops there"
+    "REQ-SHP-002 with --keep, the commits stay as they are ; REQ-SHP-007 a library stops there, a release candidate"
     (let [dir (project ["A" "B"])
           {:keys [exit gh]} (ship dir {:kind :library} green "--keep")]
       (is (= 0 exit))

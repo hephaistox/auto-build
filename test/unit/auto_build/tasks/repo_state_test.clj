@@ -62,47 +62,47 @@
                                    "createdAt" "2026-12-22T11:00:00Z"}))
                       ["main" "gh-pages"])))))
 
-(deftest candidate-findings-test
+(deftest version-findings-test
   (let [remote (select-keys clean [:remote-branches :issues :labels :prs :runs])
         kept ["main" "gh-pages"]]
     (testing
-      "REQ-PUB-011 a clean remote repository gives a candidate, whatever its publication runs"
-      (is (empty? (sut/candidate-findings remote kept)))
-      (doseq [run [{"status" "in_progress"}
+      "REQ-PUB-011 a clean remote repository gives a version, whatever its publication runs and the vulnerabilities published since"
+      (is (empty? (sut/version-findings remote kept)))
+      (doseq [workflow ["Release" "Vulnerabilities"]
+              run [{"status" "in_progress"}
                    {"status" "completed"
                     "conclusion" "failure"}]]
-        (is (empty? (sut/candidate-findings (update remote
-                                                    :runs
-                                                    conj
-                                                    (assoc run
-                                                           "workflowName" "Release"
-                                                           "createdAt" "2026-12-22T11:00:00Z"))
-                                            kept)))))
+        (is (empty? (sut/version-findings
+                     (update remote
+                             :runs
+                             conj
+                             (assoc run "workflowName" workflow "createdAt" "2026-12-22T11:00:00Z"))
+                     kept)))))
     (testing "REQ-PUB-011 what is left in progress on GitHub is told"
       (is (= [["remote branch" "feature"] ["open issue" "#3 Bug"]]
-             (sut/candidate-findings (-> remote
-                                         (update :remote-branches conj "feature")
-                                         (assoc :issues
-                                                [{"number" 3
-                                                  "title" "Bug"
-                                                  "labels" [{"name" "bug"} {"name" "bloquant"}]}]))
-                                     kept))))
-    (testing "REQ-PUB-011 an open issue without the blocking label does not keep a candidate back"
-      (is (empty? (sut/candidate-findings (assoc remote
-                                                 :issues
-                                                 [{"number" 4
-                                                   "title" "Idea"
-                                                   "labels" []}
-                                                  {"number" 5
-                                                   "title" "Later"
-                                                   "labels" [{"name" "enhancement"}]}])
-                                          kept))))
+             (sut/version-findings (-> remote
+                                       (update :remote-branches conj "feature")
+                                       (assoc :issues
+                                              [{"number" 3
+                                                "title" "Bug"
+                                                "labels" [{"name" "bug"} {"name" "bloquant"}]}]))
+                                   kept))))
+    (testing "REQ-PUB-011 an open issue without the blocking label does not keep a version back"
+      (is (empty? (sut/version-findings (assoc remote
+                                               :issues
+                                               [{"number" 4
+                                                 "title" "Idea"
+                                                 "labels" []}
+                                                {"number" 5
+                                                 "title" "Later"
+                                                 "labels" [{"name" "enhancement"}]}])
+                                        kept))))
     (testing
-      "REQ-PUB-011 without the blocking label in the repository, no issue could keep a candidate back"
+      "REQ-PUB-011 without the blocking label in the repository, no issue could keep a version back"
       (is (= [["missing label" "bloquant"]]
-             (sut/candidate-findings (assoc remote :labels [{"name" "bug"}]) kept))))
+             (sut/version-findings (assoc remote :labels [{"name" "bug"}]) kept))))
     (testing "REQ-PUB-011 a fact that can't be read is not taken as clean"
       (doseq [k [:remote-branches :issues :labels :prs :runs]]
         (is (= ["not readable on GitHub"]
-               (map first (sut/candidate-findings (assoc remote k nil) kept)))
+               (map first (sut/version-findings (assoc remote k nil) kept)))
             k)))))

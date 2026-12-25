@@ -15,7 +15,7 @@
     (is
      (not
       (sut/refused-for-consumers?
-       "Not published: o/a does not pin it on its main\nNot published: the commit is not the one of a candidate")))
+       "Not published: o/a does not pin it on its main\nNot published: blocked in the repository, open issue: #3 Bug")))
     (is (not (sut/refused-for-consumers? "Fail to push tag 1.0.0")))
     (is (not (sut/refused-for-consumers? nil)))))
 

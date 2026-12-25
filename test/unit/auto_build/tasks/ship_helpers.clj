@@ -1,5 +1,5 @@
 (ns auto-build.tasks.ship-helpers
-  "What the tests of `claude-ship` share: a project to deliver, GitHub answering what the test says."
+  "What the tests of `bb claude-ship` share: a project to deliver, GitHub answering what the test says."
   (:require
    [auto-build.tasks.ship   :as sut]
    [auto-build.test-helpers :as th]

@@ -48,16 +48,16 @@
    {:titre "Version candidate publiée seulement quand rien ne la bloque dans le dépôt"
     :statut :tenue
     :preuve
-    "release.yml ; tests repo-state-test/candidate-findings-test et deploy-test/version-refusals-test ; label « bloquant » présent dans le dépôt"
-    :le "2026-12-23"
+    "La version candidate est un commit de main, sans tag : ce qui la bloque retient la version (REQ-PUB-011) ; tests repo-state-test/version-findings-test et deploy-test/version-refusals-test ; label « bloquant » présent dans le dépôt"
+    :le "2026-12-25"
     :lu "3983a8b6527e"}
    "REQ-BIB-009"
    {:titre
     "Version finale publiée seulement quand tous les consommateurs internes ont validé sa version candidate"
     :statut :tenue
     :preuve
-    "bb.edn, release-consumers : chaque consommateur attendu l'est sur son main, applications et dépôts privés compris ; tests deploy-test/version-refusals-test, deploy-test/trial-progress-test et deploy-test/declaration-gaps-test (REQ-PUB-012, REQ-PUB-013)"
-    :le "2026-12-24"
+    "bb.edn, release-consumers : chaque consommateur attendu l'est sur son main, applications et dépôts privés compris ; tests deploy-test/version-refusals-test, deploy-test/trial-progress-test, deploy-test/declaration-gaps-test et ship-version-test/promote-library-test (REQ-PUB-012, REQ-PUB-013, REQ-SHP-007)"
+    :le "2026-12-25"
     :lu "77e617ad9a26"}
    "REQ-BIB-010" {:titre "Version égale à un commit validé"
                   :statut :tenue
@@ -121,10 +121,11 @@
     :lu "1bbdf77db2cd"}
    "REQ-CHD-003"
    {:titre "Contenu livré contrôlé"
-    :statut :tenue
-    :preuve
-    "release.yml : vulnerabilities.yml et bb deps-used avant la publication ; test ci-test/release-test"
-    :le "2026-12-23"
+    :statut :ecart
+    :issue 100
+    :raison
+    "Décision du 2026-12-25 : le contenu est contrôlé en arrivant sur main (vulnerabilities.yml, bb deps-used dans bb gha), plus à la publication de la version ; une faille publiée entre les deux ne la retient pas (REQ-PUB-010). L'exigence du socle est à aligner"
+    :le "2026-12-25"
     :lu "ddb1bac47a56"}
    "REQ-CHD-011"
    {:titre "Téléchargements qui résistent aux refus passagers"
@@ -144,8 +145,8 @@
    {:titre "Essai avant la livraison"
     :statut :tenue
     :preuve
-    "Test deploy-test/version-refusals-test : une version finale est le commit d'une de ses candidates"
-    :le "2026-12-23"
+    "Une version est le commit de main que ses consommateurs ont essayé, sans modification : tests deploy-test/version-refusals-test et ship-version-test/promote-library-test"
+    :le "2026-12-25"
     :lu "b9fe6d0c5f66"}
    "REQ-CHD-016"
    {:titre "Droits minimaux de la chaîne"
@@ -254,7 +255,7 @@
    {:titre "Termes du socle lus selon la nature du projet"
     :statut :tenue
     :preuve
-    "specs/socle.edn adopte socle_bibliotheque.sysreq : livrer est publier une version finale (release.yml), la branche d'intégration est main, l'étape d'essai la version candidate (REQ-PUB-011, REQ-PUB-012)"
+    "specs/socle.edn adopte socle_bibliotheque.sysreq : livrer est publier une version finale (release.yml), la branche d'intégration est main, l'étape d'essai la version candidate, un commit de main essayé par ses consommateurs (REQ-PUB-011, REQ-PUB-012)"
     :le "2026-12-24"
     :lu "c4c194ff12f4"}
    "REQ-DPT-011"
@@ -369,7 +370,7 @@
    {:titre "Parcours de livraison commun"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), claude-release, second accord avant la mise en production des applications et la version finale (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/library-version-test et ci-test/commit-validation-test"
+    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), bb claude-promote, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
     :le "2026-12-24"
     :lu "2f87c9377b7a"}
    "REQ-MAJ-001"

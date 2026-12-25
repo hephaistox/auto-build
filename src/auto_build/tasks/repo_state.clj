@@ -1,7 +1,7 @@
 (ns auto-build.tasks.repo-state
   "The state of a repository, read with git and the GitHub CLI: what is left in progress locally, on `origin` and on
   GitHub. Read by `auto-build.tasks.tidy`, for a work to be over, and by `auto-build.tasks.deploy`, for a version
-  candidate to be published."
+  to be published."
   (:require
    [babashka.process :as p]
    [cheshire.core    :as json]
@@ -25,6 +25,11 @@
   (and (= "completed" status) (contains? ok-conclusions conclusion)))
 
 (def release-workflow "The workflow publishing a version, by its name." "Release")
+
+(def vulnerabilities-workflow
+  "The workflow looking for published vulnerabilities, by its name. One published just before a version is as one
+  published just after: the commit is in use already, and the daily check tells it."
+  "Vulnerabilities")
 
 (defn findings
   "What is left in progress, as `[kind detail]` pairs, given the `facts` of the repository: `:status` (lines of
@@ -113,19 +118,17 @@
   [facts]
   (update facts :runs (partial remove #(= release-workflow (get % "workflowName")))))
 
-(def blocking-label
-  "The label of an issue that keeps a version candidate from being published."
-  "bloquant")
+(def blocking-label "The label of an issue that keeps a version from being published." "bloquant")
 
 (defn blocking?
   "Does the issue, as `gh issue list --json labels` gives it, have the `blocking-label`?"
   [{:strs [labels]}]
   (boolean (some #(= blocking-label (get % "name")) labels)))
 
-(defn candidate-findings
-  "What keeps the repository of `remote-facts` from giving a version candidate, as `findings` tells it, the runs
-  publishing a version left out, and only the issues with the `blocking-label` told. The label missing
-  from the repository is told: no issue could keep a candidate back. A fact that
+(defn version-findings
+  "What keeps the repository of `remote-facts` from giving a version, as `findings` tells it, the runs
+  publishing a version and those looking for vulnerabilities left out, and only the issues with the `blocking-label` told. The label missing
+  from the repository is told: no issue could keep a version back. A fact that
   can't be read is told too: it is not known to be clean."
   [{:keys [labels]
     :as remote-facts}
@@ -139,7 +142,9 @@
             ["not readable on GitHub" label])
           (when (and labels (not-any? #(= blocking-label (get % "name")) labels))
             [["missing label" blocking-label]])
-          (findings (-> remote-facts
-                        without-release
-                        (update :issues (partial filter blocking?)))
-                    kept)))
+          (findings
+           (-> remote-facts
+               without-release
+               (update :runs (partial remove #(= vulnerabilities-workflow (get % "workflowName"))))
+               (update :issues (partial filter blocking?)))
+           kept)))

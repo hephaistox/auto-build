@@ -62,25 +62,13 @@
 
 
 ;; ********************************************************************************
-;; *** Versions: published by the chain, candidate first
+;; *** Versions: published by the chain, on a commit its consumers tried
 ;; ********************************************************************************
 
 (defn in-ci?
   "Is the task run by the chain (GitHub Actions)? A version is published by it only (socle:REQ-CHD-001)."
   []
   (= "true" (System/getenv "GITHUB_ACTIONS")))
-
-(defn candidate?
-  "Is `tag` the one of a version candidate, `<version>-rc.<n>`?"
-  [tag]
-  (some? (re-matches #".+-rc\.\d+" (str tag))))
-
-(defn candidate-of
-  "The tag among `tags`, those of the commit to publish, of a version candidate of `version`; `nil` when none."
-  [version tags]
-  (some
-   #(when (re-matches (re-pattern (str (java.util.regex.Pattern/quote version) "-rc\\.\\d+")) %) %)
-   tags))
 
 (defn pinned-shas
   "The `:git/sha` that `edn`, the content of a `bb.edn` or a `deps.edn`, pins for the dependency `coordinate`."
@@ -262,33 +250,27 @@
                   sha))
 
 (defn version-refusals
-  "Why `tag` can't be published on the commit `sha`, whose tags are `tags-at-head`: out of the chain, a candidate that
-  something blocks in the repository (`repo-findings`, a function, called for a candidate only), a final version not issued
-  from a candidate, whose internal consumers are not well declared (`declaration`, a function, called for a final version
-  only), or that they have not proven (`consumer-states`, likewise) (socle:REQ-CHD-001, socle:REQ-BIB-008,
-  socle:REQ-BIB-009, socle:REQ-BIB-016, socle:REQ-CHD-015)."
-  [tag
-   sha
-   tags-at-head
+  "Why the commit `sha` can't become a version: out of the chain, something blocks it in the repository
+  (`repo-findings`, a function), its internal consumers are not well declared (`declaration`, a function), or have not
+  proven it (`consumer-states`, a function) (socle:REQ-CHD-001, socle:REQ-BIB-008, socle:REQ-BIB-009,
+  socle:REQ-BIB-016, socle:REQ-CHD-015). Every commit of main is a release candidate: it needs no tag to be tried."
+  [sha
    ci?
    {:keys [repo-findings consumer-states declaration]
     :or {declaration (constantly nil)}}]
-  (concat
-   (when-not ci? ["a version is published by the chain only: run the Release workflow"])
-   (if (candidate? tag)
-     (for [[kind detail] (repo-findings)] (str "blocked in the repository, " kind ": " detail))
-     (if (candidate-of tag tags-at-head)
-       (concat (map #(str "consumers, " %) (declaration)) (consumer-refusals (consumer-states) sha))
-       [(str "the commit is not the one of a published candidate "
-             tag
-             "-rc.<n>: publish a candidate first")]))))
+  (if-not ci?
+    ["a version is published by the chain only: run the Release workflow"]
+    (concat (for [[kind detail] (repo-findings)]
+              (str "blocked in the repository, " kind ": " detail))
+            (map #(str "consumers, " %) (declaration))
+            (consumer-refusals (consumer-states) sha))))
 
 ;; ********************************************************************************
 ;; *** Task code
 ;; ********************************************************************************
 
 (defn- deploy*
-  [{:keys [uri-str normalln]
+  [{:keys [uri-str]
     :as printers}
    target-branch-name
    app-dir]
@@ -296,45 +278,27 @@
       (analyze-res printers
                    app-dir
                    verbose
-                   ["git" "branch" "--show-current"]
-                   "Get current branch" "Couldn't check that branch is main"
-                   :git-branch (fn [{:keys [out-stream]}]
-                                 (let [branch-name (first out-stream)]
-                                   {:branch-name branch-name
-                                    :status (if (= target-branch-name branch-name)
-                                              :success
-                                              (do (normalln "Expect branch" (uri-str
-                                                                             target-branch-name)
-                                                            "found" (uri-str branch-name))
-                                                  :wrong-branch))})))
-      (analyze-if-success printers
+                   ["git" "status" "-s"]
+                   "Is git status clean?" "Status should be clean"
+                   :git-status (fn [{:keys [status out-stream]}]
+                                 {:status (if (and (= status :success) (seq (first out-stream)))
+                                            :dirty-state
+                                            :success)}))
+      (execute-if-success printers
                           app-dir
                           verbose
-                          ["git" "status" "-s"]
-                          "Is git status clean?" "Status should be clean"
-                          :git-status (fn [{:keys [status out-stream]}]
-                                        {:status (if (and (= status :success)
-                                                          (->> out-stream
-                                                               first
-                                                               seq))
-                                                   :dirty-state
-                                                   :success)}))
-      (analyze-if-success
+                          ["git" "fetch" "-q" "origin"]
+                          "Read the remote branches"
+                          "The remote branches can't be read"
+                          :git-fetch)
+      (execute-if-success
        printers
        app-dir
        verbose
-       ["git" "status"]
-       "Is branch pushed?"
-       (str "Branch " (uri-str target-branch-name) " seems to be async with remote branch")
-       :git-status (fn [{:keys [status out-stream]}]
-                     {:status (if (and (= status :success)
-                                       (->> out-stream
-                                            (filter
-                                             #(str/includes? % "Your branch is up to date with"))
-                                            first
-                                            empty?))
-                                :not-pushed
-                                :success)}))
+       ["git" "merge-base" "--is-ancestor" "HEAD" (str "origin/" target-branch-name)]
+       (str "Is the commit on the remote " (uri-str target-branch-name) "?")
+       (str "The commit to tag is not on the remote branch " (uri-str target-branch-name))
+       :on-target)
       (analyze-if-success printers
                           app-dir
                           verbose
@@ -367,13 +331,13 @@
        :tag-push)))
 
 (defn deploy
-  "Task tagging a version: on `target-branch-name`, clean, pushed and validated by the last run of
-  `commit_validation.yml`, creates the annotated tag given with `--tag` and `--message`, then pushes it. A published
-  version never changes: an existing tag fails the task. Run by the chain only; a version candidate
-  (`<version>-rc.<n>`) once nothing blocks it in the repository on GitHub
-  (`auto-build.tasks.repo-state/candidate-findings`), its branches being the target one and the `kept` ones (gh-pages by default); a final version on the commit of one of its candidates, once each internal consumer of
-  `consumers` (`owner/name`) pins it, under `coordinate`, on its validated `main`, the production one of an application, all being declared, those not waited for in
-  `not-awaited` with the reason why (`declaration-gaps`).
+  "Task tagging a version: the current commit, on the remote `target-branch-name`, with nothing uncommitted and validated
+  by the last run of `commit_validation.yml`, gets the annotated tag given with `--tag` and `--message`, then pushed. A
+  published version never changes: an existing tag fails the task. Run by the chain only, once nothing blocks it in the
+  repository on GitHub (`auto-build.tasks.repo-state/version-findings`), its branches being the target one and the
+  `kept` ones (gh-pages by default), and once each internal consumer of `consumers` (`owner/name`) pins this commit,
+  under `coordinate`, on its validated `main`, the production one of an application, all being declared, those not
+  waited for in `not-awaited` with the reason why (`declaration-gaps`).
   Returns an exit code."
   ([printers app-dir target-branch-name current-task]
    (deploy printers app-dir target-branch-name current-task {}))
@@ -391,18 +355,10 @@
        (title title-msg)
        (if (every? some? [tag message])
          (let [sha (head-commit app-dir)
-               tags-at-head (some-> (p/shell {:dir (str app-dir)
-                                              :out :string
-                                              :continue true}
-                                             "git tag --points-at HEAD")
-                                    :out
-                                    str/split-lines)
                refusals (version-refusals
-                         tag
                          sha
-                         tags-at-head
                          (in-ci?)
-                         {:repo-findings #(repo-state/candidate-findings
+                         {:repo-findings #(repo-state/version-findings
                                            (repo-state/remote-facts app-dir target-branch-name)
                                            (cons target-branch-name kept))
                           :declaration #(read-declaration-gaps app-dir release)

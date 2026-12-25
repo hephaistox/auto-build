@@ -4,8 +4,8 @@
  :paths ["src"]
  :tasks
  {:init (do
-          ;; Every internal consumer, applications included: a final version waits for each of :consumers to pin its
-          ;; candidate on its main, validated; read by deploy, claude-ship and tidy
+          ;; Every internal consumer, applications included: a version waits for each of :consumers to pin its
+          ;; commit on its main, validated; read by deploy, claude-promote and tidy
           (def release-consumers
             {:coordinate "com.github.hephaistox/auto-build"
              :consumers ["hephaistox/auto-core"
@@ -25,7 +25,7 @@
             {:source-dirs ["src"]
              :test-dirs ["test/unit"]
              :resource-dirs ["test/resources"]})
-          ;; The path of a commit, read by claude-ship
+          ;; The path of a commit, read by claude-ship and claude-promote
           (def path
             {:kind :library
              :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
@@ -39,15 +39,15 @@
              exit)}
   bp {:doc "Fast tests before pushing, run by claude-ship: the rest is tested on GitHub"
       :task (do (shell "bb format") (shell "bb lint") (shell "bb test"))}
-  claude-release
-  {:doc "Publish a version, candidate 1.2.3-rc.1 or final 1.2.3, by the Release workflow"
-   :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
-   :task (exit (ship/release level1-header "."))}
-  claude-ship
+  claude-promote
   {:doc
-   "Deliver the work: one commit, tested, pushed on main, validated; with a version, up to its publication"
+   "Release: `bb claude-promote 1.2.3` tags the current commit of main, once every project using it runs it in production, and publishes its documentation"
    :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
-   :task (exit (ship/ship level1-header "." path))}
+   :task (exit (ship/promote level1-header "." path))}
+  claude-ship {:doc
+               "Deliver the work: one commit, tested, validated, then on main, a release candidate"
+               :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
+               :task (exit (ship/ship level1-header "." path))}
   clean {:doc "Clean temporary files"
          :requires [[auto-build.tasks.clean :as task-clean]
                     [auto-build.echo :refer [level1-header]]]
@@ -57,13 +57,11 @@
                                      [".cpcache" ".shadow-cljs"]
                                      (current-task))
                    exit)}
-  deploy
-  {:doc
-   "Publish a version, by the Release workflow: candidate <v>-rc.<n> first, then <v> on its commit"
-   :requires [[auto-build.tasks.deploy :as task-deploy] [auto-build.echo :refer [level1-header]]]
-   ;; Run by the Release workflow only; a candidate once nothing blocks it in the repository, the final version once every consumer pins it, validated
-   :task (-> (task-deploy/deploy level1-header "." "main" (current-task) release-consumers)
-             exit)}
+  deploy {:doc "Tag a version, by the Release workflow only, started by `bb claude-promote`"
+          :requires [[auto-build.tasks.deploy :as task-deploy]
+                     [auto-build.echo :refer [level1-header]]]
+          :task (-> (task-deploy/deploy level1-header "." "main" (current-task) release-consumers)
+                    exit)}
   deps
   {:doc
    "Upgrade dependencies: hephaistox pins on their main, clojure ones and tools published since 7 days (at once with --security), shadow-cljs npm on its jar"

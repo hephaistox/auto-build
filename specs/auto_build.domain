@@ -654,7 +654,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         caused-by PublierDocumentation
         fields { documentationPubliqueId : string required }
       }
-      error event PublicationRefusee :: "Tag ou message manquant, mauvaise branche, dépôt sale, branche non poussée ou non validée, version déjà publiée" {
+      error event PublicationRefusee :: "Tag ou message manquant, dépôt sale, commit absent de main ou non validé, version déjà publiée" {
         satisfies [REQ-PUB-001, REQ-PUB-002, REQ-PUB-008, REQ-DOC-001, REQ-DOC-002]
         caused-by PublierVersion
         fields { raison : string required }

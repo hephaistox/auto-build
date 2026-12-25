@@ -174,18 +174,6 @@
             (spit f (pr-str (assoc (dissoc other :search-config?) :search-config? search)))
             (= (if search :success :fail) (:status (formatter/formatter-setup {} f)))))))))
 
-(deftest version-tags-property
-  (testing "REQ-PUB-012 a version is issued from one of its candidates, whatever its number"
-    (is (passes? 100
-                 (prop/for-all [v tool-version n gen/nat other tool-version]
-                               (let [rc (str v "-rc." n)]
-                                 (and (deploy/candidate? rc)
-                                      (not (deploy/candidate? v))
-                                      (= rc (deploy/candidate-of v [rc]))
-                                      (or (= v other)
-                                          (nil?
-                                           (deploy/candidate-of v [(str other "-rc." n)]))))))))))
-
 (deftest pinned-shas-property
   (testing "REQ-PUB-011 the sha pinned for a dependency is found wherever it is nested"
     (is (passes? 100

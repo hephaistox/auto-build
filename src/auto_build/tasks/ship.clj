@@ -3,17 +3,18 @@
 
   - `claude-ship`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
     then moves the integration branch to that very commit; for a static site, it stops before and starts it on the computer;
-  - `claude-release`: publishes a version by the workflow « Release »;
-  - `claude-promote`: moves an application or a static site to production.
+  - `claude-promote`: moves an application or a static site to production; with a version, tags a commit of `main` of a
+    library, by the workflow « Release », or of a tool.
 
   `claude-propagate`, which pins a library in its consumers, is in the monorepo, the only one knowing them all.
 
   A project gives its `path`, in its `bb.edn`:
 
-  - `:kind`: `:tool` (reaching main is delivering), `:library` (the same, then a version if asked), `:site` (tried on the
+  - `:kind`: `:tool` and `:library` (a commit of main is a release candidate, then a version if asked), `:site` (tried on the
     computer, then main, which puts online), `:application` (a pull request, then la, then main);
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
-  - `:deploy`: the workflow putting online, by its name, for a site or an application.
+  - `:deploy`: the workflow putting online, by its name, for a site or an application;
+  - `:release`: the consumers of a library, `{:coordinate :consumers :not-awaited}`, see `auto-build.tasks.deploy`.
 
   Every commit passes every check, whatever the files it changes."
   (:require
@@ -374,27 +375,6 @@
                 target
                 "is not moved: it is in use elsewhere, or has its own commits"))))
 
-(defn next-candidate
-  "The tag of the next candidate of `version`, given the `tags` of the repository."
-  [version tags]
-  (let [n (->> tags
-               (keep #(second (re-matches (re-pattern (str (java.util.regex.Pattern/quote version)
-                                                           "-rc\\.(\\d+)"))
-                                          %)))
-               (map parse-long)
-               (reduce max 0))]
-    (str version "-rc." (inc n))))
-
-(defn release!
-  "Publishes `tag` by the workflow « Release » and follows it."
-  [printers dir tag message]
-  (dispatch! printers
-             dir
-             "release.yml"
-             "main"
-             {:tag tag
-              :message message}))
-
 (defn- run-bb
   "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
   [dir & args]
@@ -464,84 +444,58 @@
                     (stop! "Run `bb claude-ship` again: the site is to be tried on the new main")))
                 (back-on-target! printers dir current "main"))
               (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main"))))
-    (stop! "Nothing to promote: reaching main is delivering")))
+    (stop! "Nothing to promote without a version")))
 
-(defn- monorepo-of
-  "The directory of the monorepo `dir` is in, `nil` when it is in none."
-  [dir]
-  (let [parent (fs/parent (fs/canonicalize dir))]
-    (when (fs/exists? (fs/path parent "resources" "propagate.edn")) (str parent))))
+(defn- consumers-ready!
+  "Ends the command unless every consumer of the library of this `release` has the commit `sha`, validated, on its main."
+  [release sha]
+  (let [{:keys [untried to-promote]} (build-deploy/read-trial-progress release sha)]
+    (when (seq untried)
+      (stop! "Not tried everywhere yet:"
+             (str/join "; " untried)
+             "- run `bb claude-propagate` in the monorepo"))
+    (when (seq to-promote)
+      (stop! "Tried, not in production yet:"
+             (str/join ", " to-promote)
+             "- run `bb claude-promote` there"))))
 
-(defn consumer-dir
-  "The directory of the repository `repo`, `owner/name`, in the `monorepo`; `nil` when it is not there."
-  [monorepo repo]
-  (when-let [project (when monorepo (last (str/split repo #"/")))]
-    (->> [project (str/replace project "-" "_")]
-         (map #(str (fs/path monorepo %)))
-         (some #(when (and (fs/directory? %)
-                           (re-find (re-pattern
-                                     (str "[:/]" (java.util.regex.Pattern/quote repo) "(\\.git)?$"))
-                                    (:out (git % "remote" "get-url" "origin"))))
-                  %)))))
+(defn- push-tag!
+  "Tags the commit `sha` as `version`, on the computer then on GitHub: on both, or on none."
+  [dir sha version message]
+  (git! dir "tag" "-a" version "-m" message sha)
+  (let [{:keys [ok? err]} (git dir "push" "-q" "origin" (str "refs/tags/" version))]
+    (when-not ok? (git dir "tag" "-d" version) (stop! "GitHub refuses the tag" version "-" err))))
 
-(defn- promote-consumers!
-  "Moves to production, one after the other, the applications `repos`, which tried the candidate."
-  [{:keys [subtitle]} monorepo repos]
-  (let [dirs (mapv (juxt identity #(consumer-dir monorepo %)) repos)]
-    (when-let [absent (seq (keep (fn [[repo dir]] (when-not dir repo)) dirs))]
-      (stop! "Not in the monorepo:"
-             (str/join ", " absent)
-             "- run `bb claude-promote` there, then the same command again"))
-    (doseq [[repo dir] dirs]
-      (subtitle "To production:" repo)
-      (when-not (run-bb dir "claude-promote")
-        (stop! "The production of" repo "failed: once repaired, run the same command again")))))
-
-(defn- library-version!
-  "The end of the path of a library: a candidate, its propagation, then, `agreed?`, the production of the applications
-  using it and the final version. The agreement counts only for a candidate tried everywhere already: given before, it
-  would be on trials nobody has seen."
+(defn promote-version!
+  "Turns the current commit of the library or tool of this `path`, a release candidate since it is on main, into
+  `version`. Nothing is tested again: the commit must be validated, and for a library, every awaited consumer must have
+  it on its main, validated. A library is published by the workflow « Release », the chain; a tool gets its tag."
   [{:keys [normalln]
     :as printers}
    dir
-   {:keys [release]}
+   {:keys [kind release]}
    version
-   message
-   agreed?]
-  (let [tags (do (git! dir "fetch" "-q" "--tags" "origin") (lines (git! dir "tag" "-l")))
-        sha (git! dir "rev-parse" "origin/main")
-        candidate (build-deploy/candidate-of version (lines (git! dir "tag" "--points-at" sha)))
-        monorepo (monorepo-of dir)
-        progress #(build-deploy/read-trial-progress release sha)]
-    (when (some #{version} tags) (stop! "The version" version "exists already"))
-    (when-not candidate (release! printers dir (next-candidate version tags) message))
-    (let [{:keys [untried to-promote]} (progress)]
-      (if (and agreed? candidate (empty? untried))
-        (do (promote-consumers! printers monorepo to-promote)
-            (let [refusals (build-deploy/consumer-refusals
-                            (mapv #(build-deploy/consumer-state % (symbol (:coordinate release)))
-                                  (:consumers release))
-                            sha)]
-              (when (seq refusals) (stop! "Not final yet:" (str/join "; " refusals))))
-            (release! printers dir version message))
-        (do
-          (when (seq untried)
-            (when-not monorepo
-              (stop!
-               "Not in the monorepo: run there `bb claude-propagate`, then the same command again"))
-            (when-not (run-bb monorepo
-                              "claude-propagate"
-                              (str (fs/file-name (fs/canonicalize dir))))
-              (stop! "The propagation failed: once repaired, run the same command again")))
-          (let [{:keys [untried to-promote]} (if (seq untried) (progress) {:to-promote to-promote})]
-            (when (seq untried) (stop! "Not tried everywhere yet:" (str/join "; " untried)))
-            (normalln
-             "The candidate is tried everywhere. Your agreement is needed to go on, once your other trials are over:")
-            (normalln (str "`bb claude-ship " version " --agreed -m \"…\"`")
-                      (if (seq to-promote)
-                        (str "puts in production " (str/join ", " to-promote) ", then publishes")
-                        "publishes")
-                      "the final version")))))))
+   message]
+  (git! dir "fetch" "-q" "--tags" "origin")
+  (let [sha (git! dir "rev-parse" "HEAD")
+        short-sha (subs sha 0 7)]
+    (when (seq (lines (git! dir "tag" "-l" version)))
+      (stop! "The version" version "exists already: a published version never changes"))
+    (when-not (ancestor? dir sha "origin/main")
+      (stop! short-sha "is not on main: deliver it with `bb claude-ship`"))
+    (let [{:keys [failed pending missing]} (checks-state [validation] (runs-of dir sha nil))]
+      (when (seq (concat failed pending missing)) (stop! short-sha "is not validated on GitHub")))
+    (if (= :library kind)
+      (do (consumers-ready! release sha)
+          (dispatch! printers
+                     dir
+                     "release.yml"
+                     "main"
+                     {:tag version
+                      :message message
+                      :commit sha}))
+      (push-tag! dir sha version message))
+    (normalln "Version" version "is on" short-sha)))
 
 (defn- warn-socle!
   "Tells the gaps towards `target` and the requirements of the socle not treated, before GitHub refuses the commit.
@@ -559,9 +513,8 @@
   [{:keys [normalln subtitle]
     :as printers}
    dir
-   {:keys [kind checks]
-    :as path}
-   {:keys [message version keep? agreed?]}]
+   {:keys [kind checks]}
+   {:keys [message keep?]}]
   (let [target (integration kind)
         base (str "origin/" target)
         current (git! dir "branch" "--show-current")
@@ -612,9 +565,12 @@
                             "`bb claude-promote`")
                   (subtitle "On this computer: bb try")
                   (run-bb dir "try")))
-      :library (when version (library-version! printers dir path version message agreed?))
+      :library
+      (normalln
+       "main has it, a release candidate: `bb claude-propagate` in the monorepo has it tried, then `bb claude-promote <version>` tags it")
       :application (normalln "la has it: try it there, then, once agreed, `bb claude-promote`")
-      nil)))
+      (normalln
+       "main has it, a release candidate: once tried, `bb claude-promote <version>` tags it"))))
 
 ;; ********************************************************************************
 ;; *** Tasks
@@ -643,67 +599,60 @@
 (def ^:private version-re #"\d+\.\d+\.\d+")
 
 (defn ship
-  "Task `bb claude-ship [version] -m <message>`: delivers the commits of `app-dir` along its `path` (see the
-  namespace). Stops at the first check that fails; run again, it goes on. Launching it is the agreement for all it
-  does; a static site is started on the computer, not put online; for a library with a version, it stops before the production of the applications and the final version, both
-  done by a second agreement (`--agreed`). Returns an exit code."
+  "Task `bb claude-ship -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace). Stops at
+  the first check that fails; run again, it goes on. Launching it is the agreement for all it does; a static site is
+  started on the computer, not put online. A second agreement, `bb claude-promote`, puts in production or tags a version.
+  Returns an exit code."
   [{:keys [normalln]
     :as printers}
    app-dir
    path]
   (let [{:keys [options arguments errors summary]}
         (build-cli-opts/parse-cli-args
-         (concat
-          build-cli-opts/help-options
-          message-opt
-          [["-k" "--keep" "Keep the commits as they are, one per feature already"]
-           ["-a"
-            "--agreed"
-            "Second agreement: applications to production, then the final version of a library"]]))
-        usage "bb claude-ship [<version>] -m \"<message>\" [--keep]"
-        {:keys [help message keep agreed]} options
-        version (first arguments)]
+         (concat build-cli-opts/help-options
+                 message-opt
+                 [["-k" "--keep" "Keep the commits as they are, one per feature already"]]))
+        usage "bb claude-ship -m \"<message>\" [--keep]"
+        {:keys [help message keep]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
-      (and (nil? message) (or version (not keep))) (misuse printers usage "Message is mandatory")
-      (or (next arguments)
-          (and version (or (not= :library (:kind path)) (not (re-matches version-re version)))))
-      (misuse printers usage "Only a library has a version, as 1.2.3:" (str/join " " arguments))
+      (seq arguments)
+      (misuse printers usage "A version is given to `bb claude-promote`:" (str/join " " arguments))
+      (not (or message keep)) (misuse printers usage "Message is mandatory")
       :else (run-task printers
                       "Delivery of the work"
                       #(ship! printers
                               app-dir
                               (with-defaults path)
                               {:message message
-                               :version version
-                               :keep? keep
-                               :agreed? agreed})))))
+                               :keep? keep})))))
 
-(defn release
-  "Task `bb claude-release <version> -m <message>`: publishes a candidate, `1.2.3-rc.1`, or the final version, by the
-  workflow « Release », which refuses it while something holds it back. Returns an exit code."
+(defn promote
+  "Task `bb claude-promote`: moves an application, or a static site, to production, see [[promote!]]; with a version,
+  `bb claude-promote 1.2.3`, tags the current commit of a library or a tool, see [[promote-version!]]. Returns an exit
+  code."
   [{:keys [normalln]
     :as printers}
-   app-dir]
+   app-dir
+   path]
   (let [{:keys [options arguments errors summary]}
         (build-cli-opts/parse-cli-args (concat build-cli-opts/help-options message-opt))
-        usage "bb claude-release <version> -m \"<message>\""
+        versioned? (not (#{:application :site} (:kind path)))
+        usage (if versioned? "bb claude-promote <version> [-m \"<message>\"]" "bb claude-promote")
         [version & more] arguments]
     (cond
       (:help options) (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
-      (or more (not (re-matches #"\d+\.\d+\.\d+(-rc\.\d+)?" (str version))))
-      (misuse printers usage "A version is 1.2.3-rc.1 or 1.2.3")
-      (nil? (:message options)) (misuse printers usage "Message is mandatory")
-      :else (run-task printers
-                      (str "Version " version)
-                      #(release! printers app-dir version (:message options))))))
-
-(defn promote
-  "Task `bb claude-promote`: moves an application, or a static site, to production, see [[promote!]]. Returns an exit
-  code."
-  [printers app-dir path]
-  (let [cli-opts (build-cli-opts/parse-cli-args build-cli-opts/help-options)]
-    (or (build-cli-opts/enter cli-opts (build-cli-opts/current-task))
-        (run-task printers "To production" #(promote! printers app-dir (with-defaults path))))))
+      (and versioned? (or more (not (re-matches version-re (str version)))))
+      (misuse printers usage "A version is asked, as 1.2.3")
+      versioned? (run-task printers
+                           (str "Version " version)
+                           #(promote-version! printers
+                                              app-dir
+                                              path
+                                              version
+                                              (or (:message options) (str "Version " version))))
+      (or version (:message options))
+      (misuse printers usage "An application or a site has no version")
+      :else (run-task printers "To production" #(promote! printers app-dir (with-defaults path))))))

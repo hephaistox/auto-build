@@ -412,12 +412,13 @@ product "auto-build" {
               afin de ne jamais publier un état non validé." {
         acceptance-criteria {
           AC-012-01 "Le tag et son message sont obligatoires ; sans eux, rien n'est publié et l'usage est affiché"
-          AC-012-02 "La publication est refusée hors d'un commit de la branche principale, propre, poussé et validé par la CI, en disant ce qui manque"
+          AC-012-02 "La publication est refusée si le commit n'est pas sur la branche principale, propre et validé par la CI, en disant ce qui manque"
           AC-012-06 "Le tag annoté est créé puis poussé"
           AC-012-07 "Une version publiée n'est jamais remplacée : un tag existant fait échouer la publication"
-          AC-012-08 "Une version n'est publiée que par la chaîne (workflow Release), après contrôle de ce qui est livré"
-          AC-012-09 "Une version candidate (-rc.<n>) n'est publiée que si rien ne la bloque sur GitHub (branche en trop, issue portant le label « bloquant », pull request ouverte, workflow pas vert), et une version finale que sur le commit d'une de ses candidates, une fois ce commit épinglé par chaque consommateur interne attendu, application comprise, sur sa branche main validée"
-          AC-012-10 "Un dépôt qui épingle la bibliothèque sans être déclaré, ou mal déclaré, est signalé et retient la version finale"
+          AC-012-08 "Seul le workflow Release de GitHub publie une version de bibliothèque, jamais le poste. Il ne relance pas les tests, déjà réussis quand le commit est arrivé sur main"
+          AC-012-09 "La version est refusée tant qu'il reste sur GitHub une branche en trop, une pull request ouverte, une issue portant le label « bloquant », ou un workflow en échec sur main. La recherche de vulnérabilités, même en échec, ne la retient pas"
+          AC-012-11 "La version est refusée tant qu'un projet qui utilise la bibliothèque n'a pas ce commit sur sa branche main, contrôles réussis. Pour une application, il doit donc être en production"
+          AC-012-10 "Un dépôt qui épingle la bibliothèque sans être déclaré, ou mal déclaré, est signalé et retient la version"
         }
       }
       US-013 "En tant que mainteneur, je veux livrer un travail d'une commande, du commit local à la production,
@@ -427,9 +428,9 @@ product "auto-build" {
           AC-013-02 "Les commits de travail sont réunis en un seul par fonctionnalité"
           AC-013-03 "Le commit validé sur GitHub est celui qui arrive sur la branche principale, sans changer"
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
-          AC-013-05 "bb claude-release publie un candidat ou une version finale par la chaîne et suit la publication"
+          AC-013-05 "bb claude-promote 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"
           AC-013-06 "Une application arrive sur la par une pull request ; bb claude-promote, après accord, la met en production"
-          AC-013-07 "Un second accord est toujours demandé avant la mise en production des applications et la version finale d'une bibliothèque"
+          AC-013-07 "La livraison d'une bibliothèque s'arrête à la version candidate ; la version, un second accord, est refusée tant qu'un consommateur ne l'a pas en production"
           AC-013-08 "bb claude-promote, relancée après une mise en ligne en échec, la reprend"
           AC-013-09 "Un secret reconnu dans les commits à livrer arrête la livraison avant tout envoi"
           AC-013-11 "Un site statique est lancé sur le poste avant sa mise en ligne ; bb claude-promote, après accord, le met en ligne"
@@ -454,10 +455,10 @@ product "auto-build" {
         acceptance-criteria {
           AC-013-01 "La version et le message sont obligatoires ; sans eux, rien n'est généré et l'usage est affiché"
           AC-013-02 "La documentation n'est pas générée si le dépôt contient des modifications non commitées"
-          AC-013-03 "La documentation de la version est générée puis publiée dans son propre répertoire de la branche de documentation, qui devient la page d'accueil"
-          AC-013-04 "Le mainteneur retrouve sa branche de travail à la fin, même en cas d'échec"
-          AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation de la version"
-          AC-013-07 "Pousser le tag d'une version (bb deploy) publie sa documentation, sans autre commande"
+          AC-013-03 "La documentation est générée puis publiée à la place de la précédente : une seule en ligne, celle de la dernière version"
+          AC-013-04 "Le mainteneur garde sa branche de travail, même en cas d'échec"
+          AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation"
+          AC-013-07 "Créer une version (bb claude-promote 1.2.3) publie sa documentation, sans autre commande"
           AC-013-08 "L'API ClojureScript d'un projet qui en a une est documentée à côté de son API Clojure"
           AC-013-09 "Un projet sans API publie quand même ses modèles Specy, sous forme de pages web lisibles sans outil"
         }
