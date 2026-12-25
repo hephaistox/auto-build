@@ -1,6 +1,8 @@
 (ns ^:long auto-build.tasks.ship-branches-test
   (:require
-   [auto-build.tasks.ship-helpers :refer [green project remote-branches remote-log ship]]
+   [auto-build.tasks.ship         :as sut]
+   [auto-build.tasks.ship-helpers :refer
+                                  [green project remote-branches remote-log run-of run-task ship]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
    [clojure.string                :as str]
@@ -51,6 +53,40 @@
                          :library []
                          :site ["--unknown"]}]
       (is (= 2 (:exit (apply ship "." {:kind kind} [] args)))))))
+
+(deftest site-test
+  (let [path {:kind :site
+              :deploy "Deploy"}
+        runs (conj green (run-of "Deploy" "success"))
+        promote #(run-task sut/promote % path runs)]
+    (testing "REQ-SHP-011 a site is validated, then started on the computer, main untouched"
+      (let [dir (project ["A" "B"])
+            {:keys [exit printed]} (ship dir path green "-m" "Concert")]
+        (is (= 0 exit))
+        (is (= ["tasks" "init"] (remote-log dir "main")))
+        (is (= #{"main" "la" "ship/concert"} (remote-branches dir)))
+        (is (fs/exists? (fs/path dir ".git" "tried")))
+        (is (th/printed? printed :normalln "claude-promote"))
+        (testing
+          "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
+          (is (= 0 (:exit (promote dir))))
+          (is (= ["Concert" "tasks" "init"] (remote-log dir "main")))
+          (is (= #{"main" "la"} (remote-branches dir))))))
+    (testing "REQ-SHP-011 a commit never validated is not put online"
+      (let [dir (project ["A"])]
+        (is (= 1 (:exit (promote dir))))
+        (is (= ["tasks" "init"] (remote-log dir "main")))))
+    (testing "REQ-SHP-011 main moved since the trial: the site is to be tried again"
+      (let [dir (project ["A"])]
+        (ship dir path green "-m" "Concert")
+        (th/git dir "switch" "-q" "-c" "other" "origin/main")
+        (th/git dir "commit" "-q" "--allow-empty" "-m" "other")
+        (th/git dir "push" "-q" "origin" "other:main")
+        (th/git dir "switch" "-q" "main")
+        (let [{:keys [exit printed]} (promote dir)]
+          (is (= 1 exit))
+          (is (th/printed? printed :errorln "claude-ship"))
+          (is (= ["other" "tasks" "init"] (remote-log dir "main"))))))))
 
 (deftest secret-test
   (testing

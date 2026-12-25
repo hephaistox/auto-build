@@ -1070,7 +1070,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-003
     source "AC-013-06 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:promote!"
     :: "On essaie l'application sur la, puis bb claude-promote, après un second accord, lance son déploiement. Pour un
-        site statique, sans environnement d'essai, la mise en ligne suit sans autre accord. bb claude-promote refuse un
+        site statique, l'essai se fait sur le poste (REQ-SHP-011). bb claude-promote refuse un
         commit dont un contrôle a échoué ; la bonne santé de la et les réglages de production sont contrôlés par le
         workflow Deploy de l'application"
     "Tant que le projet est une application, auto-build doit proposer le travail par une pull request vers la, avancer
@@ -1098,6 +1098,18 @@ requirements "Livraison d'un travail" scoped-to Publication {
         refaire"
     "Si la mise en ligne d'un commit déjà arrivé sur main a échoué, alors auto-build doit, à la demande de mise en
      production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
+    priority must
+
+  REQ-SHP-011 "Site statique essayé sur le poste avant sa mise en ligne" : state-driven
+    depends-on REQ-SHP-003
+    source "AC-013-11 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"
+    :: "Un site statique n'a pas d'environnement d'essai en ligne : c'est sur le poste qu'on l'essaie. Arriver sur main le
+        met en ligne, le commit validé attend donc l'accord sur sa branche ship/. bb claude-ship lance bb try,
+        bb claude-promote avance main. Si main a bougé entre-temps, la version essayée n'est plus celle qui partirait :
+        elle est à livrer et à essayer de nouveau. Les mises à jour automatiques et la propagation d'une bibliothèque
+        arrivent toujours sur main une fois validées, sans essai"
+    "Tant que le projet est un site statique, auto-build doit, une fois le commit livré validé sur sa branche, lancer le
+     site sur le poste sans bouger main, et n'avancer main sur ce même commit qu'à la commande de mise en production."
     priority must
 
   REQ-SHP-009 "Secret refusé avant le push" : unwanted

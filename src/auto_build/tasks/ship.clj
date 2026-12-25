@@ -2,7 +2,7 @@
   "The path of a commit, from the developer's computer to `main` and beyond, the same commands in every project:
 
   - `claude-ship`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
-    then moves the integration branch to that very commit;
+    then moves the integration branch to that very commit; for a static site, it stops before and starts it on the computer;
   - `claude-release`: publishes a version by the workflow « Release »;
   - `claude-promote`: moves an application or a static site to production.
 
@@ -10,8 +10,8 @@
 
   A project gives its `path`, in its `bb.edn`:
 
-  - `:kind`: `:tool` (reaching main is delivering), `:library` (the same, then a version if asked), `:site` (reaching main
-    puts online), `:application` (a pull request, then la, then main);
+  - `:kind`: `:tool` (reaching main is delivering), `:library` (the same, then a version if asked), `:site` (tried on the
+    computer, then main, which puts online), `:application` (a pull request, then la, then main);
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
   - `:deploy`: the workflow putting online, by its name, for a site or an application.
 
@@ -328,6 +328,22 @@
   (open-proposal! printers dir sha proposal)
   (close-proposal! printers dir sha proposal))
 
+(defn- validate!
+  "[[open-proposal!]], then waits for its checks: `target` does not move."
+  [printers
+   dir
+   sha
+   {:keys [branch checks]
+    :as proposal}]
+  (open-proposal! printers dir sha proposal)
+  (wait-checks! printers
+                dir
+                {:sha sha
+                 :branch branch}
+                checks
+                (on-missing printers dir branch))
+  true)
+
 (defn proposal-branch
   "The branch proposing the work of the branch `current` to `target`: named from the `message` for a work done on
   `target` itself, else `ship/<current>`, which tells the checks where it goes; `current` itself when it is such a branch
@@ -379,6 +395,15 @@
              {:tag tag
               :message message}))
 
+(defn- run-bb
+  "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
+  [dir & args]
+  (zero? (:exit (apply p/shell
+                       {:dir (str dir)
+                        :continue true}
+                       "bb"
+                       args))))
+
 (defn- resume-deploy!
   "Runs again the last run of the workflow `deploy` on `sha`, already on main, when it failed, and follows it. Returns
   `true` when it did."
@@ -395,9 +420,19 @@
     (wait-checks! printers dir {:sha sha} [deploy] (fn [checks _] checks))
     true))
 
+(defn- proposed-on
+  "The remote branch of `dir` proposing the commit `sha`, `nil` when there is none."
+  [dir sha]
+  (->> (git! dir
+             "for-each-ref"
+             "--points-at" sha
+             "--format=%(refname:lstrip=3)" "refs/remotes/origin/ship/")
+       lines
+       first))
+
 (defn promote!
-  "Moves the project of this `path` to production: for a site, `main` to `sha`, validated, then its deployment is
-  followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production. A
+  "Moves the project of this `path` to production: for a site, `main` moves to the commit tried on the
+  computer, validated on its branch, then its deployment is followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production. A
   commit already on main whose deployment failed is deployed again."
   [{:keys [normalln]
     :as printers}
@@ -413,15 +448,21 @@
                        (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
                        (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
     :site (let [sha (git! dir "rev-parse" "HEAD")
-                on-main? #(= sha (git! dir "rev-parse" "origin/main"))]
-            (when-not (and (on-main?) (resume-deploy! printers dir sha deploy))
-              (when-not (on-main?)
-                (wait-checks! printers
-                              dir
-                              {:sha sha}
-                              checks
-                              (fn [_ missing] (stop! "Not validated:" missing)))
-                (git! dir "push" "-q" "origin" (str sha ":refs/heads/main")))
+                current (git! dir "branch" "--show-current")
+                on-main? (= sha (git! dir "rev-parse" "origin/main"))]
+            (when-not (and on-main? (resume-deploy! printers dir sha deploy))
+              (when-not on-main?
+                (let [branch
+                      (or (proposed-on dir sha)
+                          (stop! "This commit is not validated: deliver it with `bb claude-ship`"))]
+                  (when-not (close-proposal! printers
+                                             dir
+                                             sha
+                                             {:branch branch
+                                              :target "main"
+                                              :checks checks})
+                    (stop! "Run `bb claude-ship` again: the site is to be tried on the new main")))
+                (back-on-target! printers dir current "main"))
               (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main"))))
     (stop! "Nothing to promote: reaching main is delivering")))
 
@@ -430,15 +471,6 @@
   [dir]
   (let [parent (fs/parent (fs/canonicalize dir))]
     (when (fs/exists? (fs/path parent "resources" "propagate.edn")) (str parent))))
-
-(defn- run-bb
-  "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
-  [dir & args]
-  (zero? (:exit (apply p/shell
-                       {:dir (str dir)
-                        :continue true}
-                       "bb"
-                       args))))
 
 (defn consumer-dir
   "The directory of the repository `repo`, `owner/name`, in the `monorepo`; `nil` when it is not there."
@@ -561,18 +593,25 @@
                                         target
                                         (or message (git! dir "log" "-1" "--format=%s"))
                                         (and (not= current target) (open-pr? dir current target)))]
-            (if (propose! printers
-                          dir
-                          sha
-                          {:branch branch
-                           :target target
-                           :checks checks
-                           :pr? (= :application kind)})
+            (if ((if (= :site kind) validate! propose!)
+                 printers
+                 dir
+                 sha
+                 {:branch branch
+                  :target target
+                  :checks checks
+                  :pr? (= :application kind)})
               (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
               (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
-    (back-on-target! printers dir current target)
+    ;; the commit of a site waits on its branch: `main` puts online, only `promote!` moves it
+    (when-not (= :site kind) (back-on-target! printers dir current target))
     (case kind
-      :site (promote! printers dir path)
+      :site (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
+              (normalln "If its deployment failed, `bb claude-promote` runs it again")
+              (do (normalln "Validated, not online yet: try it here, then, once agreed,"
+                            "`bb claude-promote`")
+                  (subtitle "On this computer: bb try")
+                  (run-bb dir "try")))
       :library (when version (library-version! printers dir path version message agreed?))
       :application (normalln "la has it: try it there, then, once agreed, `bb claude-promote`")
       nil)))
@@ -606,7 +645,7 @@
 (defn ship
   "Task `bb claude-ship [version] -m <message>`: delivers the commits of `app-dir` along its `path` (see the
   namespace). Stops at the first check that fails; run again, it goes on. Launching it is the agreement for all it
-  does; for a library with a version, it stops before the production of the applications and the final version, both
+  does; a static site is started on the computer, not put online; for a library with a version, it stops before the production of the applications and the final version, both
   done by a second agreement (`--agreed`). Returns an exit code."
   [{:keys [normalln]
     :as printers}

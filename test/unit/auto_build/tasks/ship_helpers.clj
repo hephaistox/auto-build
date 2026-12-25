@@ -24,11 +24,11 @@
   ([messages bp]
    (let [dir (th/git-repo true)]
      (spit (str (fs/path dir "bb.edn"))
-           (pr-str {:tasks
-                    {'bp (list 'shell bp)
-                     'deps-check
-                     ;; the marker lets `bp` wait for it, see `ship-test`
-                     (list 'do (list 'spit ".git/checked" "") (list 'println "Gap: REQ-A-1"))}}))
+           (pr-str {:tasks {'bp (list 'shell bp)
+                            'deps-check
+                            ;; the marker lets `bp` wait for it, see `ship-test`
+                            (list 'do (list 'spit ".git/checked" "") (list 'println "Gap: REQ-A-1"))
+                            'try (list 'spit ".git/tried" "")}}))
      (th/git dir "add" "-A")
      (th/git dir "commit" "-q" "-m" "tasks")
      (th/git dir "push" "-q" "origin" "main" "main:la")
@@ -48,10 +48,10 @@
           run runs]
       (assoc run :headBranch branch))))
 
-(defn ship
-  "Delivers `dir` along `path`, GitHub answering the `runs` and recording the other `gh` commands. Returns
+(defn run-task
+  "Runs `task`, `sut/ship` or `sut/promote`, on `dir` along `path`, GitHub answering the `runs` and recording the other `gh` commands. Returns
   `{:exit :printed :gh}`."
-  [dir path runs & cli-args]
+  [task dir path runs & cli-args]
   (let [printed (atom [])
         gh (atom [])
         sh sut/sh]
@@ -67,9 +67,14 @@
                                   :err ""})
                              (apply sh d all)))]
       (binding [*command-line-args* cli-args]
-        {:exit (sut/ship (th/recording-printers printed) dir path)
+        {:exit (task (th/recording-printers printed) dir path)
          :printed printed
          :gh @gh}))))
+
+(defn ship
+  "Delivers `dir` along `path`, see [[run-task]]."
+  [dir path runs & cli-args]
+  (apply run-task sut/ship dir path runs cli-args))
 
 (defn remote-log
   "The messages of the commits of the remote `branch`, the last first."
