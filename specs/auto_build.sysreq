@@ -1215,25 +1215,6 @@ requirements "Documentation d'API" scoped-to Publication {
     "Là où le deps.edn du projet a un alias :codox-cljs, auto-build doit aussi générer la documentation de l'API
      ClojureScript, la publier dans son répertoire cljs, et ajouter à la documentation une page qui y mène."
     priority must
-
-  REQ-DOC-012 "Pages web des spécifications seules" : event-driven
-    depends-on REQ-DOC-006
-    source "AC-013-09 ; socle:REQ-LIV-005 ; code : src/auto_build/tasks/specs_site.clj:specs-site"
-    :: "Un projet sans API ni version, comme le socle, n'a pas de documentation codox où ranger ses modèles. Les pages
-        sont seulement écrites sur le disque : la chaîne du projet les publie. L'adresse d'une exigence ne dépend que
-        de son identifiant, pour que les autres projets puissent y renvoyer"
-    "Quand un développeur lance la génération des pages de spécifications, auto-build doit convertir chaque modèle Specy
-     du répertoire choisi en une page web, où chaque exigence a son identifiant pour ancre et chaque identifiant cité
-     mène à sa définition, et écrire une page d'accueil qui mène à chaque modèle."
-    priority must
-
-  REQ-DOC-013 "Pages de spécifications incomplètes" : unwanted
-    depends-on REQ-DOC-012, REQ-DOC-007
-    source "AC-013-09 ; code : src/auto_build/tasks/specs_site.clj:specs-site*"
-    :: "Un site vide ou amputé d'un modèle remplacerait le bon sans que personne ne le voie"
-    "Si le répertoire choisi n'a aucun modèle Specy, ou si l'un d'eux ne peut pas être converti, alors auto-build doit
-     l'afficher, terminer avec le code 1 et ne changer aucune page."
-    priority must
 }
 
 // -----------------------------------------------------------------------------

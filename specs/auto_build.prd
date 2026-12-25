@@ -460,7 +460,6 @@ product "auto-build" {
           AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation"
           AC-013-07 "Créer une version (bb prod 1.2.3) publie sa documentation, sans autre commande"
           AC-013-08 "L'API ClojureScript d'un projet qui en a une est documentée à côté de son API Clojure"
-          AC-013-09 "Un projet sans API publie quand même ses modèles Specy, sous forme de pages web lisibles sans outil"
         }
       }
     }
