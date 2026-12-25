@@ -75,8 +75,8 @@
    {:titre "Documentation de l'API de chaque version"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml ; branche gh-pages : un dossier par version, dont 0.0.7 et 0.0.8-rc.1"
-    :le "2026-12-23"
+    "docs.yml, appelé par release.yml après le tag ; branche gh-pages : la documentation de la dernière version, seule en ligne (REQ-DOC-004, REQ-DOC-010) ; tests docs-test/docs-test, ci-test/docs-test et ci-test/release-test"
+    :le "2026-12-25"
     :lu "bfb98216f1b8"}
    "REQ-BIB-013"
    {:titre "Moteur de journalisation au choix du projet"
@@ -334,14 +334,14 @@
    {:titre "Spécifications publiées à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml ; test docs-test/specy-pages-test ; branche gh-pages, 0.0.8-rc.1/auto_build-{prd,sysreq,domain,arch}.html"
+    "docs.yml, appelé par release.yml après le tag ; tests docs-test/specy-pages-test et ci-test/docs-test ; branche gh-pages, auto_build-{prd,sysreq,domain,arch}.html"
     :le "2026-12-23"
     :lu "11d8efd1b9c4"}
    "REQ-LIV-006"
    {:titre "Code documenté à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml : codox lit src/ ; branche gh-pages, dossier 0.0.8-rc.1, page d'auto-build.tasks.vulns, dont les liens mènent à src/ au tag 0.0.8-rc.1"
+    "docs.yml : codox lit src/, à chaque version ; branche gh-pages, page d'auto-build.tasks.vulns, dont les liens mènent à src/ au tag de la version ; test docs-test/docs-test"
     :le "2026-12-23"
     :lu "1f3c559f8625"}
    "REQ-LIV-007"

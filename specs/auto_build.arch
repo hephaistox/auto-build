@@ -268,7 +268,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       component MisesAJourDesActions :: "dependabot.yml : actions GitHub à jour, correctifs de sécurité dès leur publication"
           satisfies [REQ-SOC-002] {
       }
-      component PublicationDeLaDocumentation :: "docs.yml : à chaque tag poussé, specy installé à un commit fixé, puis bb docs"
+      component PublicationDeLaDocumentation :: "docs.yml : à chaque version taguée, specy installé à un commit fixé, puis bb docs"
           satisfies [REQ-DOC-010, REQ-NFR-008, REQ-NFR-009] {
         requires LancementDesTaches
       }

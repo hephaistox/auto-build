@@ -1162,18 +1162,20 @@ requirements "Documentation d'API" scoped-to Publication {
 
   REQ-DOC-004 "Publication sur la branche de documentation" : event-driven
     depends-on REQ-DOC-003
-    source "AC-013-03 ; code : src/auto_build/tasks/docs.clj:docs*"
-    :: "GitHub Pages sert la branche gh-pages ; chaque version garde sa documentation"
-    "Quand la documentation d'une version est générée, auto-build doit la copier dans un répertoire portant le nom de
-     la version sur la branche de documentation, faire pointer index.html vers cette version, commiter avec le message
-     donné et pousser."
+    source "AC-013-03 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/docs.clj:docs*"
+    :: "GitHub Pages sert la branche gh-pages : une seule documentation en ligne, celle de la dernière version. Les réglages gardés sont
+        .gitignore, .nojekyll et CNAME"
+    "Quand la documentation est générée, auto-build doit la mettre à la racine de la branche de documentation à la place de
+     tout son contenu, réglages des pages exceptés, commiter et pousser."
     priority must
 
-  REQ-DOC-005 "Retour à la branche de travail" : ubiquitous
+  REQ-DOC-005 "Branche de travail inchangée" : ubiquitous
     depends-on REQ-CMD-002
     source "AC-013-04 ; code : src/auto_build/tasks/docs.clj:docs*"
-    :: "Le développeur retrouve sa branche, que la publication ait réussi ou non"
-    "auto-build doit revenir à la branche précédente à la fin de la publication de la documentation, même après un échec."
+    :: "Le développeur garde sa branche, que la publication ait réussi ou non : la documentation est écrite dans une copie
+        de travail à part"
+    "auto-build ne doit pas changer la branche courante pendant la publication de la documentation, et doit retirer sa
+     copie de travail à la fin, même après un échec."
     priority must
 
   REQ-DOC-006 "Spécifications dans la documentation" : event-driven
@@ -1182,7 +1184,7 @@ requirements "Documentation d'API" scoped-to Publication {
     :: "Les modèles Specy remplacent les ADR et les pages de wiki : la documentation publiée est le seul endroit où les lire hors du dépôt"
     "Quand un développeur lance la publication de la documentation d'un projet qui a des modèles Specy dans son
      répertoire specs, auto-build doit convertir chaque modèle en Markdown avec specy, dans l'ordre fiche produit, exigences, domaine, architecture, et
-     l'ajouter comme page de la documentation de la version, à côté des pages écrites à la main."
+     l'ajouter comme page de la documentation, à côté des pages écrites à la main."
     priority must
 
   REQ-DOC-007 "Conversion d'une spécification impossible" : unwanted
@@ -1208,7 +1210,7 @@ requirements "Documentation d'API" scoped-to Publication {
     :: "codox ne lit qu'un langage à la fois. L'alias :codox-cljs complète celui de la documentation avec
         :language :clojurescript et la version de ClojureScript"
     "Là où le deps.edn du projet a un alias :codox-cljs, auto-build doit aussi générer la documentation de l'API
-     ClojureScript, la publier dans le répertoire cljs de la version, et ajouter à la documentation une page qui y mène."
+     ClojureScript, la publier dans son répertoire cljs, et ajouter à la documentation une page qui y mène."
     priority must
 
   REQ-DOC-012 "Pages web des spécifications seules" : event-driven

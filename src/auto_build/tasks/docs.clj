@@ -1,6 +1,6 @@
 (ns auto-build.tasks.docs
-  "Publishes the documentation of a version on GitHub Pages: codox API documentation, for clojure and
-  clojurescript, and specy pages."
+  "Publishes the documentation of a version on GitHub Pages, the only one online: codox API documentation, for
+  clojure and clojurescript, and specy pages."
   (:refer-clojure :exclude [format])
   (:require
    [auto-build.os.cli-opts   :as build-cli-opts]
@@ -76,7 +76,7 @@
        " (" (fs/file-name file)
        ")\n\n" (str/replace-first md #"(?s)\A---\n.*?\n---\n" "")))
 
-(defn copy-version-cmd
+(defn copy-docs-cmd
   "Copies the content of `from-dir` into `to-dir`. The trailing `/.` copies the content, not the directory itself,
   alike with GNU (Linux) and BSD (macOS) `cp`."
   [from-dir to-dir]
@@ -121,7 +121,7 @@
   alias with `:language :clojurescript`, as codox reads one language at a time, and the clojurescript to read it with."
   :codox-cljs)
 
-(def cljs-dir "Directory of the clojurescript documentation, in the one of the version." "cljs")
+(def cljs-dir "Directory of the clojurescript documentation, in the published one." "cljs")
 
 (defn cljs-docs?
   "Whether the project in `app-dir` has the alias [[cljs-alias]]."
@@ -150,10 +150,14 @@
    :output-path
    (build-cmd/parameterize output-dir)])
 
+(def kept-files
+  "What stays on the documentation branch when its content is replaced: the settings of GitHub Pages and of git."
+  [".gitignore" ".nojekyll" "CNAME"])
+
 (defn docs*
-  "Publishes the documentation of the version given with `--tag`: specy pages, codox API documentation,
-  the clojurescript one included when the project has the alias [[cljs-alias]], then the version directory on the
-  branch `doc-branch`, which `index.html` points to."
+  "Publishes the documentation of the version given with `--tag`, the current commit: specy pages, codox API documentation, the clojurescript one
+  included when the project has the alias [[cljs-alias]]. It takes the place of the former one at the root of the branch
+  `doc-branch` of `origin`, written in a working copy of its own: the current branch does not move."
   [{:keys [uri-str]
     :as printers}
    app-dir
@@ -164,8 +168,8 @@
         ;; Without dots: codox reads the format of a page from what follows the first dot of its path
         tmp-dir (build-file/create-temp-dir "api")
         specy-tmp-dir (build-file/create-temp-dir "specy")
-        cljs? (cljs-docs? app-dir)
-        version-target-dir (build-filename/create-dir-path app-dir version)]
+        pages-dir (str (fs/path (build-file/create-temp-dir "pages") "branch"))
+        cljs? (cljs-docs? app-dir)]
     (->
       {:status :success}
       (analyze-res printers
@@ -194,8 +198,8 @@
                                  (:specy-pages res))]
            (cond-> (codox-cmd doc-alias pversion tmp-dir)
              (seq doc-files) (conj :doc-files (doc-files-arg doc-files))))
-         (str "Documentation version " (uri-str version) " is created")
-         (str "Error during creation of documentation version " pversion)
+         (str "Documentation of " (uri-str version) " is created")
+         (str "Error during creation of the documentation of " pversion)
          :version-creation))
       (cond->
         cljs? (execute-if-success
@@ -203,76 +207,74 @@
                app-dir
                verbose
                (codox-cmd (str doc-alias cljs-alias) pversion (str (fs/path tmp-dir cljs-dir)))
-               (str "Clojurescript documentation version " (uri-str version) " is created")
-               (str "Error during creation of clojurescript documentation version " pversion)
+               (str "Clojurescript documentation of " (uri-str version) " is created")
+               (str "Error during creation of the clojurescript documentation of " pversion)
                :cljs-version-creation))
       (execute-if-success printers
                           app-dir
                           verbose
-                          ["git" "switch" doc-branch]
-                          (str "Switch to branch " (uri-str doc-branch))
-                          "Error during branch switch"
-                          :git-branch-switch)
+                          ["git" "fetch" "-q" "origin" doc-branch]
+                          (str "Read the branch " (uri-str doc-branch))
+                          (str "Error when reading the branch " (uri-str doc-branch) " of origin")
+                          :git-fetch)
       (execute-if-success printers
                           app-dir
                           verbose
-                          ["mkdir" "-p" version-target-dir]
-                          (str "Creates directory " (uri-str version-target-dir))
-                          "Error during directory creation"
-                          :version-dir-creation)
+                          ["git" "worktree" "add" "-q" "--detach" pages-dir "FETCH_HEAD"]
+                          (str "Working copy of the branch " (uri-str doc-branch))
+                          "Error when creating the working copy"
+                          :git-worktree)
+      (execute-if-success
+       printers
+       pages-dir
+       verbose
+       (into ["git" "rm" "-rq" "--ignore-unmatch" "--" "."] (map #(str ":!" %)) kept-files)
+       "Remove the former documentation"
+       "Error when removing the former documentation"
+       :remove-previous)
       (execute-if-success printers
                           app-dir
                           verbose
-                          (copy-version-cmd tmp-dir version-target-dir)
-                          (str "Copy version " (uri-str tmp-dir)
-                               " to " (uri-str version-target-dir))
+                          (copy-docs-cmd tmp-dir pages-dir)
+                          (str "Copy the documentation to " (uri-str pages-dir))
                           "Error during file copy"
-                          :cp-new-version-files)
+                          :copy-docs)
       (execute-if-success printers
-                          app-dir
+                          pages-dir
                           verbose
-                          ["rm" "-f" "index.html"]
-                          "Remove index.html file"
-                          "Error during `index.html` removal"
-                          :git-remove-previous)
-      (execute-if-success printers
-                          app-dir
-                          verbose
-                          ["ln" "-s" version "index.html"]
-                          (str "Update latest to version " (uri-str version))
-                          (str "Error when updating latest to version " (uri-str version))
-                          :git-latest-updated)
-      (execute-if-success printers
-                          app-dir
-                          verbose
-                          ["git" "add" "."]
+                          ["git" "add" "-A"]
                           "Add all modifications to index"
                           "Error when adding all modifications to index"
                           :git-add-to-index)
       (execute-if-success printers
-                          app-dir
+                          pages-dir
                           verbose
-                          ["git" "commit" "-m" (build-cmd/quote-arg message) "--allow-empty"]
+                          ["git" "commit" "-q" "-m" (build-cmd/quote-arg message) "--allow-empty"]
                           "Commit"
                           "Error during commit"
                           :git-commit)
       (execute-if-success printers
-                          app-dir
+                          pages-dir
                           verbose
-                          ["git" "push"]
+                          ["git" "push" "-q" "origin" (str "HEAD:refs/heads/" doc-branch)]
                           "Push to github"
                           "Error during push"
                           :git-push)
-      (execute-whateverstatus printers
-                              app-dir
-                              verbose
-                              ["git" "switch" "-"]
-                              "Back to the previous branch"
-                              "Error during branch switching"
-                              :git-branch-switch-back))))
+      ((fn [{:keys [git-worktree]
+             :as res}]
+         (cond-> res
+           (not (contains? #{nil :skipped} git-worktree))
+           (execute-whateverstatus printers
+                                   app-dir
+                                   verbose
+                                   ["git" "worktree" "remove" "--force" pages-dir]
+                                   "Remove the working copy"
+                                   "Error when removing the working copy"
+                                   :git-worktree-removed)))))))
 
 (defn docs
-  "Generate docs on branch `doc-branch`.
+  "Publishes the documentation of the version given with `--tag` and `--message` on the branch `doc-branch`, in place of
+  the former one.
 
   - `printers` is a map with `title` and `errorln`
   - `app-dir` where the application root

@@ -582,7 +582,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      entity DocumentationDeVersion :: "Documentation d'API d'une version, sur la branche gh-pages" {
+      entity DocumentationPublique :: "Documentation d'API de la dernière version, seule en ligne, sur la branche gh-pages" {
         satisfies [REQ-DOC-003, REQ-DOC-004]
         identity version : string
         fields {
@@ -594,13 +594,13 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
           "Publier la documentation" on PublierDocumentation {
             satisfies [REQ-DOC-002, REQ-DOC-003, REQ-DOC-004, REQ-DOC-005]
             unsafe idempotent
-            creates DocumentationDeVersion {
+            creates DocumentationPublique {
               version = publierDocumentation.version
               brancheDeDocumentation = publierDocumentation.brancheDeDocumentation
               alias = publierDocumentation.alias
               message = publierDocumentation.message
             }
-            emits DocumentationPubliee { documentationDeVersionId = DocumentationDeVersion.version }
+            emits DocumentationPubliee { documentationPubliqueId = DocumentationPublique.version }
           }
         }
       }
@@ -614,7 +614,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         describes Codox
         generer(version: string, alias: string, repertoire: string)
       }
-      infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées, documentation de chaque version taguée ; outils à version fixée, téléchargements repris ; sa dernière exécution sur la branche cible valide une version" {
+      infrastructure service GitHubActions :: "Validation de chaque push, contrôle et mise à jour des dépendances, fusion des mises à jour validées, documentation de chaque version taguée ; outils à version fixée, téléchargements repris ; sa dernière exécution sur un commit le valide" {
         satisfies [REQ-PUB-002, REQ-SOC-002, REQ-NFR-008, REQ-NFR-009, REQ-DOC-010]
         described-by CI
         operations { derniereExecutionReussie() : boolean }
@@ -650,9 +650,9 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
       }
       event DocumentationPubliee {
         satisfies [REQ-DOC-004]
-        about DocumentationDeVersion
+        about DocumentationPublique
         caused-by PublierDocumentation
-        fields { documentationDeVersionId : string required }
+        fields { documentationPubliqueId : string required }
       }
       error event PublicationRefusee :: "Tag ou message manquant, mauvaise branche, dépôt sale, branche non poussée ou non validée, version déjà publiée" {
         satisfies [REQ-PUB-001, REQ-PUB-002, REQ-PUB-008, REQ-DOC-001, REQ-DOC-002]

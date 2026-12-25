@@ -1,7 +1,8 @@
 name: Documentation
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
-# When a version is tagged (`bb deploy` pushes its tag), its documentation is published by `bb docs`: the codox
-# API documentation and the Specy models of `specs/`, on GitHub Pages (branch gh-pages) (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
+# When a version is tagged, by `bb claude-promote 1.3.2`, its documentation is published by `bb docs`: the codox API
+# documentation and the Specy models of `specs/`, on GitHub Pages (branch gh-pages), in place of the former one, the only
+# one online (auto-build:REQ-DOC-010). It can be run again for a tag from the Actions tab.
 on:
   push:
     # Version tags only (1.3.2): other tags, such as the release of a demonstrator (demo-montecarlo-v0.1.1), have no
@@ -102,7 +103,7 @@ jobs:
           done
       - name: Publish the documentation of the version
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
-        # later, from the tag (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
+        # later (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -110,8 +111,6 @@ jobs:
           [ -n "$message" ] || message="Version $TAG"
           set -o pipefail
           for attempt in 1 2 3; do
-            # A branch to come back to once gh-pages is pushed
-            git switch -q -C "docs/$TAG" "refs/tags/$TAG"
             if bb docs -t "$TAG" -m "$message" 2>&1 | tee "$RUNNER_TEMP/docs.log"; then exit 0; fi
             grep -qE 'Could not transfer artifact|Failed to read artifact descriptor|(HTTP|status code:) (429|5[0-9][0-9])|Too Many Requests|unable to access|Connection (reset|timed out)' \
               "$RUNNER_TEMP/docs.log" || exit 1

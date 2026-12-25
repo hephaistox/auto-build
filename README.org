@@ -16,7 +16,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 #+END_QUOTE
 
 * Main features
-- Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it on each pushed tag
+- Build API documentation, with the Specy models of `specs/` as pages and the clojurescript API of a project with a `:codox-cljs` alias (`docs`); the shared `docs.yml` workflow runs it when a version is tagged
 - Build the web pages of the Specy models alone, for a project with no API to document (`specs-site`): each requirement has its identifier as anchor; the chain of the project publishes them
 - Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, the one that fixes a vulnerability at once (`maintenance/upgrade`, `bb deps [--security]`; the tools only: `maintenance/upgrade-tools`), check that no hephaistox dependency is taken from a local repo (`deps-check`)
 - Check the dependencies, Maven, git and npm, the tools of the chain and its third-party steps against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`). A dependency kept in an alias or in `devDependencies` but compiled in a delivered file is declared, and delivered then: `(vulns level1-header "." {:compiled {:clojure {:cljs-deps ["reagent/reagent"]} :npm ["react" "react-dom"]}})`
@@ -42,7 +42,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - `bb <task> -h` prints the help of a task; a wrong use returns the code 2.
 
 * Documentation
-The [[https://hephaistox.github.io/auto-build/][published documentation]], one per version, gathers the API and the specifications of [[file:specs/][specs/]]: the product, the system requirements, the domain model and the architecture.
+The [[https://hephaistox.github.io/auto-build/][published documentation]], the one of the last version, gathers the API and the specifications of [[file:specs/][specs/]]: the product, the system requirements, the domain model and the architecture.
 
 * LICENCE
 Eclipse Public License 2.0, see [[LICENSE.md]].

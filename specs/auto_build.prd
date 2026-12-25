@@ -441,15 +441,15 @@ product "auto-build" {
 
   // Source : README (« Build API documentation ») ; tasks/docs ; ADR-002 (« like codox »)
   feature FEAT-007 "Documentation d'API" {
-    summary "Générer la documentation d'API d'une version avec codox et la publier sur GitHub Pages"
+    summary "Générer la documentation d'API avec codox et la publier sur GitHub Pages"
     persona "Mainteneur d'une bibliothèque Hephaistox"
-    value-proposition "La documentation de chaque version reste en ligne, la dernière en page d'accueil"
+    value-proposition "La documentation de la dernière version est toujours en ligne"
     priority should
     status delivered
     addresses "Publier une version et sa documentation"
     advances "Une seule chaîne pour tous les projets"
     stories {
-      US-013 "En tant que mainteneur, je veux publier la documentation d'une version d'une commande, afin que les utilisateurs
+      US-013 "En tant que mainteneur, je veux publier la documentation d'une commande, afin que les utilisateurs
               de la bibliothèque la trouvent à jour." {
         acceptance-criteria {
           AC-013-01 "La version et le message sont obligatoires ; sans eux, rien n'est généré et l'usage est affiché"
