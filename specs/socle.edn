@@ -370,7 +370,7 @@
    {:titre "Parcours de livraison commun"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), bb claude-promote, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
+    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb local, bb bp, bb gha, seule tâche de commit_validation.yml, bb la ({:kind :library} dans bb.edn), bb prod, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
     :le "2026-12-24"
     :lu "2f87c9377b7a"}
    "REQ-MAJ-001"
@@ -446,7 +446,7 @@
    {:titre "Aucun secret exposé"
     :statut :tenue
     :preuve
-    "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt ; bb claude-ship cherche aussi un secret avant tout envoi (REQ-SHP-009), test ship-branches-test/secret-test"
+    "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt ; bb la cherche aussi un secret avant tout envoi (REQ-SHP-009), test ship-branches-test/secret-test"
     :le "2026-12-23"
     :lu "8fb0e5bc3d27"}
    "REQ-SEC-014"

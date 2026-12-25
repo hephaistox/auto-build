@@ -1,6 +1,6 @@
 name: Release
 # Shared by the hephaistox libraries, copied from auto-build by `bb copy`.
-# A version is published by the chain only (socle:REQ-CHD-001): started by `bb claude-promote 1.3.2`, or from the Actions
+# A version is published by the chain only (socle:REQ-CHD-001): started by `bb prod 1.3.2`, or from the Actions
 # tab. Every commit of main is a release candidate, checked when it reached main and tried by the projects using it:
 # nothing is tested again. `bb deploy` puts the tag on this very commit, once
 # it is on main, validated, and the tag does not exist (socle:REQ-BIB-010, socle:REQ-BIB-011), nothing blocks it on

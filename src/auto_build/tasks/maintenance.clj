@@ -366,7 +366,7 @@
           auto-build.os.exit-codes/general-errors)))))
 
 (defn local-hephaistox-deps
-  "The hephaistox dependencies `app-dir` takes from a directory outside of it (`bb local`): in its
+  "The hephaistox dependencies `app-dir` takes from a directory outside of it (`bb pins-local`): in its
   `bb.edn`, and in the `deps.edn` of the project and of its sub-projects. Each is a map with `:file`,
   `:dep-alias` and `:local/root`."
   [printers app-dir]
@@ -405,7 +405,7 @@
                    (uri-str (:local/root l))
                    "in"
                    (uri-str file)
-                   "- run `bb latest` from the monorepo"))
+                   "- run `bb pins-latest` from the monorepo"))
         auto-build.os.exit-codes/general-errors)
     (do (normalln "No local hephaistox dependency") nil)))
 
@@ -414,7 +414,7 @@
   "main")
 
 (def proposal-re
-  "The branches proposing a commit to the integration branch: `bb claude-ship`, « Dependencies » and Dependabot."
+  "The branches proposing a commit to the integration branch: `bb la`, « Dependencies » and Dependabot."
   #"^(ship|deps|dependabot)/.+")
 
 (defn- first-line

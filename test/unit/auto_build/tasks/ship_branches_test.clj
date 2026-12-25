@@ -66,7 +66,7 @@
         (is (= ["tasks" "init"] (remote-log dir "main")))
         (is (= #{"main" "la" "ship/concert"} (remote-branches dir)))
         (is (fs/exists? (fs/path dir ".git" "tried")))
-        (is (th/printed? printed :normalln "bb claude-promote"))
+        (is (th/printed? printed :normalln "bb prod"))
         (testing
           "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
           (is (= 0 (:exit (promote dir))))
@@ -85,7 +85,7 @@
         (th/git dir "switch" "-q" "main")
         (let [{:keys [exit printed]} (promote dir)]
           (is (= 1 exit))
-          (is (th/printed? printed :errorln "bb claude-ship"))
+          (is (th/printed? printed :errorln "bb la"))
           (is (= ["other" "tasks" "init"] (remote-log dir "main"))))))))
 
 (deftest secret-test

@@ -603,7 +603,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-022-01 ; socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
     :: "Le projet tient lui-même toutes ses dépendances à jour, celles d'Automaton comprises : elles suivent la branche
         main de leur dépôt, pas une version publiée. Depuis le monorepo, bb propagate fait le même épinglage chez tous les
-        consommateurs d'un projet modifié (REQ-MNT-001) ; bb local et bb latest servent au développement entre dépôts.
+        consommateurs d'un projet modifié (REQ-MNT-001) ; bb pins-local et bb pins-latest servent au développement entre dépôts.
         Les actions GitHub sont confiées à Dependabot"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler chaque dépendance
      Hephaistox du bb.edn, du deps.edn et de ceux des sous-projets sur le dernier commit de la branche main de son
@@ -1020,7 +1020,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-001 "Livraison en une commande" : event-driven
     depends-on REQ-QUA-010
     source "AC-013-01 ; décision d'Anthony Caumond du 2026-12-23 ; code : src/auto_build/tasks/ship.clj:ship!"
-    :: "bb claude-ship, la même dans tous les projets. La lancer vaut accord pour les étapes qu'elle enchaîne. La
+    :: "bb la, la même dans tous les projets, entre bb local, qui lance le projet sur le poste, et bb prod
+        (REQ-SHP-006, REQ-SHP-005). La lancer vaut accord pour les étapes qu'elle enchaîne. La
         branche principale est main, la pour une application. Relancée après un échec, elle reprend"
     "Quand un développeur livre son travail, auto-build doit le placer sur la dernière version de la branche
      principale, lancer la vérification avant push et ne rien pousser si elle échoue ou si des modifications ne sont pas
@@ -1064,7 +1065,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-005 "Version créée depuis le poste" : event-driven
     depends-on REQ-PUB-010
     source "AC-013-05 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:promote-version!, src/auto_build/tasks/ship.clj:push-tag!"
-    :: "bb claude-promote 1.2.3 [-m message], du même nom que pour une application ou un site. Le tag va sur le commit
+    :: "bb prod 1.2.3 [-m message], du même nom que pour une application ou un site. Le tag va sur le commit
         courant, celui qu'on a essayé, même si main a avancé depuis. Une bibliothèque est publiée par la chaîne ; un outil
         n'a que son tag, posé depuis le poste"
     "Quand un développeur demande une version d'une bibliothèque ou d'un outil, auto-build doit refuser un numéro déjà
@@ -1075,8 +1076,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-006 "Application livrée jusqu'à son environnement d'essai" : state-driven
     depends-on REQ-SHP-003
     source "AC-013-06 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:promote!"
-    :: "On essaie l'application sur la, puis bb claude-promote, après un second accord, lance son déploiement. Pour un
-        site statique, l'essai se fait sur le poste (REQ-SHP-011). bb claude-promote refuse un
+    :: "On essaie l'application sur la, puis bb prod, après un second accord, lance son déploiement. Pour un
+        site statique, l'essai se fait sur le poste (REQ-SHP-011). bb prod refuse un
         commit dont un contrôle a échoué ; la bonne santé de la et les réglages de production sont contrôlés par le
         workflow Deploy de l'application"
     "Tant que le projet est une application, auto-build doit proposer le travail par une pull request vers la, avancer
@@ -1086,9 +1087,9 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-007 "Second accord avant une version" : state-driven
     depends-on REQ-SHP-005, REQ-PUB-012
     source "AC-013-07 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:consumers-ready!"
-    :: "La livraison s'arrête au commit validé sur main, la version candidate. Lancer bb claude-promote est l'accord : les
+    :: "La livraison s'arrête au commit validé sur main, la version candidate. Lancer bb prod est l'accord : les
         consommateurs externes et les autres essais ne sont pas connus. Chaque application est mise en production par son
-        propre bb claude-promote, avant le tag de la bibliothèque"
+        propre bb prod, avant le tag de la bibliothèque"
     "Tant qu'un consommateur interne attendu d'une bibliothèque n'a pas essayé le commit d'une version demandée, ou ne l'a
      pas en production, auto-build doit refuser de lancer sa publication, en distinguant ce qui reste à essayer de ce qui
      reste à mettre en production."
@@ -1097,7 +1098,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-008 "Mise en ligne reprise après un échec" : unwanted
     depends-on REQ-SHP-006
     source "AC-013-08 ; socle:REQ-LIV-010 ; code : src/auto_build/tasks/ship.clj:promote!, src/auto_build/tasks/ship.clj:resume-deploy!"
-    :: "bb claude-promote se relance seule après un échec. Le commit étant déjà sur main, seule sa mise en ligne est à
+    :: "bb prod se relance seule après un échec. Le commit étant déjà sur main, seule sa mise en ligne est à
         refaire"
     "Si la mise en ligne d'un commit déjà arrivé sur main a échoué, alors auto-build doit, à la demande de mise en
      production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
@@ -1107,8 +1108,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-003
     source "AC-013-11 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"
     :: "Un site statique n'a pas d'environnement d'essai en ligne : c'est sur le poste qu'on l'essaie. Arriver sur main le
-        met en ligne, le commit validé attend donc l'accord sur sa branche ship/. bb claude-ship lance bb try,
-        bb claude-promote avance main. Si main a bougé entre-temps, la version essayée n'est plus celle qui partirait :
+        met en ligne, le commit validé attend donc l'accord sur sa branche ship/. bb la lance bb local,
+        bb prod avance main. Si main a bougé entre-temps, la version essayée n'est plus celle qui partirait :
         elle est à livrer et à essayer de nouveau. Les mises à jour automatiques et la propagation d'une bibliothèque
         arrivent toujours sur main une fois validées, sans essai"
     "Tant que le projet est un site statique, auto-build doit, une fois le commit livré validé sur sa branche, lancer le
@@ -1199,7 +1200,7 @@ requirements "Documentation d'API" scoped-to Publication {
   REQ-DOC-010 "Documentation publiée avec le tag" : event-driven
     depends-on REQ-PUB-009, REQ-DOC-004
     source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-25 ; code : .github/workflows/docs.yml, .github/workflows/release.yml"
-    :: "bb claude-promote 1.2.3 la publie donc, par le workflow Release ; un commit de main n'en publie pas. Le workflow est
+    :: "bb prod 1.2.3 la publie donc, par le workflow Release ; un commit de main n'en publie pas. Le workflow est
         copié dans les projets par bb copy ; il installe specy à un commit fixé. Seuls les tags de
         version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur n'en a pas"
     "Quand le tag d'une version est créé sur le dépôt d'un projet, la CI doit publier la documentation de cette

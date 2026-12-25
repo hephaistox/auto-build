@@ -424,16 +424,16 @@ product "auto-build" {
       US-013 "En tant que mainteneur, je veux livrer un travail d'une commande, du commit local à la production,
               afin que chaque projet suive le même parcours." {
         acceptance-criteria {
-          AC-013-01 "bb claude-ship place le travail sur la dernière version de la branche principale, lance les tests rapides et ne pousse rien s'ils échouent"
+          AC-013-01 "bb la place le travail sur la dernière version de la branche principale, lance les tests rapides et ne pousse rien s'ils échouent"
           AC-013-02 "Les commits de travail sont réunis en un seul par fonctionnalité"
           AC-013-03 "Le commit validé sur GitHub est celui qui arrive sur la branche principale, sans changer"
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
-          AC-013-05 "bb claude-promote 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"
-          AC-013-06 "Une application arrive sur la par une pull request ; bb claude-promote, après accord, la met en production"
+          AC-013-05 "bb prod 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"
+          AC-013-06 "Une application arrive sur la par une pull request ; bb prod, après accord, la met en production"
           AC-013-07 "La livraison d'une bibliothèque s'arrête à la version candidate ; la version, un second accord, est refusée tant qu'un consommateur ne l'a pas en production"
-          AC-013-08 "bb claude-promote, relancée après une mise en ligne en échec, la reprend"
+          AC-013-08 "bb prod, relancée après une mise en ligne en échec, la reprend"
           AC-013-09 "Un secret reconnu dans les commits à livrer arrête la livraison avant tout envoi"
-          AC-013-11 "Un site statique est lancé sur le poste avant sa mise en ligne ; bb claude-promote, après accord, le met en ligne"
+          AC-013-11 "Un site statique est lancé sur le poste avant sa mise en ligne ; bb prod, après accord, le met en ligne"
           AC-013-10 "Un commit déjà contrôlé sur la branche qui le propose ne l'est pas une seconde fois en arrivant sur la branche d'intégration"
         }
       }
@@ -458,7 +458,7 @@ product "auto-build" {
           AC-013-03 "La documentation est générée puis publiée à la place de la précédente : une seule en ligne, celle de la dernière version"
           AC-013-04 "Le mainteneur garde sa branche de travail, même en cas d'échec"
           AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation"
-          AC-013-07 "Créer une version (bb claude-promote 1.2.3) publie sa documentation, sans autre commande"
+          AC-013-07 "Créer une version (bb prod 1.2.3) publie sa documentation, sans autre commande"
           AC-013-08 "L'API ClojureScript d'un projet qui en a une est documentée à côté de son API Clojure"
           AC-013-09 "Un projet sans API publie quand même ses modèles Specy, sous forme de pages web lisibles sans outil"
         }

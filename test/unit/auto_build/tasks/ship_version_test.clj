@@ -21,6 +21,13 @@
     (testing "REQ-SHP-007 the delivery takes no version: it ends with a release candidate"
       (is (= 2 (exit sut/ship :library "1.2.3" "-m" "M"))))))
 
+(deftest local-task-test
+  (testing "REQ-SHP-011 the task starting a site is `local`, or `try` where it is not renamed yet"
+    (let [dir (project [])]
+      (is (= "local" (#'sut/local-task dir)))
+      (spit (str (fs/path dir "bb.edn")) "{:tasks {try (shell \"true\")}}")
+      (is (= "try" (#'sut/local-task dir))))))
+
 (defn- remote-tags [dir] (th/git (th/remote-of dir) "tag" "-l"))
 
 (deftest promote-tool-test

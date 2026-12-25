@@ -1,12 +1,12 @@
 (ns auto-build.tasks.ship
   "The path of a commit, from the developer's computer to `main` and beyond, the same commands in every project:
 
-  - `claude-ship`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
+  - `la`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
     then moves the integration branch to that very commit; for a static site, it stops before and starts it on the computer;
-  - `claude-promote`: moves an application or a static site to production; with a version, tags a commit of `main` of a
+  - `prod`: moves an application or a static site to production; with a version, tags a commit of `main` of a
     library, by the workflow « Release », or of a tool.
 
-  `claude-propagate`, which pins a library in its consumers, is in the monorepo, the only one knowing them all.
+  `bb propagate`, which pins a library in its consumers, is in the monorepo, the only one knowing them all.
 
   A project gives its `path`, in its `bb.edn`:
 
@@ -26,6 +26,7 @@
    [babashka.fs                  :as fs]
    [babashka.process             :as p]
    [cheshire.core                :as json]
+   [clojure.edn                  :as edn]
    [clojure.string               :as str]))
 
 (def validation "The workflow validating a commit, by its name." "Commit validation")
@@ -384,6 +385,13 @@
                        "bb"
                        args))))
 
+(defn- local-task
+  "The task starting the project `dir` on the computer: `local`, or `try` in a project that has not renamed it yet."
+  [dir]
+  (let [{:keys [tasks]} (edn/read-string {:default (fn [_ v] v)}
+                                         (slurp (str (fs/path dir "bb.edn"))))]
+    (if (contains? tasks 'local) "local" "try")))
+
 (defn- resume-deploy!
   "Runs again the last run of the workflow `deploy` on `sha`, already on main, when it failed, and follows it. Returns
   `true` when it did."
@@ -432,16 +440,15 @@
                 on-main? (= sha (git! dir "rev-parse" "origin/main"))]
             (when-not (and on-main? (resume-deploy! printers dir sha deploy))
               (when-not on-main?
-                (let [branch
-                      (or (proposed-on dir sha)
-                          (stop! "This commit is not validated: deliver it with `bb claude-ship`"))]
+                (let [branch (or (proposed-on dir sha)
+                                 (stop! "This commit is not validated: deliver it with `bb la`"))]
                   (when-not (close-proposal! printers
                                              dir
                                              sha
                                              {:branch branch
                                               :target "main"
                                               :checks checks})
-                    (stop! "Run `bb claude-ship` again: the site is to be tried on the new main")))
+                    (stop! "Run `bb la` again: the site is to be tried on the new main")))
                 (back-on-target! printers dir current "main"))
               (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main"))))
     (stop! "Nothing to promote without a version")))
@@ -453,11 +460,9 @@
     (when (seq untried)
       (stop! "Not tried everywhere yet:"
              (str/join "; " untried)
-             "- run `bb claude-propagate` in the monorepo"))
+             "- run `bb propagate` in the monorepo"))
     (when (seq to-promote)
-      (stop! "Tried, not in production yet:"
-             (str/join ", " to-promote)
-             "- run `bb claude-promote` there"))))
+      (stop! "Tried, not in production yet:" (str/join ", " to-promote) "- run `bb prod` there"))))
 
 (defn- push-tag!
   "Tags the commit `sha` as `version`, on the computer then on GitHub: on both, or on none."
@@ -482,7 +487,7 @@
     (when (seq (lines (git! dir "tag" "-l" version)))
       (stop! "The version" version "exists already: a published version never changes"))
     (when-not (ancestor? dir sha "origin/main")
-      (stop! short-sha "is not on main: deliver it with `bb claude-ship`"))
+      (stop! short-sha "is not on main: deliver it with `bb la`"))
     (let [{:keys [failed pending missing]} (checks-state [validation] (runs-of dir sha nil))]
       (when (seq (concat failed pending missing)) (stop! short-sha "is not validated on GitHub")))
     (if (= :library kind)
@@ -560,17 +565,17 @@
     (when-not (= :site kind) (back-on-target! printers dir current target))
     (case kind
       :site (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
-              (normalln "If its deployment failed, `bb claude-promote` runs it again")
+              (normalln "If its deployment failed, `bb prod` runs it again")
               (do (normalln "Validated, not online yet: try it here, then, once agreed,"
-                            "`bb claude-promote`")
-                  (subtitle "On this computer: bb try")
-                  (run-bb dir "try")))
+                            "`bb prod`")
+                  (let [task (local-task dir)]
+                    (subtitle "On this computer: bb" task)
+                    (run-bb dir task))))
       :library
       (normalln
-       "main has it, a release candidate: `bb claude-propagate` in the monorepo has it tried, then `bb claude-promote <version>` tags it")
-      :application (normalln "la has it: try it there, then, once agreed, `bb claude-promote`")
-      (normalln
-       "main has it, a release candidate: once tried, `bb claude-promote <version>` tags it"))))
+       "main has it, a release candidate: `bb propagate` in the monorepo has it tried, then `bb prod <version>` tags it")
+      :application (normalln "la has it: try it there, then, once agreed, `bb prod`")
+      (normalln "main has it, a release candidate: once tried, `bb prod <version>` tags it"))))
 
 ;; ********************************************************************************
 ;; *** Tasks
@@ -599,9 +604,9 @@
 (def ^:private version-re #"\d+\.\d+\.\d+")
 
 (defn ship
-  "Task `bb claude-ship -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace). Stops at
+  "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace). Stops at
   the first check that fails; run again, it goes on. Launching it is the agreement for all it does; a static site is
-  started on the computer, not put online. A second agreement, `bb claude-promote`, puts in production or tags a version.
+  started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
   [{:keys [normalln]
     :as printers}
@@ -612,13 +617,13 @@
          (concat build-cli-opts/help-options
                  message-opt
                  [["-k" "--keep" "Keep the commits as they are, one per feature already"]]))
-        usage "bb claude-ship -m \"<message>\" [--keep]"
+        usage "bb la -m \"<message>\" [--keep]"
         {:keys [help message keep]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
       (seq arguments)
-      (misuse printers usage "A version is given to `bb claude-promote`:" (str/join " " arguments))
+      (misuse printers usage "A version is given to `bb prod`:" (str/join " " arguments))
       (not (or message keep)) (misuse printers usage "Message is mandatory")
       :else (run-task printers
                       "Delivery of the work"
@@ -629,8 +634,8 @@
                                :keep? keep})))))
 
 (defn promote
-  "Task `bb claude-promote`: moves an application, or a static site, to production, see [[promote!]]; with a version,
-  `bb claude-promote 1.2.3`, tags the current commit of a library or a tool, see [[promote-version!]]. Returns an exit
+  "Task `bb prod`: moves an application, or a static site, to production, see [[promote!]]; with a version,
+  `bb prod 1.2.3`, tags the current commit of a library or a tool, see [[promote-version!]]. Returns an exit
   code."
   [{:keys [normalln]
     :as printers}
@@ -639,7 +644,7 @@
   (let [{:keys [options arguments errors summary]}
         (build-cli-opts/parse-cli-args (concat build-cli-opts/help-options message-opt))
         versioned? (not (#{:application :site} (:kind path)))
-        usage (if versioned? "bb claude-promote <version> [-m \"<message>\"]" "bb claude-promote")
+        usage (if versioned? "bb prod <version> [-m \"<message>\"]" "bb prod")
         [version & more] arguments]
     (cond
       (:help options) (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)

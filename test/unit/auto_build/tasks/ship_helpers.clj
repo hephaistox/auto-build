@@ -1,5 +1,5 @@
 (ns auto-build.tasks.ship-helpers
-  "What the tests of `bb claude-ship` share: a project to deliver, GitHub answering what the test says."
+  "What the tests of `bb la` share: a project to deliver, GitHub answering what the test says."
   (:require
    [auto-build.tasks.ship   :as sut]
    [auto-build.test-helpers :as th]
@@ -28,7 +28,7 @@
                             'deps-check
                             ;; the marker lets `bp` wait for it, see `ship-test`
                             (list 'do (list 'spit ".git/checked" "") (list 'println "Gap: REQ-A-1"))
-                            'try (list 'spit ".git/tried" "")}}))
+                            'local (list 'spit ".git/tried" "")}}))
      (th/git dir "add" "-A")
      (th/git dir "commit" "-q" "-m" "tasks")
      (th/git dir "push" "-q" "origin" "main" "main:la")
