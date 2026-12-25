@@ -383,7 +383,7 @@ product "auto-build" {
               et l'état git de chaque projet, afin de basculer entre dépôts locaux et versions publiées." {
         acceptance-criteria {
           AC-011-01 "Les dépendances Hephaistox d'un projet sont listées avec leur emplacement, leur nature locale ou publiée, et leur dépôt frère"
-          AC-011-02 "Modifier une dépendance ne réécrit le fichier que s'il change, et le fichier réécrit garde le format du projet"
+          AC-011-02 "Modifier une dépendance ne réécrit le fichier que s'il change, et le fichier réécrit garde le format du projet, ses commentaires et ses métadonnées"
           AC-011-03 "L'état git d'un projet donne ses fichiers modifiés, sa branche et son dernier commit"
           AC-011-04 "Les dépôts git d'un répertoire peuvent être listés"
           AC-011-05 "Un fichier de configuration absent, illisible, invalide ou impossible à écrire est signalé avec son chemin et la cause"

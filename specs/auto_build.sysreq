@@ -416,9 +416,11 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
 
   REQ-PRJ-004 "Modification d'une dépendance" : event-driven
     source "AC-011-02 ; code : src/auto_build/project/deps.clj:update-deps-edn"
-    :: "Ne pas réécrire, donc reformater, un fichier qui ne change pas"
+    :: "Ne pas réécrire, donc reformater, un fichier qui ne change pas. Un commentaire ou une exclusion de mise à jour
+        (^{:antq/exclude …}) effacés laissent revenir une version écartée. Un texte qui ne se modifie pas ainsi est
+        réécrit en entier"
     "Quand un outil modifie une valeur du deps.edn d'un projet, auto-build doit réécrire le fichier seulement si son
-     contenu change."
+     contenu change, en ne changeant dans son texte que cette valeur, commentaires et métadonnées gardés."
     priority must
 
   REQ-PRJ-005 "Fichier edn écrit puis formaté" : event-driven
@@ -474,7 +476,7 @@ requirements "Configuration de projet" scoped-to ConfigurationProjet {
     source "AC-011-07 ; code : src/auto_build/project/deps.clj:update-bb-edn"
     :: "Même règle que pour le deps.edn : ne pas réécrire, donc reformater, un fichier qui ne change pas"
     "Quand un outil modifie une valeur du bb.edn d'un projet, auto-build doit réécrire le fichier seulement si son
-     contenu change."
+     contenu change, en ne changeant dans son texte que cette valeur, commentaires et métadonnées gardés."
     priority must
 }
 

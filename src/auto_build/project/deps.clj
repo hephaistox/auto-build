@@ -82,14 +82,20 @@
   [printers app-dir content]
   (build-edn-utils/write-edn (bb-edn-filename app-dir) printers content))
 
+(defn- updated
+  "What to write in the file `filedesc`, as [[read]] returns it, to assign `value` at `path`: its text where only what
+  changes is written again, or its whole content when the text can't be edited; `nil` when nothing changes."
+  [{:keys [status edn filedesc]} path value]
+  (let [content (assoc-in edn path value)]
+    (when-not (and (= :success status) (= edn content))
+      (or (when (= :success status) (build-edn-utils/edit-text (:raw-content filedesc) edn content))
+          content))))
+
 (defn update-bb-edn
-  "Assign `value` at path `path` for the `bb.edn` in `app-dir`"
+  "Assign `value` at path `path` for the `bb.edn` in `app-dir`, its comments and metadata kept"
   [printers app-dir path value]
-  (let [bb-filedesc (read-bb printers app-dir)
-        old-content (:edn bb-filedesc)
-        content (assoc-in old-content path value)]
-    (when-not (and (= :success (:status bb-filedesc)) (= old-content content))
-      (write-bb-edn printers app-dir content))))
+  (some->> (updated (read-bb printers app-dir) path value)
+           (write-bb-edn printers app-dir)))
 
 ;; ********************************************************************************
 ;; Manipulate dependencies
@@ -164,13 +170,10 @@
 ;; ********************************************************************************
 
 (defn update-deps-edn
-  "Assign `value` at path `path` for the app in `app-dir`"
+  "Assign `value` at path `path` for the app in `app-dir`, its comments and metadata kept"
   [printers app-dir path value]
-  (let [deps-filedesc (read printers app-dir)
-        old-content (:edn deps-filedesc)
-        content (assoc-in old-content path value)]
-    (when-not (and (= :success (:status deps-filedesc)) (= old-content content))
-      (write-edn printers app-dir content))))
+  (some->> (updated (read printers app-dir) path value)
+           (write-edn printers app-dir)))
 
 (comment
   (update-deps-edn {:errorln println
