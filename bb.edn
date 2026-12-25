@@ -100,11 +100,6 @@
    "Every test of a commit, exactly what the workflow « Commit validation » runs: a new one is added here"
    :requires [[auto-build.tasks.gha :as gha] [auto-build.echo :refer [level1-header]]]
    :task (exit (gha/gha level1-header "." ["bb lint" "bb bb-test" "bb deps-used" "bb resources"]))}
-  heph-info {:doc "Hephaistox project info"
-             :requires [[auto-build.tasks.heph-info :as heph-info]
-                        [auto-build.echo :refer [level1-header]]]
-             :task (-> (heph-info/heph-info level1-header (current-task) ".")
-                       exit)}
   lint {:doc "Lint source code"
         :requires [[auto-build.tasks.lint :as task-lint] [auto-build.echo :refer [level1-header]]]
         :task (-> (task-lint/lint level1-header ["src" "test/unit"] "." (current-task))

@@ -1283,13 +1283,6 @@ requirements "Environnement de développement" scoped-to Developpement {
     "Si la copie d'un fichier échoue, alors auto-build doit afficher le fichier source et la destination en erreur et
      poursuivre avec les fichiers suivants."
     priority should
-
-  REQ-DEV-011 "Versions des outils" : event-driven
-    source "AC-020-01 ; code : src/auto_build/tasks/heph_info.clj:heph-info"
-    :: "Diagnostiquer un écart d'environnement entre un poste et la CI"
-    "Quand un développeur demande les informations de l'environnement, auto-build doit afficher les versions de java,
-     de la CLI Clojure, de babashka, de clj-kondo, de zprint et de fd, et terminer avec le code 0."
-    priority must
 }
 
 // -----------------------------------------------------------------------------

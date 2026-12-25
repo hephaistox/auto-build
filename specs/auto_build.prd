@@ -484,9 +484,9 @@ product "auto-build" {
     }
   }
 
-  // Source : docstrings de tasks/clean, copy, heph-info ; bb.edn des projets
+  // Source : docstrings de tasks/clean, copy ; bb.edn des projets
   feature FEAT-010 "Entretien des projets et du poste" {
-    summary "Nettoyer les fichiers temporaires, copier les fichiers communs depuis les projets frères et afficher les versions des outils"
+    summary "Nettoyer les fichiers temporaires, copier les fichiers communs depuis les projets frères"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Les mêmes petites tâches d'entretien dans tous les projets"
     priority should
@@ -503,11 +503,6 @@ product "auto-build" {
         acceptance-criteria {
           AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné ; un fichier .env garde les variables propres au projet"
           AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés"
-        }
-      }
-      US-020 "En tant que mainteneur, je veux connaître les versions de mes outils, afin de comprendre un écart avec la CI." {
-        acceptance-criteria {
-          AC-020-01 "Les versions de java, Clojure, babashka, clj-kondo, zprint et fd sont affichées"
         }
       }
       US-023 "En tant que mainteneur, je veux vérifier d'une commande que mon dépôt est propre, afin de savoir qu'un travail est vraiment terminé." {
@@ -603,7 +598,7 @@ product "auto-build" {
   assumption "Outils installés sur le poste" {
     statement "zprint, fd, clj-kondo, la CLI Clojure, npm et gh sont installés et à jour sur le poste du développeur"
     impact-if-wrong "Les tâches échouent au démarrage d'une commande, ou se comportent différemment de la CI"
-    validation-plan "Comparer bb heph-info sur le poste et en CI (proposé)"
+    validation-plan "Comparer les versions des outils du poste et de la CI (proposé)"
     status unvalidated
     underpins "FEAT-003", "FEAT-006", "FEAT-007"
   }

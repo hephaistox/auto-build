@@ -73,7 +73,6 @@ chaineCI:
   - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-SOC-002" }
   - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "socle:REQ-DPT-001" }
   - { etape: tests,           outil: "bb gha (bb-test)", bloque: oui, exigences: "REQ-SOC-002" }
-  - { etape: informations,    outil: "bb heph-info",                         bloque: non, exigences: "REQ-DEV-011" }
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque tag poussé ou à la demande pour un tag)
 chaineDocumentation:

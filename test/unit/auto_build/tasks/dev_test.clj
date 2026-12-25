@@ -1,14 +1,13 @@
 (ns auto-build.tasks.dev-test
   "Development tasks."
   (:require
-   [auto-build.tasks.clean     :as clean]
-   [auto-build.tasks.heph-info :as heph-info]
-   [auto-build.tasks.repl      :as repl]
-   [auto-build.test-helpers    :as th]
-   [babashka.fs                :as fs]
-   [babashka.process           :as p]
-   [clojure.string             :as str]
-   [clojure.test               :refer [deftest is testing]]))
+   [auto-build.tasks.clean  :as clean]
+   [auto-build.tasks.repl   :as repl]
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
+   [babashka.process        :as p]
+   [clojure.string          :as str]
+   [clojure.test            :refer [deftest is testing]]))
 
 (defn- shell-cmds
   "Runs `f` with `babashka.process/shell` recording its command and exiting with `exit`. Returns the commands."
@@ -104,16 +103,3 @@
              f
              "\")")))
           msg))))))
-
-(deftest heph-info-test
-  (th/with-no-cli-args
-   [heph-info/cli-opts]
-   (testing
-     "REQ-DEV-011 The versions of java, the clojure CLI, babashka, clj-kondo, zprint and fd, then 0"
-     (let [res (atom nil)
-           out (with-out-str (reset! res (heph-info/heph-info (th/recording-printers (atom []))
-                                                              {:name "heph-info"}
-                                                              ".")))]
-       (is (= 0 @res))
-       (is (every? #(str/includes? out (str %)) [:java :clj-cli :bb :clj-kondo :zprint :fd]))
-       (is (str/includes? out "babashka v"))))))

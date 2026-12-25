@@ -681,18 +681,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      value VersionsDesOutils {
-        satisfies [REQ-DEV-011]
-        fields {
-          java     : string optional
-          clojure  : string optional
-          babashka : string optional
-          cljKondo : string optional
-          zprint   : string optional
-          fd       : string optional
-        }
-      }
-
       command LancerRepl {
         satisfies [REQ-DEV-001, REQ-DEV-002]
         identity commandeId : uuid
@@ -714,10 +702,6 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         satisfies [REQ-DEV-007, REQ-DEV-009]
         identity commandeId : uuid
         fields { fichierDeCopie : string required }
-      }
-      infrastructure service OutilsInstalles :: "Interroge chaque outil avec --version" {
-        satisfies [REQ-DEV-011]
-        operations { versions() : VersionsDesOutils }
       }
     }
   }

@@ -53,7 +53,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     import value type FichierEdn from domain
     import value type Dependance from domain
     import value type EtatGit from domain
-    import value type VersionsDesOutils from domain
 
     // -------------------------------------------------------------------------
     // Types propres à l'architecture
@@ -104,7 +103,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     // -------------------------------------------------------------------------
     interface LancementDesTaches :: "Une fonction publique par tâche ; chacune rend un code de sortie"
         satisfies [REQ-CLI-010, REQ-QUA-001, REQ-QUA-004, REQ-QUA-006, REQ-QUA-007, REQ-QUA-008, REQ-EXM-001,
-                   REQ-PUB-006, REQ-DOC-003, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007, REQ-DEV-011,
+                   REQ-PUB-006, REQ-DOC-003, REQ-DEV-001, REQ-DEV-006, REQ-DEV-007,
                    REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
         realizes interface LancementDesTaches {
       format(1: required Printers printers, 2: required string appDir) returns CodeDeSortie
@@ -124,7 +123,6 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
       repl(1: required Printers printers, 2: required string appDir, 3: required list<string> alias, 4: required int port) returns CodeDeSortie
       clean(1: required Printers printers, 2: required string appDir, 3: required list<string> fichiers, 4: required list<string> repertoires) returns CodeDeSortie
       copy(1: required Printers printers, 2: required string fichierDeCopie) returns void
-      safe hephInfo(1: required Printers printers, 2: required string appDir) returns VersionsDesOutils
     }
 
     interface AnalyseDeLaLigneDeCommande satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004, REQ-CLI-005, REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009] {
@@ -203,7 +201,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
                      REQ-DOC-012, REQ-DOC-013,
                      REQ-NFR-007,
                      REQ-DEV-001, REQ-DEV-002, REQ-DEV-006, REQ-DEV-007, REQ-DEV-008,
-                     REQ-DEV-009, REQ-DEV-011, REQ-CLI-012,
+                     REQ-DEV-009, REQ-CLI-012,
                      REQ-MNT-001, REQ-MNT-002, REQ-MNT-003, REQ-MNT-004, REQ-MNT-005, REQ-MNT-010, REQ-MNT-011, REQ-MNT-012]
           realizes module Taches, module Verifications, module Versions, module PosteDeDeveloppement {
         provides LancementDesTaches
