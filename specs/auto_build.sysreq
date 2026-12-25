@@ -1056,7 +1056,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven
     depends-on REQ-SHP-001, REQ-MNT-016
     source "AC-013-04 ; code : src/auto_build/tasks/ship.clj:warn-socle!"
-    :: "Un avertissement : c'est GitHub qui refuse (REQ-MNT-017, REQ-MNT-018)"
+    :: "Un avertissement : c'est GitHub qui refuse (REQ-MNT-017, REQ-MNT-018). Ils sont cherchés pendant les tests
+        rapides, pour ne pas faire attendre"
     "Quand un travail est livré, auto-build doit afficher, avant de pousser, les écarts au socle et les exigences du
      socle non traitées."
     priority should

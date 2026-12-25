@@ -512,9 +512,10 @@
                       "the final version")))))))
 
 (defn- warn-socle!
-  "Tells the gaps towards `target` and the requirements of the socle not treated, before GitHub refuses the commit."
-  [{:keys [normalln errorln]} dir target]
-  (let [{:keys [ok? out err]} (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check")]
+  "Tells the gaps towards `target` and the requirements of the socle not treated, before GitHub refuses the commit.
+  `checked` is what [[sh]] returned of `bb deps-check`."
+  [{:keys [normalln errorln]} checked]
+  (let [{:keys [ok? out err]} checked]
     (when-not ok? (errorln "`bb deps-check` fails, GitHub may refuse the commit:"))
     (doseq [l (concat (lines out) (when-not ok? (lines err)))
             :when (or (not ok?)
@@ -547,11 +548,13 @@
         (when (empty? (lines (git! dir "rev-list" (str base "..HEAD"))))
           (stop! "No commit to deliver: the work is behind" base))
         (subtitle "Fast tests: bb bp")
-        (when-not (zero? (:exit (p/shell {:dir (str dir)
-                                          :continue true}
-                                         "bb bp")))
-          (stop! "`bb bp` fails, nothing is pushed"))
-        (warn-socle! printers dir target)
+        (let [;; it only warns: read during the tests, not to wait for it
+              checked (future (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check"))]
+          (when-not (zero? (:exit (p/shell {:dir (str dir)
+                                            :continue true}
+                                           "bb bp")))
+            (stop! "`bb bp` fails, nothing is pushed"))
+          (warn-socle! printers @checked))
         (let [sha (gather! dir base message keep?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
           (let [branch (proposal-branch current

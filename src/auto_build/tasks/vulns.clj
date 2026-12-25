@@ -18,9 +18,11 @@
   (`:compiled`, see [[vulns]]).
 
   An advisory accepted after review goes in `vulns-ignore.edn`, `{\"GHSA-...\" \"its reason\"}`: it is then told, not
-  failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time."
+  failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time. The dependencies of
+  each alias, the advisories and the npm packages are read at the same time."
   (:require
    [auto-build.os.exit-codes       :as build-exit-codes]
+   [auto-build.os.parallel         :as parallel]
    [auto-build.tasks.steps         :as steps]
    [auto-build.tasks.tool-versions :as tool-versions]
    [babashka.fs                    :as fs]
@@ -178,11 +180,12 @@
                          (mapcat (fn [[alias libs]]
                                    (compiled-deps (deps-edn-text app-dir [alias]) libs)))
                          (:clojure compiled))
-         tools (reduce into
-                       (bb-deps app-dir)
-                       (when deps?
-                         (map #(deps-list app-dir [%])
-                              (keys (:aliases (edn/read-string (slurp (str deps-edn))))))))]
+         ;; what the project delivers is read before, alone: most of what they download is then there
+         tools (->> (when deps? (keys (:aliases (edn/read-string (slurp (str deps-edn))))))
+                    (map (fn [alias] #(deps-list app-dir [alias])))
+                    (cons #(bb-deps app-dir))
+                    (parallel/in-parallel (parallel/processors-but-one) #(%))
+                    (reduce into #{}))]
      {:delivered delivered
       :tools (apply disj tools delivered)})))
 
@@ -250,14 +253,16 @@
   [id]
   (json/parse-string (:body (with-retries #(http (str "https://api.osv.dev/v1/vulns/" id))))))
 
+(def ^:private advisories-at-once "How many advisories are read at once." 8)
+
 (defn osv-found
   "The advisories OSV.dev knows for `deps`, `{:dep :id :advisory}` each; those of a third-party step that do not reach
   its version are left out."
   [deps]
-  (for [[[n v] ids] (osv-ids deps)
-        id ids
-        :let [a (advisory id)
-              step (when (str/starts-with? n steps/prefix) (subs n (count steps/prefix)))]
+  (for [[[n v] id a] (parallel/in-parallel advisories-at-once
+                                           (fn [[dep id]] [dep id (advisory id)])
+                                           (for [[dep ids] (osv-ids deps) id ids] [dep id]))
+        :let [step (when (str/starts-with? n steps/prefix) (subs n (count steps/prefix)))]
         :when (or (nil? step) (steps/affected? a step v))]
     (cond-> {:dep (str (or step n) " " v)
              :id id
@@ -473,34 +478,42 @@
    (title "Known vulnerabilities of the dependencies")
    (let [no-chain? (not (fs/directory? (fs/path chain-dir ".github")))
          ignored (read-ignored app-dir)
-         {:keys [delivered tools]} (clojure-deps app-dir options)
          fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
                       (tool-versions/version-files chain-dir))
+         npm? (fs/exists? (fs/path app-dir "package-lock.json"))
+         ;; npm and the Clojure CLI do not wait for each other
+         npm-audits
+         (future (parallel/in-parallel
+                  2
+                  #(%)
+                  (concat (map (fn [{:keys [tool version]}] #(vec (audited-tool tool version)))
+                               (distinct (map #(select-keys % [:tool :version]) fixed-tools)))
+                          (when npm? [#(npm-audit app-dir) #(npm-audit app-dir "--omit=dev")]))))
+         {:keys [delivered tools]} (clojure-deps app-dir options)
          {:keys [covered not-covered]} (chain-tools fixed-tools)
          used-steps (steps/project-steps chain-dir)
          third-party (step-deps used-steps)
          ;; made of npm packages, they are audited with all they bring
          tools (into tools (remove #(#{"specy" "npm:clever-tools"} (first %))) covered)
          found (osv-found (sort-by first (concat delivered tools third-party)))
-         npm? (fs/exists? (fs/path app-dir "package-lock.json"))
          npm-compiled (when (seq (:npm compiled))
                         (npm-with-dependencies (json/parse-string
                                                 (slurp (str (fs/path app-dir "package-lock.json"))))
                                                (:npm compiled)))
-         in-npm (when npm? (npm-audit app-dir))
+         [in-npm delivered-in-npm] (when npm? (take-last 2 @npm-audits))
          told (set (map (juxt :dep :id) in-npm))
          ;; a project may have the package of a tool among its own: told once
-         bundled (->> (distinct fixed-tools)
-                      (mapcat #(audited-tool (:tool %) (:version %)))
+         bundled (->> (apply concat
+                             (cond->> @npm-audits
+                               npm? (drop-last 2)))
                       (remove #(told ((juxt :dep :id) %)))
                       distinct)
          {:keys [accepted blocking warnings]}
-         (merge-with
-          into
-          (classify found ignored delivered)
-          (classify bundled ignored #{})
-          (when npm?
-            (npm-classify in-npm (npm-audit app-dir "--omit=dev") ignored (or npm-compiled #{}))))
+         (merge-with into
+                     (classify found ignored delivered)
+                     (classify bundled ignored #{})
+                     (when npm?
+                       (npm-classify in-npm delivered-in-npm ignored (or npm-compiled #{}))))
          line (fn [{:keys [dep id advisory]}]
                 [(uri-str id) (severity advisory) "in" dep "-" (get advisory "summary")])
          unknown (concat (map #(str/join " " %) not-covered)

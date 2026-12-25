@@ -6,6 +6,7 @@
   main: its own file, those it depends on, the test resources and [[shared-files]]. A weekly run does them all."
   (:require
    [auto-build.os.exit-codes :as build-exit-codes]
+   [auto-build.os.parallel   :as parallel]
    [babashka.classpath       :as cp]
    [babashka.fs              :as fs]
    [babashka.process         :as p]
@@ -104,19 +105,6 @@
        (not-any? (into shared-files (files-of srcs ns-sym)) changed)
        (not-any? (fn [file] (some #(str/starts-with? file (str % "/")) resource-dirs)) changed)))
 
-(defn- in-parallel
-  "`f` on each of `coll`, `n` at once, in the order of `coll`."
-  [n f coll]
-  (let [todo (atom (seq coll))
-        done (atom {})]
-    (->> #(future (loop []
-                    (let [[[x]] (swap-vals! todo next)]
-                      (when x (swap! done assoc x (f x)) (recur)))))
-         (repeatedly n)
-         doall
-         (run! deref))
-    (map @done coll)))
-
 (defn- run-ns
   "Runs the tests of `ns-sym` in a babashka process: `{:ok? :tests :assertions :out}`."
   [app-dir classpath ns-sym]
@@ -168,9 +156,8 @@
                        (map #(str (fs/absolutize %)))
                        distinct
                        (str/join fs/path-separator))
-        ;; One processor is left to the rest of the computer
-        at-once (max 1 (dec (.availableProcessors (Runtime/getRuntime))))
-        results (in-parallel at-once #(run-ns app-dir classpath %) asked)
+        results
+        (parallel/in-parallel (parallel/processors-but-one) #(run-ns app-dir classpath %) asked)
         failed (remove (comp :ok? second) (map vector asked results))]
     (normalln "Tests of" (str/join ", " (map uri-str test-dirs)))
     (when (seq skipped)
