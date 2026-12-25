@@ -369,7 +369,7 @@
    {:titre "Parcours de livraison commun"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), claude-release, second accord avant la mise en production des applications et la version finale (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-test/library-version-test et ci-test/commit-validation-test"
+    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb try, bb bp, bb gha, seule tâche de commit_validation.yml, bb claude-ship ({:kind :library} dans bb.edn), claude-release, second accord avant la mise en production des applications et la version finale (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/library-version-test et ci-test/commit-validation-test"
     :le "2026-12-24"
     :lu "2f87c9377b7a"}
    "REQ-MAJ-001"
