@@ -40,7 +40,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 * How a project uses it
 - Its `bb.edn` pins auto-build by git sha, always the last commit of `main`: the CI checks it on each push, and refuses a late one towards the integration branch (`main`, `la` for an application), a pull request to it or a `ship/` branch.
 - The tasks have the same names in every project: `bb try` (what is tried by hand), `bb bp` (`bb format`, `bb lint`, `bb test`), `bb gha` (every test of a commit, exactly what « Commit validation » runs), `bb deps-check`, `bb vulns`, `bb claude-ship`.
-- Its registry `specs/socle.edn` classifies every requirement of the socle: `bb deps-check` refuses one not classified, or a gap without an open issue.
+- Its registry `specs/socle.edn` classifies every requirement of the socle: `bb deps-check` refuses one not classified, a gap without an open issue, or one held without its proof (=:preuve=; a rereading gives its date), and warns of a proof naming a file or a test that does not exist. A proof resting on another project names it.
 - It assembles its own tasks in its `bb.edn`, with its directories, aliases and branches: auto-build gives high level functions, no template nor structure.
 - `bb <task> -h` prints the help of a task; a wrong use returns the code 2.
 

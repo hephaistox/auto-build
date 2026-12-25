@@ -1,7 +1,7 @@
 (ns auto-build.tasks.socle-registry
   "The conformity registry of a project to the socle, `specs/socle.edn`: each requirement of the socle that applies
   to the project, by the files of the socle it adopts (`:adopte`) and those they include, is
-  classified there, under the file of the socle defining it, with its title (`:titre`) - `:tenue`, `:ecart` with the `:issue` following it, or
+  classified there, under the file of the socle defining it, with its title (`:titre`) - `:tenue` with its proof (`:preuve`, see `auto-build.tasks.socle-proof`), `:ecart` with the `:issue` following it, or
   `:derogation` with why (`:raison`) and the requirement of the project (`:par`) that sets it aside, or `:sans-objet`
   with why (`:raison`) when the project has nothing it bears on -, with the date it was classified on
   (`:le`) and the fingerprint of the text read (`:lu`). An entry is found by its id, whatever the file it is under: a
@@ -9,16 +9,18 @@
 
   Each requirement of the socle applies by default; the registry makes each one explicit. The check tells the
   requirements to classify, those changed since they were read, those gone from the socle, with their dates, and
-  fails on a malformed entry (auto-build:REQ-MNT-016 to auto-build:REQ-MNT-019). The list of the requirements to
+  fails on a malformed entry (auto-build:REQ-MNT-016 to auto-build:REQ-MNT-019). It tells the proofs naming a file or
+  a test that does not exist (auto-build:REQ-MNT-033). The list of the requirements to
   classify gives for each the entry to write, with its fingerprint and the date of the day."
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [auto-build.tasks.socle   :as socle]
-   [babashka.fs              :as fs]
-   [babashka.process         :as p]
-   [clojure.edn              :as edn]
-   [clojure.string           :as str])
+   [auto-build.os.cli-opts       :as build-cli-opts]
+   [auto-build.os.exit-codes     :as build-exit-codes]
+   [auto-build.tasks.socle       :as socle]
+   [auto-build.tasks.socle-proof :as socle-proof]
+   [babashka.fs                  :as fs]
+   [babashka.process             :as p]
+   [clojure.edn                  :as edn]
+   [clojure.string               :as str])
   (:import (java.security MessageDigest)
            (java.time LocalDate)))
 
@@ -137,13 +139,14 @@
 
 (defn malformation
   "Why `entry` of the registry is malformed, `nil` when it is not. `own-ids` are the requirements of the project."
-  [own-ids {:keys [statut issue par raison le lu]}]
+  [own-ids {:keys [statut issue par raison preuve le lu]}]
   (cond
     (not (contains? statuses statut)) (str "its :statut is not one of "
                                            (str/join ", " (sort statuses)))
     (not (and (string? le) (re-matches #"\d{4}-\d{2}-\d{2}" le)))
     "its :le is not a date (yyyy-mm-dd)"
     (not (string? lu)) "it has no :lu"
+    (= :tenue statut) (socle-proof/flaw preuve)
     (and (= :ecart statut) (not (pos-int? issue))) "an :ecart names the :issue following it"
     (and (= :derogation statut) (not (contains? own-ids par)))
     (str "a :derogation names in :par a requirement of the project, " par " is not one")
@@ -175,6 +178,18 @@
      :classified (vec (keep (fn [[id entry]]
                               (when-let [req (get applicable id)] [id (merge req entry)]))
                             (sort entries)))}))
+
+(defn dead-proofs
+  "The requirements held among `classified` whose proof names what does not exist, each with what it names, in the
+  project `app-dir`, the socle in `socle-dir` nor auto-build."
+  [app-dir socle-dir classified]
+  (let [sources (socle-proof/sources app-dir socle-dir)]
+    (vec (for [[id {:keys [statut preuve title]}] classified
+               :when (= :tenue statut)
+               :let [missing (socle-proof/missing app-dir sources preuve)]
+               :when (seq missing)]
+           [id {:title title
+                :missing missing}]))))
 
 ;; ********************************************************************************
 ;; *** Check
@@ -286,7 +301,7 @@
 
 (defn check
   "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements changed since read or no
-  longer applying, without failing; returns an exit code when a requirement is not classified, a gap not followed by an
+  longer applying, and the proofs naming what does not exist, without failing; returns an exit code when a requirement is not classified, a gap not followed by an
   open issue, an entry malformed, a file unknown to the socle or without its line `// Inclut : ...`. A project without
   registry is told so."
   ([printers app-dir] (check printers app-dir socle/socle-url))
@@ -310,6 +325,14 @@
                        "- applies" (str/join " → " files))
              (tell-classified printers classified)
              (tell-pending printers dir reviewed)
+             (doseq [[id {:keys [title missing]}] (dead-proofs app-dir dir classified)]
+               (socle/warn printers
+                           "Proof to review:"
+                           (uri-str id)
+                           (str "« " title " »")
+                           "names"
+                           (str/join ", " (map uri-str missing))
+                           "- not found; if it is in another project, name that project"))
              (doseq [f missing] (errorln (uri-str f) "is not a file of the socle"))
              (doseq [f without-includes]
                (errorln "The file" (uri-str f) "of the socle has no line `// Inclut : ...`"))
@@ -355,7 +378,8 @@
 
 (defn findings
   "What keeps `app-dir` from conforming to the `main` of the socle, as `[kind detail]` pairs, empty when it does: no
-  registry, a requirement not classified as it is now, in gap, malformed, or cited and not in the socle. A socle that
+  registry, a requirement not classified as it is now, in gap, malformed, whose proof names what does not exist, or
+  cited and not in the socle. A socle that
   can't be read is told too: the project is not known to conform."
   ([app-dir] (findings app-dir socle/socle-url))
   ([app-dir url]
@@ -364,16 +388,20 @@
        (try (if-let [{:keys [dir]} (socle/clone! url tmp app-dir)]
               (let [{:keys [files missing without-includes]} (applicable-files dir
                                                                                (:adopte registry))
-                    defined (socle/socle-definitions dir)]
+                    defined (socle/socle-definitions dir)
+                    reviewed
+                    (review (socle-requirements dir files) registry (project-requirements app-dir))]
                 ;; Realized before the clone is deleted
                 (vec (concat (for [f missing] ["not a file of the socle" f])
                              (for [f without-includes] ["file of the socle without its includes" f])
                              (for [[id cited-in] (socle/cited-ids app-dir)
                                    :when (not (contains? defined id))]
                                ["cited, not in the socle" (str id " in " (str/join ", " cited-in))])
-                             (review-findings (review (socle-requirements dir files)
-                                                      registry
-                                                      (project-requirements app-dir))))))
+                             (review-findings reviewed)
+                             (for [[id {:keys [title missing]}]
+                                   (dead-proofs app-dir dir (:classified reviewed))]
+                               ["proof of a socle requirement naming what does not exist"
+                                (str id " « " title " »: " (str/join ", " missing))]))))
               [["socle not readable" url]])
             (finally (fs/delete-tree tmp))))
      [["no conformity registry to the socle" registry-path]])))
@@ -383,9 +411,9 @@
 ;; ********************************************************************************
 
 (defn entry-to-write
-  "The entry of `id` to write under the file of the socle defining it, read on `today`: `statut` is kept when the
-  requirement is reclassified, to choose otherwise."
-  [id {:keys [title fingerprint statut issue par raison]} today]
+  "The entry of `id` to write under the file of the socle defining it, read on `today`: `statut` and its
+  justification are kept when the requirement is reclassified, to choose otherwise."
+  [id {:keys [title fingerprint statut issue par raison preuve]} today]
   (str
    "\""
    id
@@ -393,14 +421,18 @@
    (pr-str title)
    " :statut "
    (if statut (str statut) ":?")
+   (when preuve (str " :preuve " (pr-str preuve)))
    (when issue (str " :issue " issue))
    (when par (str " :par \"" par "\""))
    (when raison (str " :raison " (pr-str raison)))
-   " :le \"" today
-   "\" :lu \"" fingerprint
+   " :le \""
+   today
+   "\" :lu \""
+   fingerprint
    "\"}"
+   (when (and (= :tenue statut) (not preuve)) " ; :preuve \"…\" à donner")
    (when-not statut
-     " ; :tenue, :ecart avec :issue <n>, :derogation avec :par \"REQ-…\" et :raison \"…\", ou :sans-objet avec :raison \"…\"")))
+     " ; :tenue avec :preuve \"…\", :ecart avec :issue <n>, :derogation avec :par \"REQ-…\" et :raison \"…\", ou :sans-objet avec :raison \"…\"")))
 
 (defn pending-markdown
   "The requirements to classify, changed or no longer applying, as markdown with their text and the entry to write,

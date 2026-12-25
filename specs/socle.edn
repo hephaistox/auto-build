@@ -180,15 +180,15 @@
     :statut :sans-objet
     :raison
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
-    :le "2026-12-24"
-    :lu "efa04c48422f"}
+    :le "2026-12-25"
+    :lu "98139dc91bd3"}
    "REQ-COD-003"
    {:titre "Version locale suivie jusqu'à sa reprise"
     :statut :sans-objet
     :raison
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : aucune de ses fonctions n'est à reprendre dans une bibliothèque"
-    :le "2026-12-24"
-    :lu "ff8c512ca632"}
+    :le "2026-12-25"
+    :lu "638070d39d9a"}
    "REQ-DPT-001"
    {:titre "Chaque changement vérifié"
     :statut :tenue
@@ -213,15 +213,15 @@
     :statut :tenue
     :preuve
     "specs/socle.edn, contrôlé par bb deps-check à chaque push (deps_check.yml) ; tests socle-registry-test/review-test et socle-registry-test/malformation-test"
-    :le "2026-12-24"
-    :lu "bc22d03ddbeb"}
+    :le "2026-12-25"
+    :lu "8ad7326104ae"}
    "REQ-DPT-005"
    {:titre "Dépôt propre en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy (tests tidy_test.clj, repo-state-test/findings-test) contrôle chaque clause ; à lancer en fin de travail"
-    :le "2026-12-24"
-    :lu "ea545825bf1d"}
+    :le "2026-12-25"
+    :lu "d1a68f39aea5"}
    "REQ-DPT-006"
    {:titre "Images livrées sans donnée personnelle cachée"
     :statut :tenue
@@ -268,23 +268,23 @@
    {:titre "Preuve de chaque exigence tenue"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24 du registre : chaque test et chaque fichier que nomme une preuve existe, et chaque preuve par relecture a sa date et ce qu'elle couvre. L'issue 90 en fera un contrôle automatique"
-    :le "2026-12-24"
+    "bb deps-check refuse une exigence tenue sans preuve ou une relecture sans date (REQ-MNT-018) et signale une preuve qui nomme un fichier ou un test inexistant, que bb tidy refuse (REQ-MNT-033) ; tests socle-proof-test/flaw-test, socle-proof-test/missing-test et socle-registry-test/check-test ; relecture du 2026-12-24 de ce que couvre chaque relecture"
+    :le "2026-12-25"
     :lu "c908baca838f"}
    "REQ-DPT-013"
    {:titre "Rien en attente de décision en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
-    :le "2026-12-24"
-    :lu "ac49ba409f85"}
+    :le "2026-12-25"
+    :lu "eeebf414c9b4"}
    "REQ-DPT-014"
    {:titre "Chaîne verte en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy échoue quand la dernière exécution d'un workflow sur main n'a pas réussi (test repo-state-test/findings-test) ; à lancer en fin de travail"
-    :le "2026-12-24"
-    :lu "d5939549943c"}
+    :le "2026-12-25"
+    :lu "b45956a55856"}
    "REQ-DPT-015" {:titre "Une seule tâche pour les contrôles"
                   :statut :tenue
                   :preuve
@@ -341,7 +341,7 @@
    {:titre "Code documenté à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml : codox lit src/ ; branche gh-pages, 0.0.8-rc.1/auto-build.tasks.vulns.html, dont les liens mènent à src/ au tag 0.0.8-rc.1"
+    "docs.yml : codox lit src/ ; branche gh-pages, dossier 0.0.8-rc.1, page d'auto-build.tasks.vulns, dont les liens mènent à src/ au tag 0.0.8-rc.1"
     :le "2026-12-23"
     :lu "1f3c559f8625"}
    "REQ-LIV-007"

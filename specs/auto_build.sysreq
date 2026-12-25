@@ -721,12 +721,14 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
   REQ-MNT-018 "Registre de conformité mal formé ou écart non suivi" : unwanted
     depends-on REQ-MNT-016
-    source "socle:AC-911-03 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:malformation, src/auto_build/tasks/socle_registry.clj:issue-state"
+    source "socle:AC-911-03 ; socle:REQ-DPT-004, socle:REQ-DPT-012 ; code : src/auto_build/tasks/socle_registry.clj:malformation, src/auto_build/tasks/socle_proof.clj:flaw, src/auto_build/tasks/socle_registry.clj:issue-state"
     :: "Un statut sans sa justification n'en est pas un : un écart sans issue ouverte est oublié, une dérogation sans exigence
-        du projet n'est pas écrite, une exigence dite sans objet sans raison ne se vérifie pas. Un écart suivi par une
+        du projet n'est pas écrite, une exigence dite sans objet sans raison ne se vérifie pas, une exigence dite tenue
+        sans preuve cache un écart, et une relecture sans date ne dit pas si elle a vieilli. Un écart suivi par une
         issue ouverte est accepté, avec un avertissement. Si GitHub ne répond pas, l'état de l'issue n'est pas
         contrôlé : il est dit en avertissement"
     "Si une entrée du registre n'a pas un statut tenue, ecart, derogation ou sans-objet, une date de classement et une empreinte,
+     si une exigence tenue ne donne pas sa preuve, ou donne pour preuve une relecture sans date,
      si un écart ne nomme pas d'issue ou si cette issue est fermée ou n'existe pas, si une dérogation ne donne pas sa raison ou ne nomme pas une exigence que les
      specs du projet définissent, si une exigence sans objet ne donne pas sa raison,
      si un fichier adopté ou inclus n'existe pas dans le socle, ou si un fichier du socle appliqué n'a pas sa ligne « // Inclut : », alors le contrôle des dépendances doit l'afficher et terminer
@@ -738,10 +740,25 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "socle:AC-911-04 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:pending"
     :: "Lire puis décider, sans aller lire le socle à côté, ni calculer l'empreinte à la main. L'entrée d'une exigence
         nouvelle a un statut à choisir, refusé tant qu'il n'est pas choisi (REQ-MNT-018) : on ne la classe pas sans
-        la lire. Une exigence modifiée garde son statut, à revoir"
+        la lire. Une exigence modifiée garde son statut et sa justification (preuve, issue, raison), à revoir"
     "Quand un développeur liste les exigences du socle à classer, auto-build doit afficher chacune avec son texte, ses
      dates, une case à cocher et l'entrée à écrire dans le registre, sous le fichier du socle qui la définit, datée du
-     jour, avec l'empreinte de son texte sur la branche main du socle."
+     jour, avec l'empreinte de son texte sur la branche main du socle, et la preuve à donner si elle est tenue."
+    priority must
+
+  REQ-MNT-033 "Preuve qui nomme un fichier ou un test inexistant" : unwanted
+    depends-on REQ-MNT-016
+    source "socle:AC-911-01 ; socle:REQ-DPT-012 ; code : src/auto_build/tasks/socle_proof.clj, src/auto_build/tasks/socle_registry.clj:dead-proofs"
+    :: "Un fichier déplacé ou un test renommé laisse une preuve qui ne montre plus rien. La preuve est un texte : un
+        fichier s'y reconnaît à son extension, et peut n'être nommé que par la fin de son chemin ; un test, à la forme
+        espace-test/nom ou fichier_test.clj:nom. Ils sont cherchés dans le projet, dans le socle et dans la version
+        d'auto-build qui s'exécute, dont les tests prouvent ce que font ses tâches. Ne sont pas signalés un fichier que
+        git ignore, donc construit, ni ceux d'une preuve qui nomme un autre projet, dont les fichiers ne sont pas sous
+        la main. Lire un texte peut tromper : le contrôle des dépendances signale sans bloquer, mais un travail n'est
+        pas terminé tant que la preuve n'est pas revue (REQ-MNT-024)"
+    "Si la preuve d'une exigence tenue nomme un fichier ou un test qui n'existe ni dans le projet, ni dans le socle, ni
+     dans auto-build, alors le contrôle des dépendances doit afficher l'exigence, son titre et ce qui est introuvable,
+     en avertissement dans GitHub Actions, sans échouer."
     priority must
 
   REQ-MNT-020 "Issue des exigences du socle à classer" : event-driven
@@ -843,7 +860,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
      d'intégration et les branches gardées, issue et pull request ouverte, workflow dont la dernière exécution sur
      la branche d'intégration n'a pas réussi, et non-conformité au socle (registre absent, exigence à classer, modifiée
-     depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
+     depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, preuve qui nomme un fichier ou un test inexistant, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
      publication d'une version finale n'a été refusée qu'à cause des consommateurs internes, auto-build doit l'afficher à part de l'état du
      projet, en nommant les consommateurs pas encore à jour, et terminer avec le code 1."
     priority should

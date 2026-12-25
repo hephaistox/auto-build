@@ -61,12 +61,15 @@
     (git dir "config" "user.email" "test@example.invalid")
     (git dir "config" "commit.gpgsign" "false")
     (git dir "config" "tag.gpgsign" "false")
+    ;; Else git works in the background after a commit, on files that vanish while the repository is copied
+    (git dir "config" "maintenance.auto" "false")
     (spit (str (fs/path dir "README.md")) "test")
     (git dir "add" ".")
     (git dir "commit" "-q" "-m" "init")
     (when remote?
       (let [remote (str (fs/path (temp-dir) "origin.git"))]
         (git "." "init" "-q" "--bare" "-b" "main" remote)
+        (git remote "config" "receive.autogc" "false")
         (git dir "remote" "add" "origin" remote)
         (git dir "push" "-q" "-u" "origin" "main")))
     dir))

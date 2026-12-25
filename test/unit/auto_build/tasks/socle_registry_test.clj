@@ -136,7 +136,10 @@
   (testing "REQ-MNT-018 an entry is well formed"
     (let [ok {:le "2026-12-21"
               :lu "abc"}]
-      (is (nil? (sut/malformation #{} (assoc ok :statut :tenue))))
+      (is (nil? (sut/malformation #{} (assoc ok :statut :tenue :preuve "LICENSE.md"))))
+      (is (re-find #":preuve" (sut/malformation #{} (assoc ok :statut :tenue))))
+      (is (re-find #"without its date"
+                   (sut/malformation #{} (assoc ok :statut :tenue :preuve "Relecture de src/"))))
       (is (nil? (sut/malformation #{} (assoc ok :statut :ecart :issue 67))))
       (is (nil? (sut/malformation
                  #{"REQ-SOC-2"}
@@ -237,6 +240,7 @@
     (testing "REQ-MNT-017 a requirement changed in the socle since read is told with both dates"
       (let [p (project {:adopte ["socle_depot.sysreq"]
                         :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :tenue
+                                                                       :preuve "specs/p.sysreq"
                                                                        :le "2026-12-20"
                                                                        :lu dpt}}}})
             _ (commit! socle
@@ -264,6 +268,33 @@
         (is (th/printed? printed :errorln "`socle_absent.sysreq` is not a file of the socle"))
         (is (th/printed? printed :errorln "The file `socle_vieux.sysreq` of the socle has no line"))
         (is (th/printed? printed :errorln "The entry `REQ-DPT-1` is malformed"))))
+    (testing "REQ-MNT-018 a requirement held without proof fails"
+      (let [printed (atom [])]
+        (is (= 1
+               (sut/check (th/recording-printers printed)
+                          (project {:adopte ["socle_depot.sysreq"]
+                                    :exigences {"socle_depot.sysreq"
+                                                {"REQ-DPT-1" {:statut :tenue
+                                                              :le "2026-12-21"
+                                                              :lu (fingerprint-of socle
+                                                                                  "REQ-DPT-1")}}}})
+                          socle)))
+        (is (th/printed? printed :errorln "is malformed: a :tenue gives its :preuve"))))
+    (testing "REQ-MNT-033 a proof naming what does not exist is told, without failing"
+      (let [printed (atom [])]
+        (is (nil? (sut/check (th/recording-printers printed)
+                             (project {:adopte ["socle_depot.sysreq"]
+                                       :exigences {"socle_depot.sysreq"
+                                                   {"REQ-DPT-1"
+                                                    {:statut :tenue
+                                                     :preuve "specs/p.sysreq, src/no.clj"
+                                                     :le "2026-12-21"
+                                                     :lu (fingerprint-of socle "REQ-DPT-1")}}}})
+                             socle)))
+        (is (th/printed?
+             printed
+             :normalln
+             "Proof to review: `REQ-DPT-1` « Vérifié » names `src/no.clj` - not found"))))
     (testing "REQ-MNT-015 a registry whose socle can't be read is not checked, without failing"
       (let [printed (atom [])]
         (is (nil? (sut/check (th/recording-printers printed)
@@ -275,6 +306,7 @@
   (let [socle (socle-repo)
         entry (fn [id m]
                 (merge {:statut :tenue
+                        :preuve "specs/p.sysreq"
                         :le "2026-12-21"
                         :lu (fingerprint-of socle id)}
                        m))
@@ -303,6 +335,9 @@
                             :issue 67}))))
       (is (= ["malformed entry of the socle registry"]
              (map first (found ["socle_depot.sysreq"] (depot {:statut :oui})))))
+      (is (= [["proof of a socle requirement naming what does not exist"
+               "REQ-DPT-1 « Vérifié »: a-test/no-test"]]
+             (found ["socle_depot.sysreq"] (depot {:preuve "Test a-test/no-test"}))))
       (is (= [["socle requirement no longer applying" "REQ-SWB-1"]]
              (found ["socle_depot.sysreq"]
                     (assoc (depot {}) "socle_web.sysreq" {"REQ-SWB-1" (entry "REQ-SWB-1" {})}))))
@@ -323,6 +358,23 @@
              (sut/findings (project nil) socle)))
       (is (= [["socle not readable" "/nonexistent"]]
              (sut/findings (project {:adopte ["socle_depot.sysreq"]}) "/nonexistent"))))))
+
+(deftest entry-to-write-test
+  (let [req {:title "Vérifié"
+             :fingerprint "abc"}]
+    (testing "REQ-MNT-019 the entry of a new requirement offers its proof"
+      (is (str/includes? (sut/entry-to-write "REQ-DPT-1" req "2026-12-21")
+                         ":tenue avec :preuve \"…\"")))
+    (testing "REQ-MNT-019 a requirement changed keeps its proof"
+      (is
+       (=
+        "\"REQ-DPT-1\" {:titre \"Vérifié\" :statut :tenue :preuve \"LICENSE.md\" :le \"2026-12-21\" :lu \"abc\"}"
+        (sut/entry-to-write "REQ-DPT-1"
+                            (assoc req :statut :tenue :preuve "LICENSE.md")
+                            "2026-12-21"))))
+    (testing "REQ-MNT-019 one held without proof is told to give it"
+      (is (str/ends-with? (sut/entry-to-write "REQ-DPT-1" (assoc req :statut :tenue) "2026-12-21")
+                          "; :preuve \"…\" à donner")))))
 
 (deftest pending-markdown-test
   (let [socle (socle-repo)
