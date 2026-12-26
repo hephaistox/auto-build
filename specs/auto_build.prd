@@ -504,7 +504,7 @@ product "auto-build" {
       US-018 "En tant que mainteneur, je veux copier les fichiers communs depuis les projets frères, afin de les garder identiques." {
         acceptance-criteria {
           AC-018-01 "Chaque fichier listé dans le fichier de copie du projet est copié depuis le dépôt frère indiqué, au même chemin ou au chemin cible donné ; un fichier .env garde les variables propres au projet"
-          AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés"
+          AC-018-02 "Un fichier de copie absent ou invalide, ou un fichier impossible à copier, est signalé ; les autres fichiers sont copiés, puis la commande échoue"
         }
       }
       US-023 "En tant que mainteneur, je veux vérifier d'une commande que mon dépôt est propre, afin de savoir qu'un travail est vraiment terminé." {

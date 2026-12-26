@@ -1293,14 +1293,15 @@ requirements "Environnement de développement" scoped-to Developpement {
     source "AC-018-02 ; code : src/auto_build/tasks/copy.clj:run"
     :: "Dire pourquoi rien n'a été copié"
     "Si le fichier de copie est absent ou n'est pas un edn valide, alors auto-build doit afficher qu'il est introuvable
-     ou invalide et ne rien copier."
+     ou invalide, ne rien copier et finir en échec."
     priority must
 
   REQ-DEV-009 "Échec de copie d'un fichier" : unwanted
     source "AC-018-02 ; code : src/auto_build/tasks/copy.clj:run"
-    :: "Déduite : un fichier manquant n'empêche pas de copier les autres"
+    :: "Un fichier manquant n'empêche pas de copier les autres, mais une copie incomplète ne passe pas pour réussie : la
+        commande échoue d'elle-même, même dans un projet qui ne lit pas son code de retour"
     "Si la copie d'un fichier échoue, alors auto-build doit afficher le fichier source et la destination en erreur et
-     poursuivre avec les fichiers suivants."
+     poursuivre avec les fichiers suivants, puis finir en échec en nommant les fichiers non copiés."
     priority should
 }
 

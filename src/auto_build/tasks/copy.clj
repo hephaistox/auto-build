@@ -5,6 +5,7 @@
   (:require
    [auto-build.os.cli-opts     :as build-cli-opts]
    [auto-build.os.cmd          :refer [muted]]
+   [auto-build.os.exit-codes   :as build-exit-codes]
    [auto-build.project.cfg-mgt :refer [extract-project project-dir]]
    [babashka.fs                :as fs]
    [clojure.edn                :as edn]
@@ -55,35 +56,52 @@
     (do (spit dst (merge-env (slurp src) (slurp dst))) true)
     (= :success (:status (muted ["cp" "-fr" src dst] ".")))))
 
+(defn- fail!
+  "Ends the task in failure, telling `texts`. Thrown, not returned as an exit code: the tasks of the projects do not read
+  what [[run]] returns, and a copy that did nothing would look done."
+  [& texts]
+  (throw (ex-info (str/join " " texts) {:babashka/exit build-exit-codes/general-errors})))
+
+(defn- read-copy-file
+  "The content of `copy-filename`; ends the task when it is missing or invalid."
+  [{:keys [errorln normalln uri-str]} copy-filename]
+  (let [raw-content (try (slurp copy-filename)
+                         (catch Exception _
+                           (errorln "File" (uri-str copy-filename) "not found")
+                           (fail! "Nothing copied:" copy-filename "not found")))]
+    (try (edn/read-string raw-content)
+         (catch Exception e
+           (errorln "File" (uri-str copy-filename) "is not a valid edn")
+           (normalln e)
+           (fail! "Nothing copied:" copy-filename "is not a valid edn")))))
+
 (defn run
   "Task copying files as defined in `copy-filename`; an env file (`.github/tool-versions.env`) keeps the variables that
-  only the project sets. Returns an exit code when the options are wrong or the help is
-  asked."
+  only the project sets. Every file is tried, then the task fails when one is not copied. Returns an exit code when the
+  options are wrong or the help is asked."
   [{:keys [title normalln errorln uri-str subtitle]
-    :as _printers}
+    :as printers}
    copy-filename]
   (if-let [exit-code (build-cli-opts/enter cli-opts (build-cli-opts/current-task))]
     exit-code
-    (when-let [raw-content
-               (try (slurp copy-filename)
-                    (catch Exception _ (errorln "File" (uri-str copy-filename) "not found") nil))]
-      (when-let [content (try (edn/read-string raw-content)
-                              (catch Exception e
-                                (errorln "File" (uri-str copy-filename) "is not a valid edn")
-                                (normalln e)
-                                nil))]
-        (title "Read" (uri-str copy-filename))
-        (doseq [[alias {:keys [files]}] content]
-          (let [app-dir (str "../"
-                             (-> alias
-                                 str
-                                 extract-project
-                                 project-dir))]
-            (subtitle "Copy from alias" alias "in dir" (uri-str app-dir))
-            (doseq [file files]
-              (let [src-filename (str app-dir "/" (if (string? file) file (first file)))
-                    dst (if (string? file) file (second file))]
-                (if (and (fs/exists? src-filename) (copy-file src-filename dst))
-                  (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst))
-                  (errorln "Error when copying file" (uri-str src-filename)
-                           "into" (uri-str dst)))))))))))
+    (let [content (read-copy-file printers copy-filename)
+          failed (atom [])]
+      (title "Read" (uri-str copy-filename))
+      (doseq [[alias {:keys [files]}] content]
+        (let [app-dir (str "../"
+                           (-> alias
+                               str
+                               extract-project
+                               project-dir))]
+          (subtitle "Copy from alias" alias "in dir" (uri-str app-dir))
+          (when-not (fs/directory? app-dir) (errorln "No directory" (uri-str app-dir)))
+          (doseq [file files]
+            (let [src-filename (str app-dir "/" (if (string? file) file (first file)))
+                  dst (if (string? file) file (second file))]
+              (if (and (fs/exists? src-filename) (copy-file src-filename dst))
+                (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst))
+                (do (swap! failed conj src-filename)
+                    (errorln "Error when copying file" (uri-str src-filename)
+                             "into" (uri-str dst))))))))
+      (when-let [files (seq @failed)]
+        (fail! (count files) "file(s) not copied:" (str/join ", " files))))))

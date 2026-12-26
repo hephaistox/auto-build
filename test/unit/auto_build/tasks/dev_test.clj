@@ -69,7 +69,7 @@
     (spit (str (fs/path project "tool-versions.env"))
           "# Shared\nBB_VERSION=1\n# Of the project\nCHROME_VERSION=3\n")
     (let
-      [{:keys [out]}
+      [{:keys [out err exit]}
        (th/run-bb
         project
         "(require '[auto-build.tasks.copy :as c] '[auto-build.echo :refer [level1-header]])
@@ -86,20 +86,36 @@
         "REQ-DEV-009 A failing copy names the source and the target, and the next files are copied"
         (is (str/includes? out
                            "Error when copying file `../auto_core/missing.md` into `missing.md`"))
-        (is (= "license" (slurp (str (fs/path project "LICENSE"))))))))
+        (is (= "license" (slurp (str (fs/path project "LICENSE")))))
+        (is (= 1 exit) "the task fails, whatever the project does of what it returns")
+        (is (str/includes? err "1 file(s) not copied: ../auto_core/missing.md")))
+      (testing
+        "REQ-DEV-007 REQ-DEV-009 A copy of every file succeeds, one from a missing project fails"
+        (let
+          [copy-of
+           (fn [alias]
+             (spit (str (fs/path project "ext_src.edn")) (pr-str {alias {:files ["LICENSE"]}}))
+             (:exit
+              (th/run-bb
+               project
+               "(require '[auto-build.tasks.copy :as c] '[auto-build.echo :refer [level1-header]])
+                           (c/run level1-header \"ext_src.edn\")")))]
+          (is (= 0 (copy-of 'com.github.hephaistox/auto-core)))
+          (is (= 1 (copy-of 'com.github.hephaistox/auto-web)))))))
   (testing "REQ-DEV-008 A missing or invalid copy file is reported, nothing is copied"
     (let [dir (th/temp-dir)]
       (spit (str (fs/path dir "invalid.edn")) "{:a")
-      (doseq [[f msg] [["missing.edn" "File `missing.edn` not found"]
-                       ["invalid.edn" "File `invalid.edn` is not a valid edn"]]]
-        (is
-         (str/includes?
-          (:out
-           (th/run-bb
-            dir
-            (str
-             "(require '[auto-build.tasks.copy :as c] '[auto-build.echo :refer [level1-header]])
-                                                  (c/run level1-header \""
-             f
-             "\")")))
-          msg))))))
+      (doseq
+        [[f msg] [["missing.edn" "File `missing.edn` not found"]
+                  ["invalid.edn" "File `invalid.edn` is not a valid edn"]]
+         :let
+         [{:keys [out exit]}
+          (th/run-bb
+           dir
+           (str
+            "(require '[auto-build.tasks.copy :as c] '[auto-build.echo :refer [level1-header]])
+                       (c/run level1-header \""
+            f
+            "\")"))]]
+        (is (str/includes? out msg))
+        (is (= 1 exit))))))
