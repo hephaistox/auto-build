@@ -1,8 +1,8 @@
 (ns auto-build.tasks.deploy-test
   (:require
+   [auto-build.os.cmd       :as build-cmd]
    [auto-build.tasks.deploy :as sut]
    [auto-build.test-helpers :as th]
-   [babashka.fs             :as fs]
    [clojure.test            :refer [deftest is testing]]))
 
 (deftest last-run-status-test
@@ -24,98 +24,72 @@
     (is (= {:status :no-run} (sut/last-run-status nil)))
     (is (= {:status :no-run} (sut/last-run-status "")))))
 
-(def validated
-  "A `gh run list` line of a successful run."
-  ["printf" "'completed\\tsuccess\\tmsg\\tCommit validation\\tmain\\tpush\\t42\\n'"])
-
-(defn- deploy*
-  "Runs the version publication in `dir` with the `tag` and its `message`, the last run of the
-  validation workflow being printed by `gh-cmd`. Returns `[res printed]`."
-  ([dir gh-cmd] (deploy* dir gh-cmd "v1"))
-  ([dir gh-cmd tag]
-   (let [printed (atom [])]
-     (with-redefs [sut/tag tag
-                   sut/message "l'aide \"v1\""
-                   sut/gh-run-list-cmd (constantly gh-cmd)]
-       [(#'sut/deploy* (th/recording-printers printed) "main" dir) printed]))))
-
-(defn- tags [dir] (th/git dir "tag" "-l"))
-
-(defn- remote-tags [dir] (th/git dir "ls-remote" "--tags" "origin"))
-
 (deftest gh-run-list-cmd-test
   (testing
     "REQ-PUB-002 the validation looked at is the one of the commit to tag, whatever the branch it ran on"
     (is (=
          ["gh" "run" "list" "--commit" "abc123" "--workflow" "commit_validation.yml" "--limit" "1"]
-         (sut/gh-run-list-cmd "abc123")))
-    (let [dir (th/git-repo true)]
-      (is (= (th/git dir "rev-parse" "HEAD") [(sut/head-commit dir)])))))
+         (sut/gh-run-list-cmd "abc123")))))
+
+(defn- told-deploy
+  "Publishes `v1`, git and GitHub answering `answers`, by the word telling the commands apart. Returns
+  `[status printed asked]`."
+  [answers]
+  (let [printed (atom [])
+        asked (atom [])
+        answers (merge {"status" []
+                        "fetch" []
+                        "merge-base" []
+                        "run" ["completed\tsuccess\tmsg\tCommit validation\tmain\tpush\t42"]
+                        "tag" []
+                        "push" []}
+                       answers)]
+    (with-redefs [sut/tag "v1"
+                  sut/message "l'aide \"v1\""
+                  sut/head-commit (constantly "abc")]
+      [(:status (th/with-told (fn [[_ cmd :as all] _] (swap! asked conj all) (answers cmd))
+                              #(#'sut/deploy* (th/recording-printers printed) "main" ".")))
+       printed
+       @asked])))
 
 (deftest deploy-test
-  (th/with-no-cli-args
-   [sut/cli-opts]
-   (testing
-     "REQ-PUB-001 Without tag or message, both are asked, the usage printed, and the task ends with 2"
+  (testing "REQ-PUB-001 Without tag or message, both are asked, and the task ends with 2"
+    (th/with-no-cli-args
+     [sut/cli-opts]
      (let [printed (atom [])]
-       (is
-        (= 2
-           (sut/deploy (th/recording-printers printed) (th/git-repo true) "main" {:name "deploy"})))
+       (is (= 2 (sut/deploy (th/recording-printers printed) "." "main" {:name "deploy"})))
        (is (th/printed? printed :errorln "Tag is mandatory"))
-       (is (th/printed? printed :errorln "Message is mandatory"))))
-   (testing "REQ-PUB-002 A commit of main is published though main went further, from any branch"
-     (let [dir (th/git-repo true)
-           tried (sut/head-commit dir)]
-       (th/git dir "commit" "-q" "--allow-empty" "-m" "next")
-       (th/git dir "push" "-q")
-       (th/git dir "checkout" "-q" "--detach" tried)
-       (is (= :success (:status (first (deploy* dir validated)))))
-       (is (= [tried] (th/git (th/remote-of dir) "rev-parse" "v1^{commit}")))))
-   (testing "REQ-PUB-002 A repo with uncommitted changes is not published"
-     (let [dir (th/git-repo true)]
-       (spit (str (fs/path dir "README.md")) "changed")
-       (is (not= :success (:status (first (deploy* dir validated)))))
-       (is (empty? (tags dir)))))
-   (testing "REQ-PUB-002 A commit that is not on the remote main is not published"
-     (let [dir (th/git-repo true)]
-       (th/git dir "commit" "-q" "--allow-empty" "-m" "not pushed")
-       (let [[res printed] (deploy* dir validated)]
-         (is (not= :success (:status res)))
-         (is (th/printed? printed :errorln "is not on the remote branch `main`")))
-       (is (empty? (tags dir)))))
-   (testing
-     "REQ-PUB-002 A commit whose last validation run is missing, not finished or failed is not published"
-     (doseq [gh-cmd [["true"]
-                     ["printf" "'in_progress\\t\\tmsg\\n'"]
-                     ["printf" "'completed\\tfailure\\tmsg\\n'"]]]
-       (let [dir (th/git-repo true)
-             [res printed] (deploy* dir gh-cmd)]
-         (is (not= :success (:status res)) gh-cmd)
-         (is (th/printed? printed :errorln "is not validated on github runners"))
-         (is (empty? (tags dir))))))
-   (let [dir (th/git-repo true)
-         [res _] (deploy* dir validated)]
-     (testing
-       "REQ-PUB-006 Once all checks pass, an annotated tag is created with the given name and message"
-       (is (= :success (:status res)))
-       (is (= ["v1"] (tags dir)))
-       (is (= ["tag"] (th/git dir "cat-file" "-t" "v1")))
-       (is (= ["l'aide \"v1\""] (th/git dir "tag" "-l" "--format=%(contents:subject)" "v1"))))
-     (testing "REQ-PUB-009 The tag is pushed to origin"
-       (is (= 1 (count (filter #(re-find #"refs/tags/v1$" %) (remote-tags dir))))))
-     (testing "REQ-PUB-008 An existing tag fails the publication: a published version never changes"
-       (let [[res printed] (deploy* dir validated)]
-         (is (not= :success (:status res)))
-         (is (th/printed? printed :errorln "Version `v1` exists already"))))
-     (testing "REQ-PUB-008 A tag existing only on the remote is not replaced"
-       (let [head (first (th/git dir "rev-parse" "v1^{commit}"))]
-         (th/git dir "tag" "-d" "v1")
-         (th/git dir "commit" "-q" "--allow-empty" "-m" "next")
-         (th/git dir "push" "-q")
-         (is (not= :success (:status (first (deploy* dir validated)))))
-         (is (some #(re-find (re-pattern (str "^" head ".*refs/tags/v1\\^\\{\\}$")) %)
-                   (th/git dir "ls-remote" "--tags" "origin"))
-             "The remote tag still points to the published commit"))))))
+       (is (th/printed? printed :errorln "Message is mandatory")))))
+  (testing
+    "REQ-PUB-006 REQ-PUB-009 once all checks pass, an annotated tag is put, then pushed, and nothing else"
+    (let [[status _ asked] (told-deploy {})]
+      (is (= :success status))
+      (is (= [["git" "merge-base" "--is-ancestor" "HEAD" "origin/main"]
+              (sut/gh-run-list-cmd "abc")
+              ["git" "tag" "-a" "v1" "-m" (build-cmd/quote-arg "l'aide \"v1\"")]
+              ["git" "push" "origin" "refs/tags/v1"]]
+             (drop 2 asked)))))
+  (testing "REQ-PUB-002 a commit that a check refuses gets no tag"
+    (doseq [[answers told-text]
+            [[{"status" [" M README.md"]} "Status should be clean"]
+             [{"fetch" :fail} "can't be read"]
+             [{"merge-base" :fail} "is not on the remote branch `main`"]
+             [{"run" []} "is not validated on github runners"]
+             [{"run" ["in_progress\t\tmsg"]} "is not validated on github runners"]
+             [{"run" ["completed\tfailure\tmsg"]} "is not validated on github runners"]]]
+      (let [[status printed asked] (told-deploy answers)]
+        (is (not= :success status) answers)
+        (is (th/printed? printed :errorln told-text) answers)
+        (is (not-any? #{"tag" "push"} (map second asked)) answers))))
+  (testing "REQ-PUB-008 an existing tag fails the publication, nothing being pushed"
+    (let [[status printed asked] (told-deploy {"tag" :fail})]
+      (is (not= :success status))
+      (is (th/printed? printed :errorln "Version `v1` exists already"))
+      (is (not-any? #{"push"} (map second asked)))))
+  (testing "REQ-PUB-008 a tag that the remote refuses is not forced"
+    (let [[status _ asked] (told-deploy {"push" :fail})]
+      (is (not= :success status))
+      (is (= ["git" "push" "origin" "refs/tags/v1"] (last asked))))))
 
 (deftest trial-progress-test
   (let [state (fn [branch pin]

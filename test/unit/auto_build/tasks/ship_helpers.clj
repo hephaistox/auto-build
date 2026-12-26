@@ -117,6 +117,8 @@
    :commits ["aaaaaaa1"]
    ;; the pairs git merge-base --is-ancestor denies
    :not-ancestors #{}
+   ;; the pushes GitHub refuses, by their last word
+   :refused #{}
    :diff ""
    :tags []
    ;; the branches of the remote proposing the current commit
@@ -130,7 +132,7 @@
 (defn- git-answer
   "What git answers to `args` along `facts`. A question it does not know fails the test, rather than being supposed
   answered."
-  [{:keys [current changes refs commits not-ancestors diff tags proposed]} [cmd & args]]
+  [{:keys [current changes refs commits not-ancestors refused diff tags proposed]} [cmd & args]]
   (let [ok (fn [out]
              {:ok? true
               :out out
@@ -148,7 +150,12 @@
       "log" (ok (if (= "-p" (first args)) diff "M"))
       "for-each-ref" (ok (str/join "\n" proposed))
       "tag" (ok (if (= "-l" (first args)) (str/join "\n" (filter #{(second args)} tags)) ""))
-      ("add" "commit" "fetch" "merge" "push" "rebase" "reset" "switch") (ok "")
+      "push" (if (refused (last args))
+               {:ok? false
+                :out ""
+                :err "not allowed here"}
+               (ok ""))
+      ("add" "commit" "fetch" "merge" "rebase" "reset" "switch") (ok "")
       (throw (ex-info "A git command the test does not know" {:args (cons cmd args)})))))
 
 (defn told

@@ -19,9 +19,12 @@
     (doseq [n (keys (build-bb-test/sources "." ["src"]))] (is (nil? (require n)) n))))
 
 (deftest long-tests-test
-  (testing "REQ-QUA-014 the long tests are all run once a week, by their own workflow"
-    (is (includes-all? (workflow "long_tests.yml") ["cron: '0 7 * * 1'" "bb test-long"])))
-  (testing "REQ-QUA-014 the chain can read the last validated commit"
+  (testing
+    "REQ-QUA-014 the long tests are run on main and once a week, by their own workflow, that nothing waits for"
+    (is (includes-all? (workflow "long_tests.yml")
+                       ["  push:\n    branches: [main]\n" "cron: '0 7 * * 1'" "bb test-long"]))
+    (is (not (includes-all? (workflow "commit_validation.yml") ["test-long"]))))
+  (testing "REQ-MNT-031 the chain can read whether the commit is validated already"
     (is (includes-all? (workflow "commit_validation.yml")
                        ["actions: read" "GH_TOKEN: ${{ github.token }}" "fetch-depth: 0"]))))
 

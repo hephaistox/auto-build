@@ -40,6 +40,11 @@
         (is (tag? asked))
         (is (= ["refs/tags/1.0.0"] (pushes asked)))
         (is (not-any? #(= "gh" (first %)) asked))))
+    (testing "REQ-SHP-005 a tag that GitHub refuses does not stay on the computer"
+      (let [{:keys [exit asked]}
+            (promote (assoc tried :refused #{"refs/tags/1.0.0"}) green "1.0.0")]
+        (is (= 1 exit))
+        (is (= ["git" "tag" "-d" "1.0.0"] (last asked)))))
     (testing
       "REQ-SHP-005 a commit not validated or not on main, or a number already taken, gets no tag"
       (doseq [[facts runs told-text]

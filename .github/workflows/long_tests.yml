@@ -1,8 +1,11 @@
 name: Long tests
-# Runs `bb test-long`, every long test, once a week and by hand: « Commit validation » runs one only when what it depends
-# on changed (REQ-QUA-014). The week catches what changes outside the repository: the runner, git, GitHub.
+# Runs `bb test-long`: our commands on a real git and a real Clojure, which « Commit validation » takes for granted
+# (REQ-QUA-014). On main, beside the delivery, that it does not hold back, and once a week, to catch what changes outside
+# the repository: the runner, git, GitHub.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   schedule:
     - cron: '0 7 * * 1'
 jobs:

@@ -6,11 +6,15 @@
    [clojure.test            :refer [deftest is testing]]))
 
 (deftest gha-test
-  (let [dir (th/git-repo)
+  (let [dir (th/temp-dir)
+        readme (fs/file (fs/path dir "README.md"))
+        _ (spit readme "test")
+        _ (spit (fs/file (fs/path dir "other")) "other")
         run (fn [cmds opts & args]
               (let [printed (atom [])]
-                (binding [*command-line-args* args]
-                  [(sut/gha (th/recording-printers printed) dir cmds opts) printed])))]
+                (with-redefs [sut/diff (fn [& _] (slurp readme))]
+                  (binding [*command-line-args* args]
+                    [(sut/gha (th/recording-printers printed) dir cmds opts) printed]))))]
     (testing "REQ-QUA-013 each check is run, until the first one that fails"
       (is (= 0 (first (run ["true" "true"] {:format "true"}))))
       (let [[res printed] (run ["true" "false" "touch after"] {:format "true"})]
@@ -18,7 +22,7 @@
         (is (th/printed? printed :errorln "Failed: false"))
         (is (not (fs/exists? (fs/path dir "after"))))))
     (testing "REQ-QUA-013 a code the formatting rewrites is refused"
-      (let [[res printed] (run ["touch after"] {:format "cp .git/HEAD README.md"})]
+      (let [[res printed] (run ["touch after"] {:format "cp other README.md"})]
         (is (= 1 res))
         (is (th/printed? printed :errorln "The code is not formatted"))
         (is (not (fs/exists? (fs/path dir "after"))))))

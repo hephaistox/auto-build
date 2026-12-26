@@ -1,11 +1,12 @@
 (ns auto-build.test-helpers
   "Helpers shared by the tests: printers recording what a task prints, temporary git repositories."
   (:require
-   [auto-build.echo.base :as build-echo-base]
-   [auto-build.os.cmd    :as build-cmd]
-   [babashka.fs          :as fs]
-   [babashka.process     :as p]
-   [clojure.string       :as str]))
+   [auto-build.echo.base   :as build-echo-base]
+   [auto-build.os.cmd      :as build-cmd]
+   [auto-build.tasks.socle :as socle]
+   [babashka.fs            :as fs]
+   [babashka.process       :as p]
+   [clojure.string         :as str]))
 
 (def printer-kws
   [:title
@@ -94,6 +95,42 @@
      dir)))
 
 (defn remote-of [dir] (first (git dir "remote" "get-url" "origin")))
+
+(defn with-told
+  "Runs `f`, the commands answered by `answer`, no process being started: called with the command and its directory, it
+  returns the lines printed, or `:fail`. `nil` fails the test: a command it does not expect is not supposed to succeed."
+  [answer f]
+  (let [run (fn [cmd dir & _]
+              (let [lines (answer cmd dir)]
+                (cond
+                  (nil? lines) (throw (ex-info "A command the test does not expect" {:cmd cmd}))
+                  (= :fail lines) {:status :fail
+                                   :out-stream []}
+                  :else {:status :success
+                         :out-stream (vec lines)})))]
+    (with-redefs [build-cmd/as-string run build-cmd/print-on-error run] (f))))
+
+(defn socle-at-hand
+  "Fixture: the socle is read in its directory instead of being cloned, and git tells the files and the dates of any
+  directory, no process being started."
+  [f]
+  (with-redefs [socle/clone! (fn [url _ _]
+                               (when (fs/exists? url)
+                                 {:dir url
+                                  :sha "abc"}))
+                socle/git-lines
+                (fn [args dir]
+                  (cond
+                    (not (fs/exists? dir)) nil
+                    (= "log" (first args)) ["2026-12-24"]
+                    (= "check-ignore" (first args)) (filter #(str/starts-with? % "target/")
+                                                            (rest args))
+                    (some #{"ls-files"} args) (->> (fs/glob dir "**" {:hidden true})
+                                                   (remove fs/directory?)
+                                                   (map #(str (fs/relativize dir %)))
+                                                   (remove #(re-find #"^(\\.git|target)/" %)))
+                    :else (throw (ex-info "A git command the test does not expect" {:args args}))))]
+    (f)))
 
 (defn run-bb
   "Runs the clojure `code` with babashka in `dir`, auto-build sources on the classpath, with a git identity in the

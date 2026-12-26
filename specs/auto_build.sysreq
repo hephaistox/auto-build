@@ -379,17 +379,16 @@ requirements "Qualité du code" scoped-to Qualite {
      réécrit aucun fichier, puis lancer chaque contrôle donné par le projet, en s'arrêtant au premier échec et en le nommant."
     priority must
 
-  REQ-QUA-014 "Tests longs hors du chemin critique" : state-driven
+  REQ-QUA-014 "Tests longs hors du chemin critique" : event-driven
     depends-on REQ-QUA-012
-    source "AC-008-02 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/bb_test.clj:unchanged?, .github/workflows/long_tests.yml"
-    :: "Un test long (^:long dans son espace de noms) refait à chaque commit, sur un code identique, fait attendre sans rien
-        apprendre. Ce dont il dépend est lu dans le code, pas tenu à la main : son fichier, ceux des espaces de noms
-        qu'il nomme, de proche en proche, les ressources de test, bb.edn, deps.edn et les versions des outils. La
-        comparaison se fait avec le dernier commit validé de main, pas avec le précédent : un échec n'est pas oublié au
-        commit suivant. GitHub ne répondant pas, le test est lancé. Une fois par semaine, « Long tests » les lance
-        tous : ce qui change hors du dépôt est vu"
-    "Tant que rien de ce dont dépend un test long n'a changé depuis le dernier commit de main validé, auto-build doit le
-     nommer sans le lancer avec les tests d'un commit, et doit le lancer une fois par semaine."
+    source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-24 et du 2026-12-26 ; code : src/auto_build/tasks/bb_test.clj:long?, src/auto_build/tasks/bb_test.clj:bb-test, .github/workflows/long_tests.yml"
+    :: "Le comportement de git est acquis : les tests d'un commit vérifient ce qu'auto-build décide et ce qu'il demande à
+        git, sur des réponses décrites, sans le lancer. Un test long (^:long dans son espace de noms) l'essaie pour de
+        vrai, une fois par parcours. « Long tests » les lance tous à chaque arrivée sur main, à côté de la livraison,
+        qui ne les attend pas, et une fois par semaine : ce qui change hors du dépôt est vu. Un défaut que seul un vrai
+        git montre est donc connu juste après l'arrivée sur main. bb test-long les lance sur le poste"
+    "Quand un développeur ou la chaîne lance les tests d'un commit, auto-build doit nommer les tests longs sans les lancer,
+     et la chaîne doit les lancer à part, à chaque arrivée sur main et une fois par semaine."
     priority should
 }
 

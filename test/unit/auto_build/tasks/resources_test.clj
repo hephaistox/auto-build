@@ -1,9 +1,10 @@
 (ns auto-build.tasks.resources-test
   (:require
-   [auto-build.tasks.resources :as sut]
-   [auto-build.test-helpers    :as th]
-   [babashka.fs                :as fs]
-   [clojure.test               :refer [deftest is testing]]))
+   [auto-build.tasks.repo-state :as repo-state]
+   [auto-build.tasks.resources  :as sut]
+   [auto-build.test-helpers     :as th]
+   [babashka.fs                 :as fs]
+   [clojure.test                :refer [deftest is testing]]))
 
 (deftest listed-test
   (testing "REQ-MNT-029 a path is listed when it is written whole"
@@ -22,12 +23,12 @@
             "public/a.png")))))
 
 (deftest resources-test
-  (let [dir (th/git-repo)
+  (let [dir (th/temp-dir)
         printed (atom [])
-        run #(sut/resources (th/recording-printers printed) dir)]
+        run #(with-redefs [repo-state/out-lines (constantly ["README.org" "duck.png"])]
+               (sut/resources (th/recording-printers printed) dir))]
     (spit (str (fs/path dir "README.org")) "* Images\n")
     (spit (str (fs/path dir "duck.png")) "x")
-    (th/git dir "add" "-A")
     (testing "REQ-MNT-029 a resource not listed fails, named"
       (is (= 1 (run)))
       (is (th/printed? printed :errorln "duck.png")))

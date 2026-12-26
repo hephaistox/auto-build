@@ -5,6 +5,7 @@
    [auto-build.tasks.ship-helpers :as    ship-helpers
                                   :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
+   [babashka.fs                   :as fs]
    [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
 
@@ -95,6 +96,36 @@
         (is (= 1 exit))
         (is (= [proposal] (pushes asked)))
         (is (th/printed? printed :errorln "GitHub refuses"))))
+    (testing "REQ-SHP-001 the work is rebased, before it is gathered, when main moved"
+      (let [behind {:not-ancestors #{["origin/main" "HEAD"]}}
+            {:keys [asked]} (la (merge facts behind) "-m" "M")]
+        (is (= ["rebase" "reset"] (keep (comp #{"rebase" "reset"} second) asked)))))
+    (testing "REQ-SHP-010 a push refused while main did not move ends at once, with the answer"
+      (let [{:keys [exit asked printed]} (la (assoc facts :refused #{to-main}) "-m" "M")]
+        (is (= 1 exit))
+        (is (= [proposal to-main] (pushes asked)))
+        (is (th/printed? printed :errorln "not allowed here"))))
+    (testing "REQ-SHP-004 the gaps with the socle are told"
+      (let [gap {:ok? true
+                 :out "Gap: REQ-A-1\nfine"
+                 :err ""}
+            {:keys [printed]} (la (assoc facts :deps-check gap) "-m" "M")]
+        (is (th/printed? printed :normalln "Gap: REQ-A-1"))
+        (is (not (th/printed? printed :normalln "fine")))))
+    (testing "REQ-SHP-006 an application is proposed by a pull request, to la, never to main"
+      (let [{:keys [exit asked]} (told sut/ship {:kind :application} facts green "-m" "M")]
+        (is (= 0 exit))
+        (is (some #(= ["gh" "pr" "create" "--head" "ship/main" "--base" "la"] (take 7 %)) asked))
+        (is (= ["aaaaaaa1:refs/heads/ship/main" "aaaaaaa1:refs/heads/la" "ship/main"]
+               (pushes asked)))))
+    (testing "REQ-SHP-011 a site is validated, then started on the computer, main untouched"
+      (let [dir (th/temp-dir)
+            _ (spit (str (fs/path dir "bb.edn")) "{:tasks {local nil}}")
+            {:keys [exit asked]}
+            (told sut/ship {:kind :site} (assoc facts :dir dir) green "-m" "M")]
+        (is (= 0 exit))
+        (is (= [proposal] (pushes asked)))
+        (is (= ["bb" "local"] (last asked)))))
     (testing "REQ-SHP-003 a dependency not on its main yet, main does not move, the branch stays"
       (let [{:keys [exit asked printed]}
             (with-redefs [maintenance/pins-in-delivery (constantly ['o/lib])] (la facts "-m" "M"))]

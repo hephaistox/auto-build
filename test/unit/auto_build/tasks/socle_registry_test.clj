@@ -4,7 +4,7 @@
    [auto-build.test-helpers         :as th]
    [babashka.fs                     :as fs]
    [clojure.string                  :as str]
-   [clojure.test                    :refer [deftest is testing]]))
+   [clojure.test                    :refer [deftest is testing use-fixtures]]))
 
 (defn- req
   [id title statement]
@@ -16,33 +16,29 @@
 
 (defn- sysreq [& reqs] (str "requirements \"R\" scoped-to C {\n" (str/join "\n" reqs) "}\n"))
 
-(defn- commit!
-  [dir files msg]
-  (doseq [[f content] files] (spit (str (fs/path dir f)) content))
-  (th/git dir "add" "-A")
-  (th/git dir "commit" "-q" "-m" msg)
-  dir)
+(use-fixtures :each th/socle-at-hand)
+
+(defn- write! [dir files] (doseq [[f content] files] (spit (str (fs/path dir f)) content)) dir)
 
 (defn- socle-repo
   "A socle with a requirement for repositories, one for libraries and one for web code, both including repositories."
   []
-  (commit! (th/git-repo)
-           {"socle_depot.sysreq" (str "// Inclut : aucun autre fichier\n"
-                                      (sysreq
-                                       (req "REQ-DPT-1" "Vérifié" "Le projet doit être vérifié.")))
-            "socle_vieux.sysreq" (sysreq (req "REQ-OLD-1" "Vieux" "Le projet doit être vieux."))
-            "socle_bibliotheque.sysreq"
-            (str "// Inclut : socle_depot.sysreq\n"
-                 (sysreq (req "REQ-BIB-1" "Portable" "La bibliothèque doit être portable.")))
-            "socle_web.sysreq"
-            (str "// Inclut : socle_depot.sysreq, socle_absent.sysreq\n"
-                 (sysreq (req "REQ-SWB-1" "Texte" "Le code web doit afficher du texte.")))}
-           "socle"))
+  (write! (th/temp-dir)
+          {"socle_depot.sysreq" (str "// Inclut : aucun autre fichier\n"
+                                     (sysreq
+                                      (req "REQ-DPT-1" "Vérifié" "Le projet doit être vérifié.")))
+           "socle_vieux.sysreq" (sysreq (req "REQ-OLD-1" "Vieux" "Le projet doit être vieux."))
+           "socle_bibliotheque.sysreq"
+           (str "// Inclut : socle_depot.sysreq\n"
+                (sysreq (req "REQ-BIB-1" "Portable" "La bibliothèque doit être portable.")))
+           "socle_web.sysreq"
+           (str "// Inclut : socle_depot.sysreq, socle_absent.sysreq\n"
+                (sysreq (req "REQ-SWB-1" "Texte" "Le code web doit afficher du texte.")))}))
 
 (defn- project
   "A project with `registry` and a sysreq defining REQ-SOC-2."
   [registry]
-  (let [dir (th/git-repo)]
+  (let [dir (th/temp-dir)]
     (fs/create-dirs (fs/path dir "specs"))
     (spit (str (fs/path dir "specs" "p.sysreq"))
           (sysreq (req "REQ-SOC-2" "Dérogation" "Le projet doit.")))
@@ -243,11 +239,10 @@
                                                                        :preuve "specs/p.sysreq"
                                                                        :le "2026-12-20"
                                                                        :lu dpt}}}})
-            _ (commit! socle
-                       {"socle_depot.sysreq"
-                        (str "// Inclut : aucun autre fichier\n"
-                             (sysreq (req "REQ-DPT-1" "Vérifié" "Le projet doit être testé.")))}
-                       "REQ-DPT-1 durcie")
+            _ (write! socle
+                      {"socle_depot.sysreq"
+                       (str "// Inclut : aucun autre fichier\n"
+                            (sysreq (req "REQ-DPT-1" "Vérifié" "Le projet doit être testé.")))})
             printed (atom [])]
         (is (nil? (sut/check (th/recording-printers printed) p socle)))
         (is (th/printed? printed :normalln "Changed since read: `REQ-DPT-1`"))

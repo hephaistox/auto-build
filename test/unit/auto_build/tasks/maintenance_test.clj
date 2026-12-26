@@ -159,36 +159,6 @@
                             #(sut/check-pins (th/recording-printers printed) dir))))
         (is (th/printed? printed :errorln core-url))))))
 
-(deftest pin-in-delivery-test
-  (let [lib (th/git-repo true)
-        url (th/remote-of lib)
-        head #(first (th/git lib "rev-parse" "HEAD"))
-        commit! (fn [msg] (th/git lib "commit" "-q" "--allow-empty" "-m" msg) (head))
-        on-main (head)
-        shipped (commit! "shipped")
-        _ (th/git lib "push" "-q" "origin" "HEAD:refs/heads/ship/a")
-        other (commit! "other")
-        _ (th/git lib "push" "-q" "origin" "HEAD:refs/heads/work")
-        pinned-on (fn [sha]
-                    (project nil
-                             {:deps {'com.github.hephaistox/auto-core {:git/sha sha
-                                                                       :git/url url}}}))
-        printers (th/recording-printers (atom []))
-        check #(sut/check-pins printers (pinned-on %))
-        waiting #(sut/pins-in-delivery printers (pinned-on %))]
-    (testing "REQ-MNT-032 a commit on its delivery branch is accepted, and told as not on main yet"
-      (is (nil? (check shipped)))
-      (is (= ['com.github.hephaistox/auto-core] (waiting shipped))))
-    (testing "REQ-MNT-032 not one of another branch"
-      (is (= 1 (check other)))
-      (is (empty? (waiting other))))
-    (testing "REQ-MNT-032 once main moved to it, the former commit is late"
-      (th/git lib "push" "-q" "origin" (str shipped ":refs/heads/main"))
-      (th/git lib "push" "-q" "origin" "--delete" "ship/a")
-      (is (nil? (check shipped)))
-      (is (empty? (waiting shipped)))
-      (is (= 1 (check on-main))))))
-
 (defn- package
   [dir version]
   (spit
@@ -286,16 +256,47 @@
                                   {"GITHUB_REF_NAME" branch
                                    "GITHUB_EVENT_PATH" event})))))))
 
+(deftest pin-in-delivery-test
+  (let [remote (atom [(str latest "\trefs/heads/main") (str pinned "\trefs/heads/ship/a")])
+        printers (th/recording-printers (atom []))
+        dir (fn [sha]
+              (project nil
+                       {:deps {'com.github.hephaistox/auto-core {:git/sha sha
+                                                                 :git/url core-url}}}))
+        told (fn [f sha]
+               (th/with-told (fn [[_ _ _ & refs] _]
+                               (filter (fn [l]
+                                         (some #(or (str/ends-with? l (str "\t" %))
+                                                    (and (str/includes? % "ship/*")
+                                                         (str/includes? l "/ship/")))
+                                               refs))
+                                       @remote))
+                             #(f printers (dir sha))))
+        check (partial told sut/check-pins)
+        waiting (partial told sut/pins-in-delivery)]
+    (testing "REQ-MNT-032 a commit on its delivery branch is accepted, and told as not on main yet"
+      (is (nil? (check pinned)))
+      (is (= ['com.github.hephaistox/auto-core] (waiting pinned))))
+    (testing "REQ-MNT-032 not one of another branch"
+      (is (= 1 (check "0123456789012345678901234567890123456789"))))
+    (testing "REQ-MNT-032 once main moved to it, the former commit is late"
+      (reset! remote [(str pinned "\trefs/heads/main")])
+      (is (nil? (check pinned)))
+      (is (empty? (waiting pinned)))
+      (is (= 1 (check latest))))))
+
 (deftest integration-branch-test
   (testing "REQ-MNT-011 the default branch of the repository, main when nothing says it"
-    (let [dir (th/git-repo true)]
-      (th/git (th/remote-of dir) "symbolic-ref" "HEAD" "refs/heads/la")
-      (th/git dir "push" "-q" "origin" "main:la")
-      (is (= "la" (sut/integration-branch dir {})) "asked to the remote")
-      (th/git dir "remote" "set-head" "origin" "main")
-      (is (= "main" (sut/integration-branch dir {})) "read in the clone")
-      (is (= "main" (sut/integration-branch (th/temp-dir) {})))
-      (is (nil? (sut/event-default-branch "not json"))))))
+    (doseq [[clone remote expected] [[["origin/main"] nil "main"]
+                                     [:fail ["ref: refs/heads/la\tHEAD" "abc\tHEAD"] "la"]
+                                     [:fail :fail "main"]]]
+      (is (= expected
+             (th/with-told (fn [[_ cmd] _]
+                             ({"symbolic-ref" clone
+                               "ls-remote" remote}
+                              cmd))
+                           #(sut/integration-branch "." {})))))
+    (is (nil? (sut/event-default-branch "not json")))))
 
 (deftest parse-antq-test
   (testing "socle:REQ-MAJ-007 antq ends with 1 when it finds outdated dependencies: it is an answer"

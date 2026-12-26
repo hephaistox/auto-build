@@ -15,7 +15,7 @@ jobs:
   clojure:
     permissions:
        contents: read
-       # the last validated commit, to know which long tests can be left out (REQ-QUA-014)
+       # whether this commit is validated already (REQ-MNT-031)
        actions: read
     strategy:
       matrix:

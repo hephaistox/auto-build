@@ -33,12 +33,11 @@
              :checks ["Commit validation" "Vulnerabilities" "Dependencies up to date"]
              :release release-consumers}))
   :requires [[auto-build.os.exit-codes] [auto-build.os.exiting :refer [exit]]]
-  bb-test
-  {:doc
-   "Run the tests; a long one only if what it depends on changed since the last validated commit"
-   :requires [[auto-build.tasks.bb-test :as build-bb-test] [auto-build.echo :refer [level1-header]]]
-   :task (-> (build-bb-test/bb-test level1-header "." test-dirs)
-             exit)}
+  bb-test {:doc "Run the tests, but the long ones, see test-long"
+           :requires [[auto-build.tasks.bb-test :as build-bb-test]
+                      [auto-build.echo :refer [level1-header]]]
+           :task (-> (build-bb-test/bb-test level1-header "." test-dirs)
+                     exit)}
   bp {:doc "Fast tests before pushing, run by la: the rest is tested on GitHub"
       :task (do (shell "bb format") (shell "bb lint") (shell "bb test"))}
   clean {:doc "Clean temporary files"
@@ -126,7 +125,8 @@
   test {:doc "Fast tests: the Clojure ones"
         :task (shell "bb bb-test")}
   test-long
-  {:doc "Run every long test, whatever changed: once a week, by the workflow « Long tests »"
+  {:doc
+   "Run the long tests, on a real git: on main and once a week, by the workflow « Long tests », holding nothing back"
    :requires [[auto-build.tasks.bb-test :as build-bb-test] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-bb-test/bb-test level1-header "." (assoc test-dirs :long-only? true))
              exit)}

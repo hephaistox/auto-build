@@ -331,7 +331,7 @@ product "auto-build" {
       US-008 "En tant que mainteneur, je veux une commande qui fasse avant le push ce que fera la CI, afin d'échouer vite et en local." {
         acceptance-criteria {
           AC-008-01 "Une commande enchaîne formatage, lint et tests rapides, jusqu'au premier échec ; la CI lance tous les tests du commit"
-          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI avec des versions d'outils fixées, par une seule tâche, bb gha, que l'on peut lancer à l'identique sur le poste ; aucun fichier n'en est exempté ; un test long dont le code n'a pas changé est décalé à une fois par semaine"
+          AC-008-02 "Chaque push, sur toute branche, est vérifié par la CI avec des versions d'outils fixées, par une seule tâche, bb gha, que l'on peut lancer à l'identique sur le poste ; aucun fichier n'en est exempté ; un test long, qui essaie pour de vrai ce que les autres tiennent pour acquis, tourne à part, sans rien retenir"
           AC-008-03 "La CI échoue si le code poussé n'était pas déjà formaté"
         }
       }

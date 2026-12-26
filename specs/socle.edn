@@ -12,7 +12,7 @@
    {:titre "Même comportement sur chaque plateforme"
     :statut :tenue
     :preuve
-    "Une seule plateforme visée, babashka (REQ-NFR-001) : bb bb-test, dans bb gha, y lance chaque *_test.clj de test/unit, les longs quand leur code change et chaque semaine (REQ-QUA-014)"
+    "Une seule plateforme visée, babashka (REQ-NFR-001) : bb bb-test, dans bb gha, y lance chaque *_test.clj de test/unit, les longs à part, à chaque arrivée sur main et chaque semaine (REQ-QUA-014)"
     :le "2026-12-23"
     :lu "8d7e85805ea6"}
    "REQ-BIB-003"

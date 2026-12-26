@@ -1,14 +1,13 @@
 (ns auto-build.project.project-test
   "Configuration files and git repositories of a project."
   (:require
-   [auto-build.os.edn-utils    :as edn-utils]
-   [auto-build.project.cfg-mgt :as cfg-mgt]
-   [auto-build.project.deps    :as deps]
-   [auto-build.test-helpers    :as th]
-   [babashka.fs                :as fs]
-   [clojure.edn                :as edn]
-   [clojure.string             :as str]
-   [clojure.test               :refer [deftest is testing]]))
+   [auto-build.os.edn-utils :as edn-utils]
+   [auto-build.project.deps :as deps]
+   [auto-build.test-helpers :as th]
+   [babashka.fs             :as fs]
+   [clojure.edn             :as edn]
+   [clojure.string          :as str]
+   [clojure.test            :refer [deftest is testing]]))
 
 (defn- project
   "A temporary project with a `bb.edn` and a `deps.edn` holding `bb` and `deps-edn`."
@@ -105,20 +104,3 @@
                                                      {:local/root "../auto_build"}
                                                      'org.babashka/http-client {:mvn/version "1"}}}
                                              {}))))))
-
-(deftest git-test
-  (let [dir (th/git-repo)]
-    (spit (str (fs/path dir "new.txt")) "new")
-    (testing
-      "REQ-PRJ-009 The modified files, the current branch and the last commit sha of a git repo"
-      (let [{:keys [git-status actual-branch actual-sha]} (cfg-mgt/git-data dir)]
-        (is (= ["?? new.txt"] git-status))
-        (is (= "main" actual-branch))
-        (is (= (first (th/git dir "rev-parse" "HEAD")) actual-sha))))
-    (testing "Not a git repo" (is (nil? (cfg-mgt/git-data (th/temp-dir))))))
-  (testing "REQ-PRJ-010 The subdirectories containing a git repo"
-    (let [dir (th/temp-dir)]
-      (doseq [d ["a" "b" "plain"]] (fs/create-dirs (fs/path dir d)))
-      (th/git (str (fs/path dir "a")) "init" "-q")
-      (th/git (str (fs/path dir "b")) "init" "-q")
-      (is (= ["a" "b"] (cfg-mgt/local-repos dir))))))

@@ -4,7 +4,7 @@
    [auto-build.test-helpers :as th]
    [babashka.fs             :as fs]
    [clojure.string          :as str]
-   [clojure.test            :refer [deftest is testing]]))
+   [clojure.test            :refer [deftest is testing use-fixtures]]))
 
 (deftest references-test
   (is (= #{"REQ-CHD-11" "AC-901-01"}
@@ -23,20 +23,20 @@
 (defn- socle-repo
   "A socle repository defining REQ-AAA-1."
   []
-  (let [dir (th/git-repo)]
+  (let [dir (th/temp-dir)]
     (spit (str (fs/path dir "socle_application.sysreq"))
           "  REQ-AAA-1 \"Une exigence\" : ubiquitous\n")
-    (th/git dir "add" ".")
-    (th/git dir "commit" "-q" "-m" "REQ-AAA-1")
     dir))
 
 (defn- project
   "A project whose specs cite `text`."
   [text]
-  (let [dir (th/git-repo)]
+  (let [dir (th/temp-dir)]
     (fs/create-dirs (fs/path dir "specs"))
     (spit (str (fs/path dir "specs" "p.sysreq")) text)
     dir))
+
+(use-fixtures :each th/socle-at-hand)
 
 (deftest check-references-test
   (let [socle (socle-repo)]

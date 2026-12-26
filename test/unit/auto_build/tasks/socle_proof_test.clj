@@ -4,7 +4,7 @@
    [auto-build.test-helpers      :as th]
    [babashka.fs                  :as fs]
    [clojure.string               :as str]
-   [clojure.test                 :refer [deftest is testing]]))
+   [clojure.test                 :refer [deftest is testing use-fixtures]]))
 
 (deftest flaw-test
   (testing "REQ-MNT-018 a requirement held gives its proof"
@@ -49,9 +49,11 @@
   (is (not (sut/names-another-project? "auto_network_design" "auto-network-design, a.clj"))
       "The project itself"))
 
+(use-fixtures :each th/socle-at-hand)
+
 (deftest missing-test
-  (let [dir (th/git-repo)
-        socle (th/git-repo)
+  (let [dir (th/temp-dir)
+        socle (th/temp-dir)
         write! (fn [root path content]
                  (fs/create-dirs (fs/parent (fs/path root path)))
                  (spit (str (fs/path root path)) content))
@@ -78,7 +80,7 @@
       (is (empty? (missing "target/mesures.json")))
       (is (empty? (missing "limits.cljc d'auto-core"))))
     (testing "A project git does not read has nothing said missing"
-      (let [no-repo (str (fs/create-temp-dir))]
+      (let [no-repo "/nonexistent"]
         (is (nil? (sut/sources no-repo socle)))
         (is (empty? (sut/missing no-repo nil "src/a/c.clj")))))
     (is (str/ends-with? (first (last sources)) (str (fs/file-name (fs/cwd)))))))
