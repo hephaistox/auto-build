@@ -35,7 +35,7 @@
                           "src/c.cljs" unformatted
                           "d.edn" "{:a     1}\n"
                           "e.txt" unformatted})
-            res (formatting/format* (th/recording-printers (atom [])) dir)]
+            res (formatting/format* (th/recording-printers (atom [])) dir nil)]
         (is (= :success (:status res)))
         (doseq [f ["src/a.clj" "src/b.cljc" "src/c.cljs"]]
           (is (= "(defn f [] 1)\n" (slurp (str (fs/path dir f)))) f))
@@ -44,7 +44,7 @@
   (testing "REQ-QUA-002 REQ-QUA-003 Without a valid zprint configuration, no file is formatted"
     (let [dir (project {"a.clj" unformatted})]
       (with-redefs [build-formatter/formatter-setup (constantly {:status :fail})]
-        (is (nil? (formatting/format* (th/recording-printers (atom [])) dir))))
+        (is (nil? (formatting/format* (th/recording-printers (atom [])) dir nil))))
       (is (= unformatted (slurp (str (fs/path dir "a.clj"))))))))
 
 (deftest lint-test
@@ -52,8 +52,8 @@
     (let [dir (project {"src/ok.clj" "(ns ok)\n(defn f [] 1)\n"
                         "bad/ko.clj" "(ns ko)\n(defn f [] (unknown-fn))\n"})
           printers (th/recording-printers (atom []))]
-      (is (= :success (:status (lint/lint* printers dir ["src"]))))
-      (is (= :cmd-failed (:status (lint/lint* printers dir ["bad"]))))))
+      (is (= :success (:status (lint/lint* printers dir ["src"] nil))))
+      (is (= :cmd-failed (:status (lint/lint* printers dir ["bad"] nil))))))
   (testing "REQ-QUA-005 Verbose, clj-kondo is asked for its debug information"
     (is (some #{"--debug"} (lint/lint-cmd 1 ["src"])))))
 

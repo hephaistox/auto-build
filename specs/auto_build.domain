@@ -306,6 +306,13 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         described-by Formateur
         operations { formater(fichiers: list<string>) }
       }
+      infrastructure service OutilsWeb :: "JavaScript, styles, pages et scripts shell, avec des outils fournis par auto-build" {
+        satisfies [REQ-QUA-015, REQ-QUA-016, REQ-QUA-017, REQ-QUA-018, REQ-QUA-019]
+        operations {
+          formaterLeWeb(chemins: list<string>, exclus: list<string>)
+          analyserLeWeb(chemins: list<string>, exclus: list<string>)
+        }
+      }
       spi interface Formateur {
         describes Zprint
         formater(fichiers: list<string>)

@@ -54,6 +54,8 @@ outils:
   zprint:       { version: "1.3.0", configuration: "~/.zprintrc avec :search-config? true, puis .zprintrc du projet" }
   cljKondo:     { version: "2026.12.07" }
   fd:           { version: "10.5.2 en CI (voir outilsCI)" }
+  shellcheck:   { version: "0.12.0 en CI (voir outilsCI)", exigences: "REQ-QUA-016" }
+  web:          { version: "src/auto_build/code/web/package-lock.json : Biome, html-validate, shfmt", exigences: "REQ-QUA-015 à 019" }
   git:          { version: "non fixée" }
   gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
   npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs" }

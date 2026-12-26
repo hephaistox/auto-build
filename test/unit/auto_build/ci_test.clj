@@ -73,7 +73,7 @@
       (is (includes-all? script
                          ["for w in commit_validation deps_check vulnerabilities audit links"
                           "gh workflow run \"$w.yml\" --ref \"$branch\""]))
-      (is (< (str/index-of script "exit 1 ;;") (str/index-of script "gh api -X PATCH"))))
+      (is (< (str/index-of script "stays open\"; exit 1") (str/index-of script "gh api -X PATCH"))))
     (testing
       "REQ-SOC-002 socle:REQ-MAJ-006 The integration branch moves to the commit validated, never rebased nor forced"
       (is (includes-all? script ["-q .defaultBranchRef.name" "force=false"]))
@@ -146,11 +146,14 @@
                           "ZPRINT_VERSION="
                           "FD_VERSION="
                           "FD_SHA256="
+                          "SHELLCHECK_VERSION="
+                          "SHELLCHECK_SHA256="
+                          "NODE_VERSION="
                           "SPECY_REF="]))
       (doseq [file workflows
               :let [wf (workflow file)]]
         (is (not (re-find #"(?m)^\s*(cli|bb|clj-kondo|zprint|java-version):\s*['\"]?\d" wf)) file)
-        (is (not (re-find #"(FD_VERSION|SPECY_REF)=[0-9a-f]" wf)) file)
+        (is (not (re-find #"(FD_VERSION|SHELLCHECK_VERSION|SPECY_REF)=[0-9a-f]" wf)) file)
         (when (re-find #"java-version:|setup-clojure" wf)
           (is (< (str/index-of wf "tool-versions.env >> \"$GITHUB_ENV\"")
                  (str/index-of wf "Install java"))

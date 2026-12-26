@@ -116,6 +116,27 @@ jobs:
           mkdir -p ~/.local/bin
           cp "$RUNNER_TEMP/fd-v$FD_VERSION-x86_64-unknown-linux-musl/fd" ~/.local/bin/fd
           echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Install shellcheck
+        if: steps.commit.outputs.accepted != 'true'
+        # As fd: `bb lint` reads the shell scripts with it (REQ-QUA-016)
+        run: |
+          for attempt in 1 2 3; do
+            curl -fsSL -o "$RUNNER_TEMP/shellcheck.tgz" \
+              "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/shellcheck-v$SHELLCHECK_VERSION.linux.x86_64.tar.gz" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::shellcheck could not be downloaded, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tgz" | sha256sum -c --quiet -
+          tar xzf "$RUNNER_TEMP/shellcheck.tgz" -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION/shellcheck" ~/.local/bin/shellcheck
+      - name: Install Node.js
+        if: steps.commit.outputs.accepted != 'true'
+        # `bb format` and `bb lint` read the JavaScript, the style sheets and the pages with npm packages (REQ-QUA-015):
+        # at the fixed version, not the one of the runner (socle:REQ-CHD-012)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: bb gha
         if: steps.commit.outputs.accepted != 'true'
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s

@@ -1,0 +1,10 @@
+{
+  "name": "auto-build-web",
+  "description": "What auto-build formats and lints JavaScript, style sheets, pages and shell scripts with (auto-build.code.web)",
+  "private": true,
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@wasm-fmt/shfmt": "0.3.0",
+    "html-validate": "11.29.0"
+  }
+}

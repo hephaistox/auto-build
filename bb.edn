@@ -25,6 +25,8 @@
             {:source-dirs ["src"]
              :test-dirs ["test/unit"]
              :resource-dirs ["test/resources"]})
+          ;; What is formatted and linted besides the Clojure code
+          (def web {:paths [".github" "src"]})
           ;; The path of a commit, read by la and prod
           (def path
             {:kind :library
@@ -82,7 +84,7 @@
   format {:doc "Format source code"
           :requires [[auto-build.tasks.formatting :as task-format]
                      [auto-build.echo :refer [level1-header]]]
-          :task (-> (task-format/format level1-header "." (current-task))
+          :task (-> (task-format/format level1-header "." (current-task) web)
                     exit)}
   gha
   {:doc
@@ -94,7 +96,7 @@
       :task (exit (ship/ship level1-header "." path))}
   lint {:doc "Lint source code"
         :requires [[auto-build.tasks.lint :as task-lint] [auto-build.echo :refer [level1-header]]]
-        :task (-> (task-lint/lint level1-header ["src" "test/unit"] "." (current-task))
+        :task (-> (task-lint/lint level1-header ["src" "test/unit"] "." (current-task) web)
                   exit)}
   local {:doc "Try by hand, before delivering: a REPL on the tasks and their tests"
          :task (shell "bb repl")}

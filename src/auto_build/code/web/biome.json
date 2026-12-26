@@ -1,0 +1,13 @@
+{
+  "root": true,
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "double", "arrowParentheses": "asNeeded" } },
+  "html": { "formatter": { "enabled": true } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": { "useArrowFunction": "off", "useOptionalChain": "off", "noImportantStyles": "off" },
+      "style": { "useTemplate": "off", "noDescendingSpecificity": "off" }
+    }
+  }
+}

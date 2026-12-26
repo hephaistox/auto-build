@@ -265,6 +265,51 @@ requirements "Qualité du code" scoped-to Qualite {
     "Tant que le lint est en mode verbeux, auto-build doit demander à clj-kondo ses informations de débogage."
     priority could
 
+  REQ-QUA-015 "Formatage du JavaScript, des styles, des pages et des scripts shell" : optional
+    depends-on REQ-QUA-001, REQ-QUA-018
+    source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; code : src/auto_build/code/web.clj:format-cmds, src/auto_build/tasks/formatting.clj:format*"
+    :: "Le besoin est le même dans tous les projets : aucun ne choisit d'outil. Un projet qui ne déclare rien n'a que son
+        code Clojure formaté : il s'y met quand il est prêt. Un modèle de page qui n'est pas du HTML complet, comme une
+        page à directives du serveur, est à exclure"
+    "Là où un projet déclare des dossiers ou des fichiers à traiter, auto-build doit aussi reformater, au lancement du
+     formatage, leurs fichiers .js, .mjs, .css, .html et .sh, sauf ceux que le projet exclut."
+    priority must
+
+  REQ-QUA-016 "Lint du JavaScript, des styles, des pages et des scripts shell" : optional
+    depends-on REQ-QUA-004, REQ-QUA-018
+    source "AC-006-03 ; décision d'Anthony Caumond du 2026-12-26 ; code : src/auto_build/code/web.clj:lint-cmds, src/auto_build/tasks/lint.clj:lint*"
+    :: "Un avertissement fait échouer : personne ne lit ceux d'un contrôle réussi. Tous les défauts sont donnés en une
+        fois, sans s'arrêter au premier langage en échec"
+    "Là où un projet déclare des dossiers ou des fichiers à traiter, auto-build doit aussi analyser, au lancement du lint,
+     leurs fichiers .js, .mjs, .css, .html et .sh, sauf ceux que le projet exclut, et échouer si l'un d'eux a un défaut."
+    priority must
+
+  REQ-QUA-017 "Dossier déclaré absent" : unwanted
+    depends-on REQ-QUA-015, REQ-QUA-016
+    source "AC-006-03 ; code : src/auto_build/code/web.clj:missing-paths"
+    :: "Un dossier renommé ne serait plus contrôlé, et rien ne le dirait"
+    "Si un dossier ou un fichier déclaré par le projet n'existe pas, alors auto-build doit le nommer et échouer."
+    priority must
+
+  REQ-QUA-018 "Outils de formatage et de lint fournis par auto-build" : ubiquitous
+    depends-on REQ-NFR-008
+    source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; socle:REQ-CHD-012 ; code : src/auto_build/code/web.clj:install!, src/auto_build/code/web, .github/dependabot.yml"
+    :: "Un seul endroit où les choisir et les mettre à jour : Dependabot, chaque semaine, et bb vulns pour leurs failles.
+        Ils sont installés dans le cache de l'utilisateur au premier usage. shellcheck, qui n'est pas un paquet npm,
+        est installé sur le poste et dans la chaîne, comme clj-kondo"
+    "auto-build doit fournir aux projets, à une version fixée et vérifiée par son empreinte, les outils qui formatent et
+     analysent le JavaScript, les styles, les pages et le format des scripts shell."
+    priority must
+
+  REQ-QUA-019 "Règles propres à un projet" : optional
+    depends-on REQ-QUA-015, REQ-QUA-016
+    source "AC-005-03, AC-006-03 ; code : src/auto_build/code/web.clj:biome, src/auto_build/code/web.clj:lint-cmds"
+    :: "Comme .zprintrc et la configuration de clj-kondo : les règles communes suffisent en général, un projet peut s'en
+        écarter"
+    "Là où un projet a un fichier biome.json ou .htmlvalidate.json, auto-build doit suivre les règles qu'il donne, à la
+     place des siennes pour le premier, en plus des siennes pour le second."
+    priority should
+
   REQ-QUA-006 "Tests Clojure par alias" : event-driven
     depends-on REQ-CLI-006
     source "AC-007-01 ; code : src/auto_build/tasks/clj_test.clj:clj-test*"

@@ -12,7 +12,7 @@ repo=$GITHUB_REPOSITORY
 target=$(gh repo view "$repo" --json defaultBranchRef -q .defaultBranchRef.name)
 branch=$(gh pr view "$pr" -R "$repo" --json headRefName -q .headRefName)
 
-has_workflow() { gh api "repos/$repo/contents/.github/workflows/$1.yml?ref=$target" --silent 2>/dev/null; }
+has_workflow() { gh api "repos/$repo/contents/.github/workflows/$1.yml?ref=$target" --silent 2> /dev/null; }
 checks=()
 for w in commit_validation deps_check vulnerabilities audit links; do if has_workflow "$w"; then checks+=("$w"); fi; done
 
@@ -43,12 +43,16 @@ for _ in 1 2 3; do
       case "$s" in
         success | skipped | neutral) ;;
         '' | queued | in_progress | waiting | pending | requested) left="$left $w" ;;
-        *) echo "::error::$w: $s on $sha, the pull request #$pr stays open"; exit 1 ;;
+        *)
+          echo "::error::$w: $s on $sha, the pull request #$pr stays open"; exit 1
+          ;;
       esac
     done
     [ -n "$left" ] || break
   done
-  [ -z "$left" ] || { echo "::error::not over after an hour:$left"; exit 1; }
+  [ -z "$left" ] || {
+    echo "::error::not over after an hour:$left"; exit 1
+  }
   # Not forced: refused unless it is a fast-forward. Through the API: a git push with this token is refused when a
   # commit changes a workflow, moving the branch is not.
   if [ "$(behind "$sha")" = 0 ] \

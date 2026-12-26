@@ -21,6 +21,7 @@
   failed on. A refused or failed request is tried again, 5 times in all, 5 s more apart each time. The dependencies of
   each alias, the advisories and the npm packages are read at the same time."
   (:require
+   [auto-build.code.web            :as build-web]
    [auto-build.os.exit-codes       :as build-exit-codes]
    [auto-build.os.parallel         :as parallel]
    [auto-build.tasks.steps         :as steps]
@@ -481,6 +482,8 @@
          fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
                       (tool-versions/version-files chain-dir))
          npm? (fs/exists? (fs/path app-dir "package-lock.json"))
+         web-dir (fs/path app-dir "src" build-web/bundle-dir)
+         web? (fs/exists? (fs/path web-dir "package-lock.json"))
          ;; npm and the Clojure CLI do not wait for each other
          npm-audits
          (future (parallel/in-parallel
@@ -488,6 +491,10 @@
                   #(%)
                   (concat (map (fn [{:keys [tool version]}] #(vec (audited-tool tool version)))
                                (distinct (map #(select-keys % [:tool :version]) fixed-tools)))
+                          ;; in auto-build, the npm packages it formats and lints with: tools, for every project
+                          (when web?
+                            [#(mapv (fn [found] (assoc found :bundled? true))
+                                    (npm-audit web-dir "--package-lock-only"))])
                           (when npm? [#(npm-audit app-dir) #(npm-audit app-dir "--omit=dev")]))))
          {:keys [delivered tools]} (clojure-deps app-dir options)
          {:keys [covered not-covered]} (chain-tools fixed-tools)
@@ -528,6 +535,7 @@
                "third-party steps of the chain checked against OSV.dev")
      (when (seq unknown)
        (normalln "Not covered by OSV.dev, to follow by their updates:" (str/join ", " unknown)))
+     (when web? (normalln "npm packages auto-build formats and lints with, checked by npm audit"))
      (when npm? (normalln "npm packages, development ones included, checked by npm audit"))
      (doseq [{:keys [id]
               :as a}

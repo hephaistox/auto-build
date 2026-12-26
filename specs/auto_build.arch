@@ -24,7 +24,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   externalSystem OutilsClojure :: "CLI Clojure (clojure, clj) avec tools.deps : lanceur de tests, codox, REPL nREPL, antq (versions de Maven Central et Clojars)" {
     provides ExecutionClojure
   }
-  externalSystem OutilsQualite :: "zprint, fd et clj-kondo installés sur le poste et en CI" {
+  externalSystem OutilsQualite :: "zprint, fd, clj-kondo et shellcheck installés sur le poste et en CI ; Biome, html-validate et shfmt, paquets npm fournis par auto-build" {
     provides FormatageEtLint
   }
   externalSystem OutilsFront :: "npm, npx et shadow-cljs" {
@@ -234,6 +234,10 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
         provides Formatage
         requires ExecutionDesEtapes
       }
+      component Web :: "code/web : JavaScript, styles, pages et scripts shell, formatés et analysés par Biome, html-validate, shfmt et shellcheck"
+          satisfies [REQ-QUA-015, REQ-QUA-016, REQ-QUA-017, REQ-QUA-018, REQ-QUA-019] {
+        requires ExecutionDesEtapes
+      }
       component Projet :: "project/ : bb.edn, deps.edn, shadow-cljs.edn, dépendances Hephaistox, état git (cfg-mgt)"
           satisfies [REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-010]
           realizes module Projets {
@@ -306,7 +310,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     // =========================================================================
     // Déploiement
     // =========================================================================
-    environment posteDuDeveloppeur :: "babashka, CLI Clojure, zprint, fd, clj-kondo, npm et gh installés par le développeur" {
+    environment posteDuDeveloppeur :: "babashka, CLI Clojure, zprint, fd, clj-kondo, shellcheck, npm et gh installés par le développeur" {
       node poste :: "Linux ou macOS" {
         deploy BibliothequeDeTaches replicas 1
       }

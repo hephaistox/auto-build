@@ -33,7 +33,7 @@ product "auto-build" {
     "Imposer une structure aux projets — chaque projet déclare ses répertoires, alias, ports et branches dans son bb.edn (ADR-002, alternative 2)"
     "Fournir des utilitaires d'exécution aux applications — auto-build est un outil de la chaîne d'intégration, pas du code d'application : aucune de ses fonctions n'est proposée à la réutilisation dans une application ou une bibliothèque, cela relève d'auto-core"
     "Partager un socle commun avec auto-core — leurs couches système et affichage se ressemblent parce que les deux sont écrits en Clojure ; les factoriser lierait les applications à leur outillage, et l'outillage à une bibliothèque qu'il construit"
-    "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
+    "Remplacer les outils de l'écosystème — auto-build pilote zprint, clj-kondo, Biome, html-validate, shellcheck, codox, shadow-cljs, git et gh, il ne les réimplémente pas (proposé)"
     "Fonctionner sous Windows — hors périmètre"
     "Servir des projets hors Hephaistox — la licence EPL-2.0 le permet, mais la chaîne suit les conventions du monorepo et rien n'y est fait pour d'autres projets"
   }
@@ -294,7 +294,7 @@ product "auto-build" {
 
   // Source : README (« Test, lint and format project code ») ; tasks/formatting, lint, clj-test, cljs-*-test ; bb.edn:bp ; workflows
   feature FEAT-003 "Vérification du code" {
-    summary "Formater avec zprint, linter avec clj-kondo, tester en Clojure et en ClojureScript, et tout enchaîner avant le push"
+    summary "Formater et linter le Clojure, le JavaScript, les styles, les pages et les scripts shell, tester en Clojure et en ClojureScript, et tout enchaîner avant le push"
     persona "Mainteneur d'une bibliothèque Hephaistox"
     value-proposition "Les mêmes règles de qualité dans tous les projets, vérifiées en local comme en CI"
     priority must
@@ -302,19 +302,21 @@ product "auto-build" {
     addresses "Vérifier un projet avant de le pousser"
     advances "Une seule chaîne pour tous les projets", "Aucune version publiée sans validation"
     non-goals {
-      "Choisir les règles de format ou de lint d'un projet — elles sont dans ses .zprintrc et configuration clj-kondo"
+      "Choisir les règles de format ou de lint d'un projet — elles sont dans ses .zprintrc et configuration clj-kondo ; pour les autres langages, auto-build en propose, que le projet peut remplacer"
     }
     stories {
       US-005 "En tant que mainteneur, je veux formater tout le projet d'une commande, afin de ne jamais discuter de format." {
         acceptance-criteria {
           AC-005-01 "Tous les fichiers .clj, .cljc, .cljs et .edn du projet sont reformatés"
           AC-005-02 "Si la configuration zprint du poste est absente ou ne cherche pas celle du projet, rien n'est formaté et la correction à faire est indiquée"
+          AC-005-03 "Le JavaScript, les styles, les pages et les scripts shell des dossiers déclarés par le projet sont reformatés aussi, sans que le projet choisisse ni installe d'outil"
         }
       }
       US-006 "En tant que mainteneur, je veux linter les répertoires de code de mon projet, afin de trouver les erreurs avant les tests." {
         acceptance-criteria {
           AC-006-01 "Les répertoires déclarés par le projet sont analysés et la tâche échoue si une erreur est trouvée"
           AC-006-02 "Avec -v, les informations de débogage du linter sont affichées"
+          AC-006-03 "Le JavaScript, les styles, les pages et les scripts shell des dossiers déclarés par le projet sont analysés aussi ; un défaut, ou un dossier absent, fait échouer la tâche"
         }
       }
       US-007 "En tant que mainteneur, je veux lancer mes tests Clojure et ClojureScript par alias, afin de tester tout ou partie du projet." {
