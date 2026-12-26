@@ -1,10 +1,11 @@
-(ns ^:long auto-build.tasks.ship-test
+(ns auto-build.tasks.ship-test
   (:require
    [auto-build.tasks.maintenance  :as maintenance]
    [auto-build.tasks.ship         :as sut]
-   [auto-build.tasks.ship-helpers :refer [green project remote-branches remote-log run-of ship]]
+   [auto-build.tasks.ship-helpers :as    ship-helpers
+                                  :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
-   [babashka.fs                   :as fs]
+   [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
 
 (deftest branch-name-test
@@ -48,52 +49,70 @@
     (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
 (deftest ship-test
-  (testing
-    "REQ-SHP-001 REQ-SHP-002 a tool: the work is one commit, validated on a branch, then on main"
-    (let [dir (project ["wip 1" "wip 2"])
-          {:keys [exit printed]} (ship dir {:kind :tool} green "-m" "Fonction A")]
-      (is (= 0 exit) @printed)
-      (is (= ["Fonction A" "tasks" "init"] (remote-log dir "main")))
-      (is (= #{"main" "la"} (remote-branches dir)) "The branch is deleted once main has the commit")
-      (testing "REQ-SHP-004 the gaps with the socle are told before the push"
-        (is (th/printed? printed :normalln "Gap: REQ-A-1")))))
-  (testing
-    "REQ-SHP-002 with --keep, the commits stay as they are ; REQ-SHP-007 a library stops there, a release candidate"
-    (let [dir (project ["A" "B"])
-          {:keys [exit gh]} (ship dir {:kind :library} green "--keep")]
-      (is (= 0 exit))
-      (is (empty? gh))
-      (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))))
-  (testing "REQ-SHP-001 the fast tests failing, nothing is pushed"
-    (let [dir (project ["A"] "false")
-          {:keys [exit]} (ship dir {:kind :library} green "-m" "A")]
-      (is (= 1 exit))
-      (is (= ["tasks" "init"] (remote-log dir "main")))))
-  (testing "REQ-SHP-001 changes not committed are not delivered"
-    (let [dir (project ["A"])]
-      (spit (str (fs/path dir "README.md")) "changed")
-      (is (= 1 (:exit (ship dir {:kind :library} green "-m" "A"))))
-      (is (= ["tasks" "init"] (remote-log dir "main")))))
-  (testing
-    "REQ-SHP-003 a check failing on GitHub, whatever the project, main does not move, the branch stays to be repaired"
-    (let [dir (project ["A"])
-          {:keys [exit printed]}
-          (ship dir {:kind :tool} [(run-of sut/validation "failure")] "-m" "A")]
-      (is (= 1 exit))
-      (is (th/printed? printed :errorln "GitHub refuses"))
-      (is (= ["tasks" "init"] (remote-log dir "main")))
-      (is (contains? (remote-branches dir) "ship/a"))))
-  (testing "REQ-SHP-003 a dependency not on its main yet, main does not move, the branch stays"
-    (let [dir (project ["A"])
-          {:keys [exit printed]} (with-redefs [maintenance/pins-in-delivery (constantly ['o/lib])]
-                                   (ship dir {:kind :library} green "-m" "A"))]
-      (is (= 1 exit))
-      (is (th/printed? printed :errorln "not on their main yet: o/lib"))
-      (is (= ["tasks" "init"] (remote-log dir "main")))
-      (is (contains? (remote-branches dir) "ship/a"))))
-  (testing "REQ-SHP-004 the gaps are looked for during the fast tests, not after"
-    (let
-      [wait
-       "sh -c 'i=0; until [ -f .git/checked ]; do i=$((i+1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done'"
-       dir (project ["A"] wait)]
-      (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "A")))))))
+  (let [la (fn [facts & args] (apply told sut/ship {:kind :tool} facts green args))
+        proposal "aaaaaaa1:refs/heads/ship/m"
+        to-main "aaaaaaa1:refs/heads/main"]
+    (testing "REQ-SHP-003 the commit is validated on its branch, then on main, its branch deleted"
+      (let [{:keys [exit asked]} (la facts "-m" "M")]
+        (is (= 0 exit))
+        (is (= [proposal to-main "ship/m"] (pushes asked)))))
+    (testing
+      "REQ-SHP-002 with --keep, the commits stay as they are ; REQ-SHP-007 a library stops there, a release candidate"
+      (let [{:keys [exit asked]} (told sut/ship
+                                       {:kind :library}
+                                       (assoc facts :commits ["aaaaaaa1" "a0"])
+                                       green
+                                       "--keep")]
+        (is (= 0 exit))
+        (is (not-any? #{"reset" "commit" "gh" "tag"} (mapcat #(take 2 %) asked)))))
+    (testing "REQ-SHP-001 REQ-SHP-004 nothing is pushed, the tests not even run when it is useless"
+      (doseq [[why facts told-text tested?]
+              [["the fast tests fail" {:bp? false} "`bb bp` fails" true]
+               ["changes not committed" {:changes " M README.md"} "not committed" false]
+               ["not on a branch" {:current ""} "Not on a branch" false]
+               ["the work is behind" {:commits []} "behind origin/main" false]]]
+        (let [{:keys [exit asked printed]} (la (merge ship-helpers/facts facts) "-m" "M")]
+          (is (= 1 exit) why)
+          (is (empty? (pushes asked)) why)
+          (is (th/printed? printed :errorln told-text) why)
+          (is (= tested? (boolean (some #{["bb" "bp"]} asked))) why))))
+    (testing "REQ-SHP-009 a secret stops the delivery before any push, and is not printed"
+      (let [token (str "ghp_" (str/join (repeat 36 "a")))
+            diff
+            (str "diff --git a/conf.edn b/conf.edn\n--- /dev/null\n+++ b/conf.edn\n@@ -0,0 +1 @@\n+"
+                 token)]
+        (doseq [kind [:library :tool :site :application]]
+          (let [{:keys [exit asked printed]}
+                (told sut/ship {:kind kind} (assoc facts :diff diff) green "-m" "M")]
+            (is (= 1 exit) kind)
+            (is (empty? (pushes asked)) kind)
+            (is (th/printed? printed :errorln "GitHub token in conf.edn") kind)
+            (is (not (str/includes? (pr-str @printed) token)) kind)))))
+    (testing
+      "REQ-SHP-003 a check failing on GitHub, main does not move, the branch stays to be repaired"
+      (let [{:keys [exit asked printed]}
+            (told sut/ship {:kind :tool} facts [(run-of sut/validation "failure")] "-m" "M")]
+        (is (= 1 exit))
+        (is (= [proposal] (pushes asked)))
+        (is (th/printed? printed :errorln "GitHub refuses"))))
+    (testing "REQ-SHP-003 a dependency not on its main yet, main does not move, the branch stays"
+      (let [{:keys [exit asked printed]}
+            (with-redefs [maintenance/pins-in-delivery (constantly ['o/lib])] (la facts "-m" "M"))]
+        (is (= 1 exit))
+        (is (= [proposal] (pushes asked)))
+        (is (th/printed? printed :errorln "not on their main yet: o/lib"))))
+    (testing "REQ-SHP-003 the remote branch of the work is deleted, unless it holds other commits"
+      (doseq [[remote deleted?] {"aaaaaaa1" true
+                                 "ccccccc1" false}]
+        (let [{:keys [exit asked]} (la (-> facts
+                                           (assoc :current "ecran")
+                                           (assoc-in [:refs "origin/ecran"] remote))
+                                       "-m"
+                                       "M")]
+          (is (= 0 exit))
+          (is (= deleted? (boolean (some #{"ecran"} (pushes asked)))) remote)))))
+  (testing "A wrong use ends with 2"
+    (doseq [[kind args] {:tool ["1.2.3" "-m" "M"]
+                         :library []
+                         :site ["--unknown"]}]
+      (is (= 2 (:exit (apply told sut/ship {:kind kind} facts [] args)))))))

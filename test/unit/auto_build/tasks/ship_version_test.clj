@@ -1,11 +1,10 @@
-(ns ^:long auto-build.tasks.ship-version-test
+(ns auto-build.tasks.ship-version-test
   (:require
    [auto-build.tasks.deploy       :as build-deploy]
    [auto-build.tasks.ship         :as sut]
-   [auto-build.tasks.ship-helpers :refer [green project run-of run-task]]
+   [auto-build.tasks.ship-helpers :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
-   [cheshire.core                 :as json]
    [clojure.test                  :refer [deftest is testing]]))
 
 (deftest usage-test
@@ -23,107 +22,109 @@
 
 (deftest local-task-test
   (testing "REQ-SHP-011 the task starting a site is `local`, or `try` where it is not renamed yet"
-    (let [dir (project [])]
-      (is (= "local" (#'sut/local-task dir)))
-      (spit (str (fs/path dir "bb.edn")) "{:tasks {try (shell \"true\")}}")
-      (is (= "try" (#'sut/local-task dir))))))
+    (let [dir (th/temp-dir)]
+      (doseq [task ["local" "try"]]
+        (spit (str (fs/path dir "bb.edn")) (str "{:tasks {" task " (shell \"true\")}}"))
+        (is (= task (#'sut/local-task dir)))))))
 
-(defn- remote-tags [dir] (th/git (th/remote-of dir) "tag" "-l"))
+(def tried
+  "What git says of a commit already on main."
+  (assoc-in facts [:refs "origin/main"] "aaaaaaa1"))
 
 (deftest promote-tool-test
-  (let [dir (project [])
-        tried (first (th/git dir "rev-parse" "HEAD"))
-        promote #(apply run-task sut/promote dir {:kind :tool} %1 %&)]
-    (testing "REQ-SHP-005 a commit not validated, or that GitHub refuses, gets no tag"
-      (doseq [runs [[] [(run-of sut/validation "failure")] [(run-of sut/validation nil)]]]
-        (is (= 1 (:exit (promote runs "1.0.0"))) runs)
-        (is (empty? (remote-tags dir)))))
-    (testing "REQ-SHP-005 a tag that GitHub refuses does not stay on the computer"
-      (let [hook (fs/path (th/remote-of dir) "hooks" "pre-receive")]
-        (spit (str hook) "#!/bin/sh\nexit 1\n")
-        (fs/set-posix-file-permissions hook "rwxr-xr-x")
-        (is (= 1 (:exit (promote green "1.0.0"))))
-        (is (empty? (th/git dir "tag" "-l")))
-        (fs/delete hook)))
+  (let [promote (partial told sut/promote {:kind :tool})
+        tag? (fn [asked] (some #(= ["git" "tag" "-a"] (take 3 %)) asked))]
+    (testing "REQ-SHP-005 a tool gets its tag, nothing else being started"
+      (let [{:keys [exit asked]} (promote tried green "1.0.0")]
+        (is (= 0 exit))
+        (is (tag? asked))
+        (is (= ["refs/tags/1.0.0"] (pushes asked)))
+        (is (not-any? #(= "gh" (first %)) asked))))
     (testing
-      "REQ-SHP-005 the tag of a tool is put on the commit tried, on main, nothing else being started"
-      (let [{:keys [exit gh printed]} (promote green "1.0.0")]
-        (is (= 0 exit) @printed)
-        (is (empty? gh))
-        (is (= [tried] (th/git (th/remote-of dir) "rev-parse" "1.0.0^{commit}")))
-        (is (= ["Version 1.0.0"] (th/git dir "tag" "-l" "--format=%(contents:subject)" "1.0.0")))))
-    (testing "REQ-SHP-005 a number already taken is refused"
-      (is (= 1 (:exit (promote green "1.0.0")))))
-    (testing "REQ-SHP-005 a commit that is not on main is refused"
-      (th/git dir "commit" "-q" "--allow-empty" "-m" "not delivered")
-      (let [{:keys [exit printed]} (promote green "1.0.1")]
-        (is (= 1 exit))
-        (is (th/printed? printed :errorln "is not on main"))
-        (is (= ["1.0.0"] (remote-tags dir)))))))
+      "REQ-SHP-005 a commit not validated or not on main, or a number already taken, gets no tag"
+      (doseq [[facts runs told-text]
+              [[tried [] "is not validated"]
+               [tried [(run-of sut/validation "failure")] "is not validated"]
+               [tried [(run-of sut/validation nil)] "is not validated"]
+               [(assoc tried :tags ["1.0.0"]) green "exists already"]
+               [(assoc facts :not-ancestors #{["aaaaaaa1" "origin/main"]}) green "is not on main"]]]
+        (let [{:keys [exit asked printed]} (promote facts runs "1.0.0")]
+          (is (= 1 exit) told-text)
+          (is (th/printed? printed :errorln told-text))
+          (is (not (tag? asked)) told-text)
+          (is (empty? (pushes asked)) told-text))))))
 
 (deftest promote-library-test
-  (let [dir (project [])
-        sha (first (th/git dir "rev-parse" "HEAD"))
-        promote (fn [progress]
+  (let [promote (fn [progress]
                   (let [dispatched (atom [])]
                     (with-redefs [build-deploy/read-trial-progress
-                                  (fn [_ asked] (is (= sha asked)) progress)
+                                  (fn [_ asked] (is (= "aaaaaaa1" asked)) progress)
                                   sut/dispatch! (fn [_ _ & args]
                                                   (swap! dispatched conj (vec args)))]
-                      (assoc (run-task sut/promote dir {:kind :library} green "1.0.0" "-m" "M")
+                      (assoc (told sut/promote {:kind :library} tried green "1.0.0" "-m" "M")
                              :dispatched
                              @dispatched))))]
     (testing
       "REQ-SHP-007 refused while a consumer has not tried the commit, or not in production, each named"
-      (doseq [[progress told] [[{:untried ["o/app does not pin it on its la"]
-                                 :to-promote []}
-                                "o/app does not pin it on its la"]
-                               [{:untried []
-                                 :to-promote ["o/app"]}
-                                "not in production yet: o/app"]]]
+      (doseq [[progress told-text] [[{:untried ["o/app does not pin it on its la"]
+                                      :to-promote []}
+                                     "o/app does not pin it on its la"]
+                                    [{:untried []
+                                      :to-promote ["o/app"]}
+                                     "not in production yet: o/app"]]]
         (let [{:keys [exit printed dispatched]} (promote progress)]
           (is (= 1 exit))
           (is (empty? dispatched))
-          (is (th/printed? printed :errorln told)))))
+          (is (th/printed? printed :errorln told-text)))))
     (testing "REQ-SHP-005 then the workflow « Release » publishes the very commit"
-      (let [{:keys [exit dispatched]} (promote {:untried []
-                                                :to-promote []})]
+      (let [{:keys [exit dispatched asked]} (promote {:untried []
+                                                      :to-promote []})]
         (is (= 0 exit))
         (is (= [["release.yml"
                  "main"
                  {:tag "1.0.0"
                   :message "M"
-                  :commit sha}]]
+                  :commit "aaaaaaa1"}]]
                dispatched))
-        (is (empty? (remote-tags dir)) "the chain tags it, not the computer")))))
+        (is (empty? (pushes asked)) "the chain tags it, not the computer")))))
+
+(deftest promote-site-test
+  (let [promote #(told sut/promote
+                       {:kind :site
+                        :deploy "Deploy"}
+                       %
+                       (conj green (run-of "Deploy" "success")))]
+    (testing "REQ-SHP-011 a commit never validated is not put online"
+      (let [{:keys [exit asked printed]} (promote facts)]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "not validated"))
+        (is (empty? (pushes asked)))))
+    (testing "REQ-SHP-011 main moved since the trial: the site is to be tried again"
+      (let [{:keys [exit asked printed]}
+            (promote
+             (assoc facts :proposed ["ship/concert"] :not-ancestors #{["origin/main" "aaaaaaa1"]}))]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "bb la"))
+        (is (empty? (pushes asked)))))))
 
 (deftest promote-again-test
   (testing "REQ-SHP-008 a commit on main whose deployment failed is deployed again, and followed"
-    (doseq [kind [:site :application]]
-      (let [dir (project [])
-            conclusion (atom "failure")
-            gh (atom [])
-            sh sut/sh
-            promote #(with-redefs [sut/pause-ms 0
-                                   sut/sh (fn [d & [cmd & args :as all]]
-                                            (if (= "gh" cmd)
-                                              (do (when (= "rerun" (second args))
-                                                    (swap! gh conj (vec args))
-                                                    (reset! conclusion "success"))
-                                                  {:ok? true
-                                                   :out (json/generate-string
-                                                         [(assoc (run-of "Deploy" @conclusion)
-                                                                 :databaseId
-                                                                 7)])
-                                                   :err ""})
-                                              (apply sh d all)))]
-                       (sut/promote! (th/recording-printers (atom []))
-                                     dir
-                                     {:kind kind
-                                      :checks [sut/validation]
-                                      :deploy "Deploy"}))]
-        (promote)
-        (is (= [["run" "rerun" "7"]] @gh) kind)
-        (testing "a deployment that succeeded is left as it is"
-          (promote)
-          (is (= 1 (count @gh)) kind))))))
+    (doseq [kind [:site :application]
+            [conclusion reruns] {"failure" [["gh" "run" "rerun" "7"]]
+                                 "success" []}]
+      (let [deployments (atom conclusion)
+            {:keys [exit asked]}
+            (with-redefs [sut/runs-of (fn [& _]
+                                        (let [run
+                                              (assoc (run-of "Deploy" @deployments) :databaseId 7)]
+                                          ;; the one run again succeeds
+                                          (reset! deployments "success")
+                                          [run]))]
+              (told sut/promote
+                    {:kind kind
+                     :deploy "Deploy"}
+                    (assoc-in tried [:refs "origin/la"] "aaaaaaa1")
+                    []))]
+        (is (= 0 exit) [kind conclusion])
+        (is (= reruns (filter #(= ["gh" "run" "rerun"] (take 3 %)) asked)) [kind conclusion])
+        (is (empty? (pushes asked)) [kind conclusion])))))

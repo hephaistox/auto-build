@@ -1,5 +1,6 @@
 (ns auto-build.tasks.ship-helpers
-  "What the tests of `bb la` share: a project to deliver, GitHub answering what the test says."
+  "What the tests of `bb la` and `bb prod` share. What they decide is tested on [[told]] answers of git and GitHub, no
+  process being started; that git does what they ask, once for each path, on a real [[project]]."
   (:require
    [auto-build.tasks.ship   :as sut]
    [auto-build.test-helpers :as th]
@@ -26,7 +27,7 @@
      (spit (str (fs/path dir "bb.edn"))
            (pr-str {:tasks {'bp (list 'shell bp)
                             'deps-check
-                            ;; the marker lets `bp` wait for it, see `ship-test`
+                            ;; the marker lets `bp` wait for it, see `delivery-test`
                             (list 'do (list 'spit ".git/checked" "") (list 'println "Gap: REQ-A-1"))
                             'local (list 'spit ".git/tried" "")}}))
      (th/git dir "add" "-A")
@@ -86,3 +87,100 @@
   "The names of the remote branches."
   [dir]
   (set (map #(str/replace % #".*refs/heads/" "") (th/git dir "ls-remote" "--heads" "origin"))))
+
+(defn commit-on-remote!
+  "A commit of another developer, adding the file `message`, on the remote `branch` of `dir`, which does not know it
+  yet."
+  [dir branch message]
+  (let [remote (th/remote-of dir)
+        out #(first (apply th/git remote %&))]
+    (th/git remote "read-tree" branch)
+    (th/git remote
+            "update-index" "--add"
+            "--cacheinfo" (str "100644," (out "rev-parse" (str branch ":README.md")) "," message))
+    (th/git remote
+            "update-ref"
+            (str "refs/heads/" branch)
+            (out "-c" "user.name=o"
+                 "-c" "user.email=o@x"
+                 "commit-tree" (out "write-tree")
+                 "-p" branch
+                 "-m" message))))
+
+(def facts
+  "A work of one commit on main, the remote not having moved: what git and the project say of it in [[told]]."
+  {:current "main"
+   :changes ""
+   :refs {"HEAD" "aaaaaaa1"
+          "origin/main" "bbbbbbb1"
+          "origin/la" "bbbbbbb1"}
+   :commits ["aaaaaaa1"]
+   ;; the pairs git merge-base --is-ancestor denies
+   :not-ancestors #{}
+   :diff ""
+   :tags []
+   ;; the branches of the remote proposing the current commit
+   :proposed []
+   ;; what `bb bp` and `bb deps-check` answer
+   :bp? true
+   :deps-check {:ok? true
+                :out ""
+                :err ""}})
+
+(defn- git-answer
+  "What git answers to `args` along `facts`. A question it does not know fails the test, rather than being supposed
+  answered."
+  [{:keys [current changes refs commits not-ancestors diff tags proposed]} [cmd & args]]
+  (let [ok (fn [out]
+             {:ok? true
+              :out out
+              :err ""})]
+    (case cmd
+      "status" (ok changes)
+      "branch" (ok (if (= ["--show-current"] args) current ""))
+      "rev-parse" (if-let [sha (refs (last args))]
+                    (ok sha)
+                    {:ok? false
+                     :out ""
+                     :err "unknown revision"})
+      "rev-list" (ok (str/join "\n" commits))
+      "merge-base" (assoc (ok "") :ok? (not (contains? not-ancestors (vec (rest args)))))
+      "log" (ok (if (= "-p" (first args)) diff "M"))
+      "for-each-ref" (ok (str/join "\n" proposed))
+      "tag" (ok (if (= "-l" (first args)) (str/join "\n" (filter #{(second args)} tags)) ""))
+      ("add" "commit" "fetch" "merge" "push" "rebase" "reset" "switch") (ok "")
+      (throw (ex-info "A git command the test does not know" {:args (cons cmd args)})))))
+
+(defn told
+  "Runs `task`, `sut/ship` or `sut/promote`, along `path`, git and the project answering the `facts` and GitHub the
+  `runs`, on every branch; no process is started. Returns `{:exit :printed :asked}`, the last one the commands, but the
+  readings of the runs."
+  [task path facts runs & cli-args]
+  (let [printed (atom [])
+        asked (atom [])
+        branches (concat ["main" "la" "ship/m" (str "ship/" (:current facts))] (:proposed facts))]
+    (with-redefs [sut/pause-ms 0
+                  sut/run-bb (fn [_ & args] (swap! asked conj (into ["bb"] args)) (:bp? facts))
+                  sut/sh (fn [_ & args]
+                           (let [[cmd & args] (remove map? args)
+                                 runs? (= ["gh" "run" "list"] (into [cmd] (take 2 args)))]
+                             (when-not runs? (swap! asked conj (into [cmd] args)))
+                             (case cmd
+                               "git" (git-answer facts args)
+                               "bb" (:deps-check facts)
+                               "gh" {:ok? true
+                                     :out (if runs?
+                                            (json/generate-string (for [r runs
+                                                                        b (distinct branches)]
+                                                                    (assoc r :headBranch b)))
+                                            "")
+                                     :err ""})))]
+      (binding [*command-line-args* cli-args]
+        {:exit (task (th/recording-printers printed) (:dir facts ".") path)
+         :printed printed
+         :asked @asked}))))
+
+(defn pushes
+  "What was pushed among the commands `asked`: the last word of each, `branch` for a deletion, `<sha>:<ref>` else."
+  [asked]
+  (map last (filter #(= ["git" "push"] (take 2 %)) asked)))

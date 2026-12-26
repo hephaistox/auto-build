@@ -1,12 +1,38 @@
 (ns ^:long auto-build.tasks.ship-branches-test
+  "The paths of `bb la` and `bb prod` on a real git, each once: what they decide is in `ship-test` and
+  `ship-version-test`."
   (:require
    [auto-build.tasks.ship         :as sut]
-   [auto-build.tasks.ship-helpers :refer
-                                  [green project remote-branches remote-log run-of run-task ship]]
+   [auto-build.tasks.ship-helpers :refer [commit-on-remote!
+                                          green
+                                          project
+                                          remote-branches
+                                          remote-log
+                                          run-of
+                                          run-task
+                                          ship]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
    [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
+
+(deftest delivery-test
+  (testing
+    "REQ-SHP-001 REQ-SHP-002 the work is one commit, put on top of a main that moved, validated on a branch, then on main"
+    (let
+      [wait
+       "sh -c 'i=0; until [ -f .git/checked ]; do i=$((i+1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done'"
+       dir (project ["wip 1" "wip 2"] wait)]
+      (commit-on-remote! dir "main" "other")
+      (let [{:keys [exit printed]} (ship dir {:kind :tool} green "-m" "Fonction A")]
+        (is (= 0 exit) @printed)
+        (is (= ["Fonction A" "other" "tasks" "init"] (remote-log dir "main")))
+        (is (fs/exists? (fs/path dir "other")) "The work of the other developer is kept")
+        (is (= #{"main" "la"} (remote-branches dir))
+            "The branch is deleted once main has the commit")
+        (testing
+          "REQ-SHP-004 the gaps with the socle are looked for during the fast tests, which wait for them here"
+          (is (th/printed? printed :normalln "Gap: REQ-A-1")))))))
 
 (deftest branches-test
   (testing "REQ-SHP-006 an application: a pull request, then la, never main"
@@ -23,86 +49,37 @@
         (is (= ["tasks" "init"] (remote-log dir "main")))
         (is (= ["la"] (th/git dir "branch" "--show-current")))
         (testing "REQ-SHP-003 the branch of the work and the one proposing it are deleted"
-          (is (= #{"main" "la"} (remote-branches dir)))))))
-  (testing "REQ-SHP-003 a remote branch holding other commits than the work delivered stays"
-    (let [dir (project [])]
-      (th/git dir "switch" "-q" "-c" "ecran" "origin/la")
-      (th/git dir "commit" "-q" "--allow-empty" "-m" "of another")
-      (th/git dir "push" "-q" "origin" "ecran")
-      (th/git dir "reset" "-q" "--hard" "origin/la")
-      (spit (str (fs/path dir "a.txt")) "a")
-      (th/git dir "add" "-A")
-      (th/git dir "commit" "-q" "-m" "wip")
-      (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "Écran"))))
-      (is (= #{"main" "la" "ecran"} (remote-branches dir)))))
-  (testing "REQ-SHP-001 the work is put on top of a branch that moved"
-    (let [dir (project ["A"])
-          other (str (fs/path (th/temp-dir) "other"))]
-      (th/git "." "clone" "-q" (th/remote-of dir) other)
-      (th/git other
-              "-c"
-              "user.name=o" "-c"
-              "user.email=o@x" "commit"
-              "-q" "--allow-empty"
-              "-m" "other")
-      (th/git other "push" "-q" "origin" "main")
-      (is (= 0 (:exit (ship dir {:kind :tool} green "-m" "A"))))
-      (is (= ["A" "other" "tasks" "init"] (remote-log dir "main")))))
-  (testing "A wrong use ends with 2"
-    (doseq [[kind args] {:tool ["1.2.3" "-m" "M"]
-                         :library []
-                         :site ["--unknown"]}]
-      (is (= 2 (:exit (apply ship "." {:kind kind} [] args)))))))
+          (is (= #{"main" "la"} (remote-branches dir))))))))
 
 (deftest site-test
   (let [path {:kind :site
               :deploy "Deploy"}
-        runs (conj green (run-of "Deploy" "success"))
-        promote #(run-task sut/promote % path runs)]
+        dir (project ["A"])]
     (testing "REQ-SHP-011 a site is validated, then started on the computer, main untouched"
-      (let [dir (project ["A" "B"])
-            {:keys [exit printed]} (ship dir path green "-m" "Concert")]
+      (let [{:keys [exit printed]} (ship dir path green "-m" "Concert")]
         (is (= 0 exit))
         (is (= ["tasks" "init"] (remote-log dir "main")))
         (is (= #{"main" "la" "ship/concert"} (remote-branches dir)))
         (is (fs/exists? (fs/path dir ".git" "tried")))
-        (is (th/printed? printed :normalln "bb prod"))
-        (testing
-          "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
-          (is (= 0 (:exit (promote dir))))
-          (is (= ["Concert" "tasks" "init"] (remote-log dir "main")))
-          (is (= #{"main" "la"} (remote-branches dir))))))
-    (testing "REQ-SHP-011 a commit never validated is not put online"
-      (let [dir (project ["A"])]
-        (is (= 1 (:exit (promote dir))))
-        (is (= ["tasks" "init"] (remote-log dir "main")))))
-    (testing "REQ-SHP-011 main moved since the trial: the site is to be tried again"
-      (let [dir (project ["A"])]
-        (ship dir path green "-m" "Concert")
-        (th/git dir "switch" "-q" "-c" "other" "origin/main")
-        (th/git dir "commit" "-q" "--allow-empty" "-m" "other")
-        (th/git dir "push" "-q" "origin" "other:main")
-        (th/git dir "switch" "-q" "main")
-        (let [{:keys [exit printed]} (promote dir)]
-          (is (= 1 exit))
-          (is (th/printed? printed :errorln "bb la"))
-          (is (= ["other" "tasks" "init"] (remote-log dir "main"))))))))
+        (is (th/printed? printed :normalln "bb prod"))))
+    (testing "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
+      (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success"))))))
+      (is (= ["Concert" "tasks" "init"] (remote-log dir "main")))
+      (is (= #{"main" "la"} (remote-branches dir))))))
 
 (deftest secret-test
   (testing
-    "REQ-SHP-009 REQ-NFR-007 a secret in the commits stops the delivery before any push, and is not printed"
-    (doseq [kind [:library :tool]
-            :let [dir (project ["A"])
-                  token (str "ghp_" (str/join (repeat 36 "a")))]]
+    "REQ-SHP-009 REQ-NFR-007 a secret is found in what git says of the commits, its file told"
+    (let [dir (th/git-repo)
+          [base] (th/git dir "rev-parse" "HEAD")
+          token (str "ghp_" (str/join (repeat 36 "a")))]
       (spit (str (fs/path dir "conf.edn")) (pr-str {:token token}))
       (th/git dir "add" "-A")
       (th/git dir "commit" "-q" "-m" "conf")
-      (let [{:keys [exit printed]} (ship dir {:kind kind} green "-m" "A")]
-        (is (= 1 exit))
-        (is (th/printed? printed :errorln "GitHub token in conf.edn"))
-        (is (not (str/includes? (pr-str @printed) token)))
-        (is (= ["tasks" "init"] (remote-log dir "main")))
-        (is (= #{"main" "la"} (remote-branches dir)))))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                            #"GitHub token in conf.edn"
+                            (sut/refuse-secrets! dir base "HEAD")))
+      (is (nil? (sut/refuse-secrets! dir "HEAD" "HEAD"))))))
 
 (deftest refused-push-test
   (testing "REQ-SHP-010 a push refused while the branch did not move ends at once, with the answer"
@@ -118,3 +95,24 @@
         (is (th/printed? printed :errorln "not allowed here"))
         (is (not (th/printed? printed :normalln "moved meanwhile")))
         (is (contains? (remote-branches dir) "ship/a"))))))
+
+(deftest tag-test
+  (let [dir (th/git-repo true)
+        remote (th/remote-of dir)
+        [tried] (th/git dir "rev-parse" "HEAD")
+        promote #(:exit (run-task sut/promote dir {:kind :tool} green "1.0.0"))]
+    ;; its checks ran on the branch that proposed it
+    (th/git remote "update-ref" "refs/heads/ship/tried" tried)
+    (commit-on-remote! dir "main" "next")
+    (testing "REQ-SHP-005 a tag that GitHub refuses does not stay on the computer"
+      (let [hook (fs/path remote "hooks" "pre-receive")]
+        (fs/create-dirs (fs/parent hook))
+        (spit (str hook) "#!/bin/sh\nexit 1\n")
+        (fs/set-posix-file-permissions hook "rwxr-xr-x")
+        (is (= 1 (promote)))
+        (is (empty? (th/git dir "tag" "-l")))
+        (fs/delete hook)))
+    (testing "REQ-SHP-005 the tag of a tool is put on the commit tried, though main went further"
+      (is (= 0 (promote)))
+      (is (= [tried] (th/git remote "rev-parse" "1.0.0^{commit}")))
+      (is (= ["Version 1.0.0"] (th/git dir "tag" "-l" "--format=%(contents:subject)" "1.0.0"))))))

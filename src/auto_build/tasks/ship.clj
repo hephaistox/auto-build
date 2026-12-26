@@ -376,7 +376,7 @@
                 target
                 "is not moved: it is in use elsewhere, or has its own commits"))))
 
-(defn- run-bb
+(defn run-bb
   "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
   [dir & args]
   (zero? (:exit (apply p/shell
@@ -540,10 +540,7 @@
         (subtitle "Fast tests: bb bp")
         (let [;; it only warns: read during the tests, not to wait for it
               checked (future (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check"))]
-          (when-not (zero? (:exit (p/shell {:dir (str dir)
-                                            :continue true}
-                                           "bb bp")))
-            (stop! "`bb bp` fails, nothing is pushed"))
+          (when-not (run-bb dir "bp") (stop! "`bb bp` fails, nothing is pushed"))
           (warn-socle! printers @checked))
         (let [sha (gather! dir base message keep?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
