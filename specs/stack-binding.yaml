@@ -71,7 +71,7 @@ replPropose:
 chaineCI:
   - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", bloque: oui, exigences: "REQ-NFR-009" }
   - { etape: controles,       outil: "bb gha : format, lint, bb-test, deps-used, resources", bloque: oui, exigences: "REQ-QUA-013, REQ-SOC-002, socle:REQ-DPT-001" }
-  - { etape: testsLongs,      outil: "bb test-long, « Long tests », à chaque arrivée sur main et chaque semaine", bloque: non, exigences: "REQ-QUA-014" }
+  - { etape: testsLongs,      outil: "bb test-long, « Long tests », à chaque arrivée sur la branche d'intégration et chaque semaine", bloque: non, exigences: "REQ-QUA-014" }
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque commit validé sur main ou à la demande)
 chaineDocumentation:

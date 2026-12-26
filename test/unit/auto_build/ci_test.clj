@@ -22,8 +22,16 @@
   (testing
     "REQ-QUA-014 the long tests are run on main and once a week, by their own workflow, that nothing waits for"
     (is (includes-all? (workflow "long_tests.yml")
-                       ["  push:\n    branches: [main]\n" "cron: '0 7 * * 1'" "bb test-long"]))
+                       ["  push:\n    branches: [main, la]\n"
+                        "github.ref_name == github.event.repository.default_branch"
+                        "cron: '0 7 * * 1'"
+                        "bb test-long"]))
     (is (not (includes-all? (workflow "commit_validation.yml") ["test-long"]))))
+  (testing "REQ-QUA-014 the browser and Node.js are installed for a project that has them only"
+    (is (includes-all? (workflow "long_tests.yml")
+                       ["if: hashFiles('package-lock.json') != ''"
+                        "if: env.CHROME_VERSION != ''"
+                        "echo \"$CHROME_SHA256  $RUNNER_TEMP/chrome.zip\" | sha256sum -c"])))
   (testing "REQ-MNT-031 the chain can read whether the commit is validated already"
     (is (includes-all? (workflow "commit_validation.yml")
                        ["actions: read" "GH_TOKEN: ${{ github.token }}" "fetch-depth: 0"]))))
@@ -87,8 +95,9 @@
     (testing
       "REQ-SOC-002 a check that GitHub holds, for a pull request opened by a workflow, is no result: it is started by hand"
       (is (str/includes? script "select(.conclusion != \"action_required\")")))
-    (testing "REQ-SOC-002 what follows a commit, documentation or deployment, is started by hand"
-      (is (str/includes? script "for w in documentation docs deploy_prod")))))
+    (testing
+      "REQ-SOC-002 REQ-QUA-014 what follows a commit, documentation, deployment or long tests, is started by hand"
+      (is (str/includes? script "for w in documentation docs deploy_prod long_tests")))))
 
 (def ^:private workflows
   ["commit_validation.yml"

@@ -372,7 +372,7 @@ requirements "Qualité du code" scoped-to Qualite {
     source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-23 et du 2026-12-24 ; code : src/auto_build/tasks/gha.clj:gha, .github/workflows/commit_validation.yml"
     :: "Le workflow « Commit validation » ne lance que bb gha : on refait sur le poste, à l'identique, ce que fait
         GitHub pour un commit, quels que soient les fichiers touchés. Un nouveau contrôle s'ajoute dans le bb gha du
-        projet, jamais dans le workflow. Un test peut être décalé hors du commit, dans un autre workflow (REQ-QUA-014).
+        projet, jamais dans le workflow. Un test long peut en sortir, pour un autre workflow (REQ-QUA-014).
         Ses parties, quand il en a, tournent côte à côte dans la chaîne (bb gha <partie>) et l'une après l'autre sur le
         poste"
     "Quand un développeur ou la chaîne lance tous les tests d'un commit, auto-build doit vérifier que le formatage ne
@@ -381,14 +381,20 @@ requirements "Qualité du code" scoped-to Qualite {
 
   REQ-QUA-014 "Tests longs hors du chemin critique" : event-driven
     depends-on REQ-QUA-012
-    source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-24 et du 2026-12-26 ; code : src/auto_build/tasks/bb_test.clj:long?, src/auto_build/tasks/bb_test.clj:bb-test, .github/workflows/long_tests.yml"
-    :: "Le comportement de git est acquis : les tests d'un commit vérifient ce qu'auto-build décide et ce qu'il demande à
-        git, sur des réponses décrites, sans le lancer. Un test long (^:long dans son espace de noms) l'essaie pour de
-        vrai, une fois par parcours. « Long tests » les lance tous à chaque arrivée sur main, à côté de la livraison,
-        qui ne les attend pas, et une fois par semaine : ce qui change hors du dépôt est vu. Un défaut que seul un vrai
-        git montre est donc connu juste après l'arrivée sur main. bb test-long les lance sur le poste"
-    "Quand un développeur ou la chaîne lance les tests d'un commit, auto-build doit nommer les tests longs sans les lancer,
-     et la chaîne doit les lancer à part, à chaque arrivée sur main et une fois par semaine."
+    source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-24 et du 2026-12-26 ; code : src/auto_build/tasks/bb_test.clj:long?, src/auto_build/tasks/bb_test.clj:bb-test, src/auto_build/tasks/gha.clj:test-long, .github/workflows/long_tests.yml, .github/scripts/integrate.sh"
+    :: "Chaque projet désigne ses tests longs dans son bb.edn : bb gha les nomme, bb test-long les lance, sur le poste
+        comme dans « Long tests », workflow copié par bb copy, qui installe Node.js et Chrome pour le projet qui les
+        déclare. Un projet dont les tests demandent autre chose, un serveur par exemple, écrit le sien. La branche
+        d'intégration est celle par défaut du dépôt : la pour une application, main sinon. Quand une mise à jour
+        automatique la fait avancer, « Long tests » est lancé à la main, comme la documentation (REQ-SOC-002).
+        Pour auto-build, le comportement de git est acquis : les tests d'un commit vérifient ce qu'auto-build décide
+        et ce qu'il demande à git, sur des réponses décrites, sans le lancer. Un test long (^:long dans son espace de
+        noms) l'essaie pour de vrai, une fois par parcours. « Long tests » les lance tous à chaque arrivée, à côté de
+        la livraison, qui ne les attend pas, et une fois par semaine : ce qui change hors du dépôt est vu. Un défaut
+        que seul un vrai git montre est donc connu juste après l'arrivée sur main"
+    "Quand un développeur ou la chaîne lance les tests d'un commit, auto-build doit nommer les tests que le projet désigne
+     comme longs sans les lancer, et la chaîne doit les lancer à part, par une seule tâche, à chaque arrivée sur la branche
+     d'intégration et une fois par semaine."
     priority should
 }
 

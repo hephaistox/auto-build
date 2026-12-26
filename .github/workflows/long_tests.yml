@@ -1,15 +1,21 @@
 name: Long tests
-# Runs `bb test-long`: our commands on a real git and a real Clojure, which « Commit validation » takes for granted
-# (REQ-QUA-014). On main, beside the delivery, that it does not hold back, and once a week, to catch what changes outside
-# the repository: the runner, git, GitHub.
+# Shared by the hephaistox projects that have long tests, copied from auto-build by `bb copy`.
+# Runs `bb test-long`, and nothing else: the tests the project takes out of « Commit validation », whose `bb gha` names
+# them (auto-build:REQ-QUA-014, socle:REQ-DPT-001). At each arrival on the integration branch, the default one (main, la
+# for an application), beside the delivery, that it does not hold back, and once a week, to catch what changes outside the
+# repository: the runner, git, GitHub, the browser.
+# Node.js and the npm packages are installed for a project that has a package-lock.json, Chrome for one that fixes
+# CHROME_VERSION and CHROME_SHA256 in .github/tool-versions.env: its path is in $CHROME.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, la]
   schedule:
     - cron: '0 7 * * 1'
 jobs:
   long-tests:
+    # main of an application only receives what la already had
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -23,7 +29,7 @@ jobs:
         run: grep -E '^[A-Z0-9_]+=' .github/tool-versions.env >> "$GITHUB_ENV"
       - name: Cache clojure dependencies
         # Restored before the first bb or clojure call, so a run does not depend on Maven Central and
-        # GitHub answering: both refuse robots with 429 at times (REQ-NFR-009, socle:REQ-CHD-011)
+        # GitHub answering: both refuse robots with 429 at times (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -43,9 +49,41 @@ jobs:
         with:
           cli: ${{ env.CLOJURE_CLI_VERSION }}
           bb: ${{ env.BB_VERSION }}
+      - name: Install Node.js
+        if: hashFiles('package-lock.json') != ''
+        # At the fixed version, not the one of the runner (socle:REQ-CHD-012)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install the npm packages
+        if: hashFiles('package-lock.json') != ''
+        # Those of package-lock.json; a refused download is tried again 30 then 60 s later (auto-build:REQ-NFR-009,
+        # socle:REQ-CHD-011)
+        run: |
+          for attempt in 1 2 3; do
+            npm ci --no-audit --no-fund && exit 0
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::The npm packages could not be fetched, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+      - name: Install Chrome
+        if: env.CHROME_VERSION != ''
+        # At a fixed version, checked against its SHA-256, both kept up to date by `bb deps` (auto-build:REQ-MNT-012,
+        # socle:REQ-CHD-018); a refused download is tried again 30 then 60 s later (auto-build:REQ-NFR-009)
+        run: |
+          for attempt in 1 2 3; do
+            curl -fsSL -o "$RUNNER_TEMP/chrome.zip" \
+              "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::Chrome could not be downloaded, tried again in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c --quiet -
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$HOME/.local"
+          echo "CHROME=$HOME/.local/chrome-linux64/chrome" >> "$GITHUB_ENV"
       - name: Dependencies of bb
         # The first bb call fetches what bb.edn declares (auto-build in a project): a source that refuses it
-        # is tried again 30 then 60 s later (REQ-NFR-009, socle:REQ-CHD-011)
+        # is tried again 30 then 60 s later (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           for attempt in 1 2 3; do
             bb prepare && exit 0
@@ -55,7 +93,7 @@ jobs:
           done
       - name: bb test-long
         # A dependency source that refuses a download (429), fails (5xx) or does not answer is tried again, 30 then 60 s
-        # later; a failing test is not (REQ-NFR-009, socle:REQ-CHD-011)
+        # later; a failing test is not (auto-build:REQ-NFR-009, socle:REQ-CHD-011)
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
