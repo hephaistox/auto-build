@@ -70,9 +70,8 @@ replPropose:
 # Chaîne de validation et de publication (GitHub Actions), dans l'ordre
 chaineCI:
   - { etape: dependancesDeBb, outil: "bb prepare, repris après 30 puis 60 s", bloque: oui, exigences: "REQ-NFR-009" }
-  - { etape: lint,            outil: "bb lint -v",                           bloque: oui, exigences: "REQ-SOC-002" }
-  - { etape: format,          outil: "bb format -v puis git status propre",  bloque: oui, exigences: "socle:REQ-DPT-001" }
-  - { etape: tests,           outil: "bb gha (bb-test)", bloque: oui, exigences: "REQ-SOC-002" }
+  - { etape: controles,       outil: "bb gha : format, lint, bb-test, deps-used, resources", bloque: oui, exigences: "REQ-QUA-013, REQ-SOC-002, socle:REQ-DPT-001" }
+  - { etape: testsLongs,      outil: "bb test-long, « Long tests », à chaque arrivée sur main et chaque semaine", bloque: non, exigences: "REQ-QUA-014" }
 
 # Publication de la documentation (« Documentation », docs.yml, à chaque commit validé sur main ou à la demande)
 chaineDocumentation:

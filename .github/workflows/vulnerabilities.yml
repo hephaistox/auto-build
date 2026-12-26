@@ -33,12 +33,9 @@ jobs:
         # The integration branch receives, as it is, a commit already checked on its branch: checking it again would teach
         # nothing. One pushed there by hand is checked on arrival. GitHub not answering, it is checked
         # (auto-build:REQ-MNT-031, socle:REQ-DPT-018)
-        # The other branches only read the caches of the default one: when a branch saved the cache of these dependencies
-        # and the default one lacks it, the check is made there once more, to save it (auto-build:REQ-MNT-034)
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
-          CACHE: cljdeps-${{ github.workflow }}-${{ hashFiles('deps.edn', 'bb.edn') }}
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
           n=0
@@ -47,14 +44,6 @@ jobs:
                   -q .total_count) || n=0
           fi
           echo "Successful runs on $GITHUB_SHA: $n"
-          if [ "$n" -gt 0 ] && [ "$GITHUB_REF_NAME" = "$DEFAULT" ]; then
-            lacking=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="$CACHE" \
-                        -q '[.actions_caches[].ref] | length > 0 and (index("refs/heads/" + env.DEFAULT) == null)') || lacking=false
-            if [ "$lacking" = true ]; then
-              echo "The cache of these dependencies is not on $DEFAULT yet: checked again, to save it"
-              n=0
-            fi
-          fi
           if [ "$n" -gt 0 ]; then echo "accepted=true"; else echo "accepted=false"; fi >> "$GITHUB_OUTPUT"
       - name: Versions of the tools
         if: steps.commit.outputs.accepted != 'true'

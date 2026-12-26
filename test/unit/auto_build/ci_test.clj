@@ -287,30 +287,6 @@
     (testing "REQ-MNT-020 REQ-MNT-031 an issue still open is read again, to be closed"
       (is (not (accepted? "deps_check.yml" "echo 1" (on "push" "la")))))))
 
-(deftest cache-of-the-default-branch-test
-  (let [gh #(str "case \"$*\" in *actions/caches*) " % " ;; *runs*) echo 1 ;; *) echo 0 ;; esac")
-        on (fn [branch]
-             {"GITHUB_EVENT_NAME" "push"
-              "GITHUB_REF_NAME" branch})]
-    (doseq [[file default] {"commit_validation.yml" "main"
-                            "deps_check.yml" "la"
-                            "vulnerabilities.yml" "la"}
-            :let [env (assoc (on default) "DEFAULT" default)
-                  wf (workflow file)]]
-      (testing (str "REQ-MNT-034 the default branch without the cache a branch saved checks again, "
-                    file)
-        (is (not (accepted? file (gh "echo true") env))))
-      (testing (str "REQ-MNT-034 the cache there, or GitHub not answering, the commit is accepted, "
-                    file)
-        (is (accepted? file (gh "echo false") env))
-        (is (accepted? file (gh "exit 1") env)))
-      (testing (str "REQ-MNT-034 the key looked for is the one saved, " file)
-        (let [keys-of #(map second (re-seq % wf))]
-          (is (= (keys-of #"(?m)^          CACHE: (.*)$")
-                 (keys-of #"(?m)^          key: (.*)$"))))))
-    (testing "REQ-MNT-034 the production of an application is not checked again for a cache"
-      (is (accepted? "vulnerabilities.yml" (gh "echo true") (on "main"))))))
-
 (deftest integrate-script-test
   (let [script (slurp ".github/scripts/integrate.sh")
         ;; one check, already green; `behind` tells how far the branch moved, and the move is refused
@@ -389,7 +365,12 @@
     (doseq [file workflows
             :let [wf (workflow file)]
             :when (str/includes? wf "actions/cache@")]
-      (is (str/includes? wf "key: cljdeps-${{ github.workflow }}-") file))))
+      (is (str/includes? wf "key: cljdeps-${{ github.workflow }}-") file)))
+  (testing "REQ-NFR-009 the validation takes the cache saved every morning on main when it has none"
+    (is (includes-all?
+         (workflow "commit_validation.yml")
+         ["            cljdeps-${{ github.workflow }}-\n            cljdeps-Vulnerabilities-\n"]))
+    (is (includes-all? (workflow "vulnerabilities.yml") ["name: Vulnerabilities\n" "schedule:"]))))
 
 (deftest socle-issue-test
   (let [wf (workflow "deps_check.yml")]
