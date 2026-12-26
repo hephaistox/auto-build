@@ -136,7 +136,7 @@
    {:titre "Livraison par la chaîne seulement"
     :statut :tenue
     :preuve
-    "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne ; règle « Main » du dépôt, contrôle « clojure (ubuntu-24.04) » exigé"
+    "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne ; règle « Main » du dépôt, contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés"
     :raison
     "Bibliothèque ou outil : livrer, c'est amener sur main un commit vérifié, dont les autres projets dépendent dès lors, que ce soit écrit dans leur deps.edn ou non. GitHub y refuse un commit que « Commit validation » n'a pas vérifié"
     :le "2026-12-26"
@@ -309,7 +309,7 @@
    {:titre "Branche d'intégration protégée"
     :statut :tenue
     :preuve
-    "Règle « Main » du dépôt : contrôle « clojure (ubuntu-24.04) » exigé, ni suppression ni réécriture, sans exception"
+    "Règle « Main » du dépôt : contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés, ni suppression ni réécriture, sans exception"
     :raison
     "Livré dès l'arrivée sur main : GitHub y refuse la suppression, la réécriture de l'historique et un commit que la chaîne n'a pas vérifié, administrateurs compris"
     :le "2026-12-26"
