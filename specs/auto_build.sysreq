@@ -1010,7 +1010,7 @@ requirements "Publication d'une version" scoped-to Publication {
   REQ-PUB-010 "Publication par la chaîne" : unwanted
     source "AC-012-08 ; socle:REQ-CHD-001 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, .github/workflows/release.yml"
     :: "Le workflow Release ne contrôle rien de nouveau : le commit l'a été en arrivant sur main, et il est déjà utilisé.
-        Il publie la documentation après le tag (REQ-DOC-010). Une faille publiée juste avant le tag vaut une faille publiée juste après, que le contrôle quotidien
+        La documentation est en ligne depuis l'arrivée du commit sur main (REQ-DOC-010). Une faille publiée juste avant le tag vaut une faille publiée juste après, que le contrôle quotidien
         trouve (REQ-MNT-021). Vaut pour une bibliothèque ; un outil reçoit seulement son tag (REQ-SHP-005)"
     "Si la publication d'une version n'est pas lancée par la chaîne CI, alors auto-build doit la refuser en
      indiquant de lancer le workflow Release."
@@ -1187,7 +1187,7 @@ requirements "Documentation d'API" scoped-to Publication {
 
   REQ-DOC-001 "Version et message obligatoires" : unwanted
     source "AC-013-01 ; code : src/auto_build/tasks/docs.clj:docs"
-    :: "La documentation est publiée par version"
+    :: "La documentation nomme la version ou le commit qu'elle décrit, et ses liens mènent aux sources de celui-ci"
     "Si un développeur lance la publication de la documentation sans tag ou sans message, alors auto-build doit afficher
      que le tag ou le message est obligatoire, afficher l'usage et terminer avec le code 2."
     priority must
@@ -1209,7 +1209,7 @@ requirements "Documentation d'API" scoped-to Publication {
   REQ-DOC-004 "Publication sur la branche de documentation" : event-driven
     depends-on REQ-DOC-003
     source "AC-013-03 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/docs.clj:docs*"
-    :: "GitHub Pages sert la branche gh-pages : une seule documentation en ligne, celle de la dernière version. Les réglages gardés sont
+    :: "GitHub Pages sert la branche gh-pages : une seule documentation en ligne, celle du dernier commit de main. Les réglages gardés sont
         .gitignore, .nojekyll et CNAME"
     "Quand la documentation est générée, auto-build doit la mettre à la racine de la branche de documentation à la place de
      tout son contenu, réglages des pages exceptés, commiter et pousser."
@@ -1241,14 +1241,14 @@ requirements "Documentation d'API" scoped-to Publication {
      est installé, et ne pas publier la documentation."
     priority must
 
-  REQ-DOC-010 "Documentation publiée avec le tag" : event-driven
-    depends-on REQ-PUB-009, REQ-DOC-004
-    source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-25 ; code : .github/workflows/docs.yml, .github/workflows/release.yml"
-    :: "bb prod 1.2.3 la publie donc, par le workflow Release ; un commit de main n'en publie pas. Le workflow est
-        copié dans les projets par bb copy ; il installe specy à un commit fixé. Seuls les tags de
-        version (qui commencent par un chiffre) la déclenchent : le tag de release d'un démonstrateur n'en a pas"
-    "Quand le tag d'une version est créé sur le dépôt d'un projet, la CI doit publier la documentation de cette
-     version, avec le message de son tag, sur la branche de documentation."
+  REQ-DOC-010 "Documentation publiée à chaque changement de main" : event-driven
+    depends-on REQ-DOC-004
+    source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-26 ; code : .github/workflows/docs.yml, .github/scripts/integrate.sh"
+    :: "Remplace la publication avec le tag, décidée la veille : un projet sans première version n'avait aucune documentation.
+        Le workflow Documentation part quand Commit validation a réussi sur main ; integrate.sh le lance pour une mise à
+        jour automatique, qui n'en déclenche aucun. Il est copié dans les projets par bb copy et installe specy à un commit fixé"
+    "Quand un commit validé arrive sur la branche main d'un projet, la CI doit publier la documentation de ce commit sur la
+     branche de documentation, à part de la validation, sans qu'aucune livraison ni propagation ne l'attende."
     priority must
 
   REQ-DOC-011 "API ClojureScript dans la documentation" : optional

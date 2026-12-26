@@ -446,7 +446,7 @@ product "auto-build" {
   feature FEAT-007 "Documentation d'API" {
     summary "Générer la documentation d'API avec codox et la publier sur GitHub Pages"
     persona "Mainteneur d'une bibliothèque Hephaistox"
-    value-proposition "La documentation de la dernière version est toujours en ligne"
+    value-proposition "La documentation de la branche main est toujours en ligne"
     priority should
     status delivered
     addresses "Publier une version et sa documentation"
@@ -457,10 +457,10 @@ product "auto-build" {
         acceptance-criteria {
           AC-013-01 "La version et le message sont obligatoires ; sans eux, rien n'est généré et l'usage est affiché"
           AC-013-02 "La documentation n'est pas générée si le dépôt contient des modifications non commitées"
-          AC-013-03 "La documentation est générée puis publiée à la place de la précédente : une seule en ligne, celle de la dernière version"
+          AC-013-03 "La documentation est générée puis publiée à la place de la précédente : une seule en ligne, celle du dernier commit de main"
           AC-013-04 "Le mainteneur garde sa branche de travail, même en cas d'échec"
           AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation"
-          AC-013-07 "Créer une version (bb prod 1.2.3) publie sa documentation, sans autre commande"
+          AC-013-07 "Un commit validé qui arrive sur main publie sa documentation, sans autre commande et sans que rien ne l'attende"
           AC-013-08 "L'API ClojureScript d'un projet qui en a une est documentée à côté de son API Clojure"
         }
       }
@@ -586,7 +586,7 @@ product "auto-build" {
       }
       step 4 {
         action "Lance bb docs -t <version> -m <message>"
-        system-response "Génère et publie la documentation de la version, puis revient sur la branche de travail"
+        system-response "Génère et publie la documentation de la version ou du commit nommé, puis revient sur la branche de travail"
         channel app
         emotional-tone delighted
       }

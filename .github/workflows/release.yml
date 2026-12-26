@@ -6,7 +6,7 @@ name: Release
 # it is on main, validated, and the tag does not exist (socle:REQ-BIB-010, socle:REQ-BIB-011), nothing blocks it on
 # GitHub: no stray branch, issue labelled « bloquant » nor pull request, the workflows green (socle:REQ-BIB-008), and every
 # internal consumer pins it on its validated main, the production of an application included (socle:REQ-BIB-009,
-# socle:REQ-CHD-015). The documentation of the version is then published (socle:REQ-LIV-005, socle:REQ-BIB-012).
+# socle:REQ-CHD-015). Its documentation is online already, published when the commit reached main (REQ-DOC-010).
 on:
   workflow_dispatch:
     inputs:
@@ -85,10 +85,3 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           bb deploy -t "$TAG" -m "$MESSAGE"
-  docs:
-    needs: release
-    permissions:
-      contents: write
-    uses: ./.github/workflows/docs.yml
-    with:
-      tag: ${{ inputs.tag }}

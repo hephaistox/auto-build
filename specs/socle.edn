@@ -72,12 +72,12 @@
     :le "2026-12-24"
     :lu "1fc5cc4e45cd"}
    "REQ-BIB-012"
-   {:titre "Documentation de l'API de chaque version"
+   {:titre "Documentation de l'API à jour avec la branche d'intégration"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml après le tag ; branche gh-pages : la documentation de la dernière version, seule en ligne (REQ-DOC-004, REQ-DOC-010) ; tests docs-test/docs-test, ci-test/docs-test et ci-test/release-test"
-    :le "2026-12-25"
-    :lu "bfb98216f1b8"}
+    "docs.yml publie la documentation de chaque commit validé sur main, à part de la validation : rien ne l'attend (REQ-DOC-004, REQ-DOC-010) ; tests docs-test/docs-test et ci-test/docs-test"
+    :le "2026-12-26"
+    :lu "bd4ee0f38b4b"}
    "REQ-BIB-013"
    {:titre "Moteur de journalisation au choix du projet"
     :statut :sans-objet
@@ -241,7 +241,7 @@
    {:titre "Badges en tête du README"
     :statut :tenue
     :preuve
-    "README.org, relu le 2026-12-23 : badges de commit_validation, deps_check, vulnerabilities, dependencies, release (qui appelle docs.yml) et des pages, puis wiki, discussions, documentation"
+    "README.org, relu le 2026-12-23 : badges de commit_validation, deps_check, vulnerabilities, dependencies, release et des pages, puis wiki, discussions, documentation"
     :le "2026-12-23"
     :lu "e9140f6a603f"}
    "REQ-DPT-009"
@@ -335,15 +335,15 @@
    {:titre "Spécifications publiées à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml, appelé par release.yml après le tag ; tests docs-test/specy-pages-test et ci-test/docs-test ; branche gh-pages, auto_build-{prd,sysreq,domain,arch}.html"
-    :le "2026-12-23"
+    "docs.yml publie les modèles de specs/ avec la documentation de chaque commit validé sur main ; tests docs-test/specy-pages-test et ci-test/docs-test"
+    :le "2026-12-26"
     :lu "11d8efd1b9c4"}
    "REQ-LIV-006"
    {:titre "Code documenté à chaque livraison"
     :statut :tenue
     :preuve
-    "docs.yml : codox lit src/, à chaque version ; branche gh-pages, page d'auto-build.tasks.vulns, dont les liens mènent à src/ au tag de la version ; test docs-test/docs-test"
-    :le "2026-12-23"
+    "docs.yml : codox lit src/ à chaque commit validé sur main, et ses liens mènent aux sources de ce commit ; test docs-test/docs-test"
+    :le "2026-12-26"
     :lu "1f3c559f8625"}
    "REQ-LIV-007"
    {:titre "Fichier construit fidèle à ses sources"

@@ -589,7 +589,7 @@ organization AutoBuild :: "Construire, vérifier et publier les projets Hephaist
         }
       }
 
-      entity DocumentationPublique :: "Documentation d'API de la dernière version, seule en ligne, sur la branche gh-pages" {
+      entity DocumentationPublique :: "Documentation d'API du dernier commit de main, seule en ligne, sur la branche gh-pages" {
         satisfies [REQ-DOC-003, REQ-DOC-004]
         identity version : string
         fields {

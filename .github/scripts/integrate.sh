@@ -60,7 +60,7 @@ for _ in 1 2 3; do
     echo "$target is on $sha"
     gh api -X DELETE "repos/$repo/git/refs/heads/$branch" --silent || true
     # Moved with the token of a workflow, the branch starts none: what follows a commit is started by hand
-    for w in documentation deploy_prod; do
+    for w in documentation docs deploy_prod; do
       if has_workflow "$w"; then gh workflow run "$w.yml" --ref "$target" -R "$repo"; fi
     done
     exit 0

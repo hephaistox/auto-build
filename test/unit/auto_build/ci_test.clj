@@ -88,7 +88,7 @@
       "REQ-SOC-002 a check that GitHub holds, for a pull request opened by a workflow, is no result: it is started by hand"
       (is (str/includes? script "select(.conclusion != \"action_required\")")))
     (testing "REQ-SOC-002 what follows a commit, documentation or deployment, is started by hand"
-      (is (str/includes? script "for w in documentation deploy_prod")))))
+      (is (str/includes? script "for w in documentation docs deploy_prod")))))
 
 (def ^:private workflows
   ["commit_validation.yml"
@@ -102,14 +102,20 @@
 
 (deftest docs-test
   (let [wf (workflow "docs.yml")]
-    (testing "REQ-DOC-010 A tag publishes the documentation of its version, a commit of main none"
+    (testing
+      "REQ-DOC-010 A commit of main, once validated, has its documentation published, a tag none"
       (is (includes-all? wf
-                         ["push:\n    # Version tags only"
-                          "tags: ['[0-9]*']"
+                         ["workflows: [Commit validation]"
+                          "types: [completed]"
+                          "branches: [main]"
+                          "github.event.workflow_run.conclusion == 'success'"
+                          "ref: ${{ github.event.workflow_run.head_sha || 'main' }}"
                           "contents: write"
                           "$SPECY_REF"
-                          "bb docs -t \"$TAG\" -m \"$message\""]))
-      (is (not (str/includes? wf "branches:"))))
+                          "bb docs -t \"$version\" -m"]))
+      (is (not (str/includes? wf "tags:"))))
+    (testing "REQ-DOC-010 Nothing waits for it: it is no part of the validation"
+      (is (not (str/includes? (workflow "commit_validation.yml") "docs.yml"))))
     (testing "REQ-DOC-006 The models are read in specs/, as in every hephaistox project"
       (is (= "specs" auto-build.tasks.docs/specy-dir)))))
 
@@ -348,9 +354,8 @@
                           "bb deploy -t \"$TAG\" -m \"$MESSAGE\""])))
     (testing "REQ-PUB-010 nothing is tested again: the commit was on its way to main"
       (is (not-any? #(str/includes? wf %) ["vulnerabilities.yml" "bb deps-used"])))
-    (testing "REQ-DOC-010 the documentation follows the tag: one pushed by a workflow starts none"
-      (is (str/includes? wf "needs: release"))
-      (is (str/includes? wf "uses: ./.github/workflows/docs.yml")))))
+    (testing "REQ-DOC-010 the documentation is online since the commit reached main"
+      (is (not (str/includes? wf "docs.yml"))))))
 
 (deftest cooldown-workflows-test
   (testing "REQ-MNT-022 Dependabot and the weekly upgrade wait 7 days, a security fix does not"

@@ -76,7 +76,8 @@
              :task (-> (build-deps-used/deps-used level1-header "." ["src"])
                        exit)}
   docs
-  {:doc "Publish the documentation of a version, the only one online; run by the Release workflow"
+  {:doc
+   "Publish the documentation of a commit, the only one online; run by the Documentation workflow each time main moves"
    :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-docs/docs level1-header "." (current-task) "gh-pages" ":codox:for-clj-repl")
              exit)}
@@ -101,7 +102,7 @@
          :task (shell "bb repl")}
   prod
   {:doc
-   "Release: `bb prod 1.2.3` tags the current commit of main, once every project using it runs it in production, and publishes its documentation"
+   "Release: `bb prod 1.2.3` tags the current commit of main, once every project using it runs it in production"
    :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
    :task (exit (ship/promote level1-header "." path))}
   repl {:doc "Clojure repl based on cider"
