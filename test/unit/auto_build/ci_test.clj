@@ -205,18 +205,19 @@
       (is (str/includes? wf "(HTTP|status code:) (429|5[0-9][0-9])")))))
 
 (deftest advisories-tried-again-test
-  (let [retried (->> (workflow "vulnerabilities.yml")
-                     (re-find #"grep -qE '([^']+)'")
-                     second
-                     re-pattern)
-        source (slurp "src/auto_build/tasks/vulns.clj")]
+  (doseq [file ["vulnerabilities.yml" "dependencies.yml"]
+          :let [retried (->> (workflow file)
+                             (re-find #"grep -qE '([^']+)'")
+                             second
+                             re-pattern)
+                source (slurp "src/auto_build/tasks/vulns.clj")]]
     (testing "REQ-NFR-009 a source of advisories that does not answer is asked again"
       (doseq [text ["A source of advisories did not answer" "npm audit did not answer"]]
-        (is (str/includes? source (str "(ex-info \"" text "\"")) text)
+        (is (str/includes? source (str "(ex-info \"" text "\"")) [file text])
         (is (re-find retried (str "Message:  clojure.lang.ExceptionInfo: " text " {:status 503}"))
-            text)))
+            [file text])))
     (testing "REQ-NFR-009 a vulnerability is not"
-      (is (not (re-find retried "org.clojure/clojure 1.11.1 GHSA-vr64-r9qj-h27f HIGH"))))))
+      (is (not (re-find retried "org.clojure/clojure 1.11.1 GHSA-vr64-r9qj-h27f HIGH")) file))))
 
 (deftest vulnerabilities-test
   (let [wf (workflow "vulnerabilities.yml")]
