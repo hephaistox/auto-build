@@ -55,11 +55,11 @@
      dir)))
 
 (defn- missing
-  "A commit missing from a pin, on main since `days`, imposed for the reason `imposed`."
-  [sha days & [imposed]]
+  "A commit missing from a pin, on main since `days`, of this `title` when it is imposed."
+  [sha days & [title]]
   (cond-> {:sha sha
            :on (.minus (java.time.Instant/now) (java.time.Duration/ofHours (long (* 24 days))))}
-    imposed (assoc :imposed imposed)))
+    title (assoc :imposed? true :title title)))
 
 (defn- check
   "Checks the auto-build pin of `dir`, the latest auto-build commit being `latest-sha`, the pin lacking the commits
@@ -73,11 +73,14 @@
 
 (deftest parse-missing-commits-test
   (is (= [{:sha "a"
-           :on (java.time.Instant/ofEpochSecond 10)}
+           :on (java.time.Instant/ofEpochSecond 10)
+           :title "Un titre"
+           :imposed? false}
           {:sha "b"
            :on (java.time.Instant/ofEpochSecond 5)
-           :imposed "Faille corrigée"}]
-         (sut/parse-missing-commits ["a 10 " "b 5 Faille corrigée"]))))
+           :title "Faille corrigée"
+           :imposed? true}]
+         (sut/parse-missing-commits ["a 10 \tUn titre" "b 5 yes\tFaille corrigée"]))))
 
 (deftest lateness-test
   (let [state (fn [commits] (:state (sut/lateness commits (java.time.Instant/now))))]
@@ -196,7 +199,7 @@
     (testing "REQ-MNT-003 REQ-MNT-035 REQ-MNT-004 what the pin lacks decides"
       (doseq [[lacks code level text]
               [[[(missing latest 2)] nil :normalln "accepted until"]
-               [[(missing latest 2 "Faille corrigée")] 1 :errorln "imposed: Faille corrigée"]
+               [[(missing latest 2 "Faille corrigée")] 1 :errorln "« Faille corrigée »"]
                [:not-on-main 1 :errorln "not on the main of"]
                [nil 1 :errorln "Can't read the history of"]]]
         (let [printed (atom [])]

@@ -653,10 +653,10 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   REQ-MNT-035 "Commit imposé manquant" : unwanted
     depends-on REQ-MNT-003, REQ-SHP-012
     source "AC-021-07 ; code : src/auto_build/tasks/maintenance.clj:missing-commits, src/auto_build/tasks/maintenance.clj:lateness"
-    :: "Une faille corrigée ou un outil qui se trompe n'attend pas 7 jours (issue 106). La raison est lue dans le message
-        du commit, sur la branche main de son dépôt. Un sha plus récent, qui contient le commit, convient"
+    :: "Une faille corrigée ou un outil qui se trompe n'attend pas 7 jours (issue 106). C'est lu dans le message du
+        commit, sur la branche main de son dépôt, dont le titre dit ce qu'il corrige. Un sha plus récent, qui contient le commit, convient"
     "Si un sha épinglé ne contient pas un commit imposé de la branche main de son dépôt, alors auto-build doit afficher
-     la dépendance, le fichier, ce commit, la raison donnée et la commande de mise à jour, puis terminer avec le code 1,
+     la dépendance, le fichier, ce commit, son titre et la commande de mise à jour, puis terminer avec le code 1,
      sans attendre le délai de REQ-MNT-003."
     priority must
 
@@ -1162,12 +1162,13 @@ requirements "Livraison d'un travail" scoped-to Publication {
   REQ-SHP-012 "Commit imposé en le livrant" : optional
     depends-on REQ-SHP-002
     source "AC-013-12 ; code : src/auto_build/tasks/ship.clj:message-imposed, src/auto_build/tasks/ship.clj:gather!"
-    :: "bb la --impose « raison » ajoute au message du dernier commit la ligne « Imposed: raison », que lit le contrôle des
-        projets qui en dépendent (REQ-MNT-035). Celui qui livre décide, une fois pour tous. Une ligne déjà présente dans
+    :: "bb la --impose ajoute au message du dernier commit la ligne « Imposed: yes », que lit le contrôle des
+        projets qui en dépendent (REQ-MNT-035). Celui qui livre décide, une fois pour tous, sans raison à donner : le
+        message dit déjà ce que le commit corrige. Une ligne déjà présente dans
         les commits réunis est gardée. Pour imposer un commit déjà livré, il suffit d'en livrer un autre, même vide : il
         le contient"
-    "Où le développeur demande d'imposer le travail qu'il livre, auto-build doit garder la raison dans le message du
-     commit, et refuser de livrer si cette raison est vide ou s'il n'y a pas de commit à livrer."
+    "Où le développeur demande d'imposer le travail qu'il livre, auto-build doit l'écrire dans le message du
+     commit, et terminer avec le code 1 s'il n'y a pas de commit à livrer."
     priority must
 
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven

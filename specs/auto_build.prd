@@ -428,7 +428,7 @@ product "auto-build" {
         acceptance-criteria {
           AC-013-01 "bb la place le travail sur la dernière version de la branche principale, lance les tests rapides et ne pousse rien s'ils échouent"
           AC-013-02 "Les commits de travail sont réunis en un seul par fonctionnalité"
-          AC-013-12 "bb la --impose impose le commit livré aux projets qui en dépendent, avec une raison obligatoire"
+          AC-013-12 "bb la --impose impose le commit livré aux projets qui en dépendent"
           AC-013-03 "Le commit validé sur GitHub est celui qui arrive sur la branche principale, sans changer"
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
           AC-013-05 "bb prod 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"
@@ -537,7 +537,7 @@ product "auto-build" {
           AC-021-04 "Sur une branche qui ne vise pas la branche d'intégration (main, la pour une application), un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
           AC-021-05 "Une exigence du socle citée par les specs (socle:REQ-…) et absente de la branche main du socle est signalée, et le contrôle échoue"
           AC-021-06 "Si le socle ne peut pas être lu, le contrôle échoue en le disant"
-          AC-021-07 "Un pin auquel manque un commit imposé échoue aussitôt, avec ce commit et sa raison"
+          AC-021-07 "Un pin auquel manque un commit imposé échoue aussitôt, avec ce commit et son titre"
         }
       }
       US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {

@@ -111,9 +111,8 @@
       (is (nil? (first (check overdue))))
       (is (th/printed? (second (check overdue)) :normalln "accepted until")))
     (testing
-      "REQ-MNT-035 REQ-SHP-012 a commit imposed as `bb la` does is asked at once, with its reason"
-      (let [imposed
-            (commit! (ship/message-imposed "Fix\n\nCo-Authored-By: A <a@x>" "Faille corrigée") 0)
+      "REQ-MNT-035 REQ-SHP-012 a commit imposed as `bb la` does is asked at once, with its title"
+      (let [imposed (commit! (ship/message-imposed "Faille corrigée\n\nCo-Authored-By: A <a@x>") 0)
             after (commit! "after" 0)
             _ (push!)
             [code printed] (check recent)]

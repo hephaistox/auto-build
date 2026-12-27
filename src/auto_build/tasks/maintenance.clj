@@ -6,7 +6,7 @@
   follow their latest version (`auto-build.tasks.tool-versions`).
 
   Its check leaves 7 days to take a commit of a hephaistox dependency, from its arrival on `main`, but one imposed by
-  its repository, by a line `Imposed: <reason>` of its message (`bb la --impose`)."
+  its repository, by a line `Imposed: yes` of its message (`bb la --impose`)."
   (:require
    [auto-build.os.cmd               :as build-cmd]
    [auto-build.os.exit-codes]
@@ -62,15 +62,16 @@
     :else :outdated))
 
 (defn parse-missing-commits
-  "The commits told by the `lines` `<sha> <seconds> <reason>`, the last word absent for a commit not imposed:
-  `{:sha :on :imposed}` each, `:on` an `Instant`."
+  "The commits told by the `lines` `<sha> <seconds> <imposed>`, a tab and the title, `<imposed>` empty for a commit not
+  imposed: `{:sha :on :title :imposed?}` each, `:on` an `Instant`."
   [lines]
   (for [l lines
-        :let [[_ sha seconds reason] (re-matches #"(\S+) (\d+)\s*(.*)" l)]
+        :let [[_ sha seconds imposed title] (re-matches #"(\S+) (\d+) ([^\t]*)\t(.*)" l)]
         :when sha]
-    (cond-> {:sha sha
-             :on (java.time.Instant/ofEpochSecond (parse-long seconds))}
-      (not (str/blank? reason)) (assoc :imposed (str/trim reason)))))
+    {:sha sha
+     :on (java.time.Instant/ofEpochSecond (parse-long seconds))
+     :title title
+     :imposed? (not (str/blank? imposed))}))
 
 (defn missing-commits
   "The commits of the `main` of the repository at `url` that `sha` does not contain, see [[parse-missing-commits]];
@@ -98,7 +99,7 @@
            (if (git history "merge-base" "--is-ancestor" sha "main")
              (some-> (git history
                           "log"
-                          "--format=%H %ct %(trailers:key=Imposed,valueonly,unfold,separator=%x20)"
+                          "--format=%H %ct %(trailers:key=Imposed,valueonly,separator=%x20)%x09%s"
                           (str sha "..main"))
                      parse-missing-commits)
              :not-on-main))
@@ -116,7 +117,7 @@
       (= :not-on-main missing) {:state :not-on-main}
       ;; `main` moved between its two readings
       (empty? missing) {:state :unreadable}
-      :else (let [imposed (filter :imposed missing)
+      :else (let [imposed (filter :imposed? missing)
                   oldest (first (sort-by :on missing))]
               {:state (cond
                         (seq imposed) :imposed
@@ -155,9 +156,11 @@
                          "- latest commit"
                          (uri-str latest)
                          "- run `bb deps`")
-      :imposed (do (doseq [{:keys [sha imposed]} imposed]
-                     (fail "without the commit" (uri-str sha) "imposed:" imposed "- run `bb deps`"))
-                   :failed)
+      :imposed
+      (do
+        (doseq [{:keys [sha title]} imposed]
+          (fail "without the imposed commit" (uri-str sha) (str "« " title " »") "- run `bb deps`"))
+        :failed)
       :overdue (apply fail
                       (concat instead
                               ["- it lacks"
