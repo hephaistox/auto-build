@@ -211,7 +211,7 @@
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb vulns, qui cherche les failles, et bb deps-used, qui refuse une dépendance livrée inutile"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "8d095db45102"}
     :raison
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb deps-used, qui refuse une dépendance livrée inutile, et, s'il touche aux dépendances, bb vulns, qui cherche les failles"
@@ -223,7 +223,7 @@
     "Test ci-test/downloads-tried-again-test ; miroir de Maven Central dans deps.edn et bb.edn"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "2a5a2f60d550"}
     :raison
     "Les téléchargements de la chaîne sont réessayés après un délai croissant, et les dépendances gardées en cache d'un passage à l'autre ; bb.edn déclare un miroir de Maven Central, l'original en secours"
@@ -303,7 +303,7 @@
     :statut :sans-objet
     :le "2026-12-25"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "514f8fdf8721"}
     :detail
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
@@ -328,7 +328,7 @@
     "commit_validation.yml, à chaque push : bb gha (formatage, lint, tests), quels que soient les fichiers touchés"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "b8dc079aafee"}
     :raison
     "À chaque envoi sur une branche de travail, quels que soient les fichiers touchés, commit_validation.yml ne lance que bb gha, la même tâche que sur le poste : formatage, lint et tests automatisés. Les tests longs, sur un vrai git, y sont nommés, et lancés à part par long_tests.yml, à chaque arrivée sur main et une fois par semaine, sans que la livraison ne les attende (REQ-QUA-014)"
