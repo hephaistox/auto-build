@@ -603,7 +603,7 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
 requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
-  // avis : accord 2026-12-27 b959f6d231b6
+  // avis : accord 2026-12-27 c71cc9f8c2c3
   REQ-MNT-001 "Dépendances Hephaistox à jour sur main" : ubiquitous
     source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05, du 2026-12-08 et du 2026-12-21 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
@@ -732,7 +732,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      et Node.js dans leur version majeure ; la date de l'archive d'Ubuntu d'où viennent les paquets installés ; et le commit de specy."
     priority must
 
-  // avis : accord 2026-12-27 c150b8945c03
+  // avis : accord 2026-12-27 49b36e7636fc
   REQ-MNT-011 "Contrôle bloquant seulement vers la branche d'intégration" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
     source "AC-010-01, AC-010-02, AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
