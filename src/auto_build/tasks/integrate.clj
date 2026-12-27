@@ -3,8 +3,8 @@
   script of the version of auto-build the project pins: it changes with that pin only.
 
   For a project without the script, which `bb copy` gives to the others. A step of a workflow, babashka installed, runs
-  `bb -m auto-build.tasks.integrate \"$PR\"`, with `GH_TOKEN` and the permissions `contents`, `pull-requests` and
-  `actions` in writing."
+  `bb -m auto-build.tasks.integrate \"$PR\"`, with `GH_TOKEN` and the permissions `contents`, `pull-requests`,
+  `actions` and `statuses` in writing, `checks` in reading."
   (:require
    [auto-build.echo          :refer [level1-header]]
    [auto-build.os.exit-codes :as build-exit-codes]

@@ -578,7 +578,11 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
         d'intégration, celle par défaut du dépôt, avance sur ce même commit, sans rebase : il est déjà validé, comme une
         version l'exige. Si elle a bougé entre-temps, la proposition est rebasée et validée de nouveau
         (.github/scripts/integrate.sh) ; si GitHub refuse le commit alors qu'elle n'a pas bougé, sa réponse est affichée
-        et la proposition reste ouverte, une nouvelle validation finirait de même. Un projet qui ne copie pas ce script lance celui de la version d'auto-build qu'il
+        et la proposition reste ouverte, une nouvelle validation finirait de même. Quand une règle de GitHub exige des
+        contrôles sur la branche d'intégration, elle ne compte pas ceux d'un workflow lancé explicitement, même
+        réussis : le résultat de chacun, lu sur ce même commit, y est écrit comme un statut, que la règle compte.
+        Un contrôle qui n'a pas réussi n'en reçoit aucun, et la règle reste sans exception (socle:REQ-DPT-009).
+        Un projet qui ne copie pas ce script lance celui de la version d'auto-build qu'il
         épingle (bb -m auto-build.tasks.integrate) : cet outil de la chaîne ne change qu'avec son épinglage
         (socle:REQ-CHD-012). Un nouveau push arrête la validation du précédent, jamais une publication. Chaque
         workflow a son propre cache. Chaque job déclare les droits dont il a besoin,

@@ -325,6 +325,51 @@
         (is (= 3 (count (re-seq #"rebased\n" out))) out)
         (is (str/includes? out "main moves too often") out)))))
 
+;; The rule of main requires two checks; `lint` ended as told
+(defn- required-answers
+  [lint rule]
+  (str "case \"$*\" in\n"
+       "  'repo view'*) echo main ;;\n"
+       "  'pr view'*) echo deps/x ;;\n"
+       "  *rules/branches/main*) "
+       rule
+       " ;;\n"
+       "  *check-runs*) if [ \"$CHECK\" = lint ]; then echo '"
+       lint
+       " http://lint'; else echo 'success http://tests'; fi ;;\n"
+       "  *POST*statuses*) echo \"status $*\" >&2 ;;\n" "  *contents*commit_validation*) ;;\n"
+       "  *contents*) exit 1 ;;\n" "  *git/ref/*) echo abc ;;\n"
+       "  *runs*) echo success ;;\n" "  *compare*) echo 0 ;;\n"
+       "  *PATCH*) echo 'branch moved' >&2 ;;\n" "esac"))
+
+(deftest integrate-required-checks-test
+  (let [script (slurp ".github/scripts/integrate.sh")
+        rule "printf 'clojure (tests)\\nlint\\n'"
+        run (fn [lint rule] (run-with-gh script (required-answers lint rule) {} "27"))
+        statuses #(map second (re-seq #"context=(.*?) -f target_url" %))]
+    (testing
+      "REQ-SOC-002 socle:REQ-DPT-009 the checks the rule requires are written on the commit, before the branch moves"
+      (let [{:keys [exit out]} (run "success" rule)]
+        (is (= 0 exit) out)
+        (is (= ["clojure (tests)" "lint"] (statuses out)) out)
+        (is (includes-all? out
+                           ["repos/o/r/statuses/abc -f state=success" "target_url=http://lint"]))
+        (is (str/includes? out "main is on abc") out)))
+    (testing "REQ-SOC-002 socle:REQ-DPT-009 a check that did not succeed is never written as such"
+      (doseq [lint ["failure" "null" "skipped"]
+              :let [{:keys [out]} (run lint rule)]]
+        (is (= ["clojure (tests)"] (statuses out)) out)
+        (is (str/includes? out "lint, required on main, has not succeeded on abc") out)))
+    (testing
+      "REQ-SOC-002 without a rule, or when it can't be read, nothing is written and the branch moves"
+      (doseq [rule ["true" "echo '{\"status\":\"403\"}'; exit 1"]
+              :let [{:keys [exit out]} (run "success" rule)]]
+        (is (= 0 exit) out)
+        (is (empty? (statuses out)) out))))
+  (testing "REQ-SOC-002 both workflows that integrate have the right to write a status"
+    (doseq [f ["dependencies.yml" "dependabot_merge.yml"]]
+      (is (includes-all? (workflow f) ["      statuses: write\n" "      checks: read\n"]) f))))
+
 (deftest deps-check-every-branch-test
   (testing "REQ-MNT-011 the check runs at each push, whatever the branch"
     (is (str/includes? (workflow "deps_check.yml") "    branches: ['**', '!gh-pages']\n"))))

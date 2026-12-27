@@ -116,6 +116,9 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+      # the results written for the rule of the branch, read from the checks (integrate.sh)
+      statuses: write
+      checks: read
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
