@@ -930,7 +930,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-023-01 ; socle:REQ-DPT-004, socle:REQ-DPT-005 ; code : src/auto_build/tasks/tidy.clj, src/auto_build/tasks/repo_state.clj, src/auto_build/tasks/socle_registry.clj:findings, bb.edn:tidy"
     :: "Lu avec git et la CLI GitHub ; origin est d'abord relu, pour connaître les commits non poussés. La branche
         d'intégration et les branches gardées sont données dans la tâche du bb.edn (main et gh-pages ici ; la et main
-        pour une application). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
+        pour une application). Une branche distante que la chaîne écrit elle-même n'est pas un travail en cours :
+        gh-pages (documentation publiée) et measures (mesures de l'audit d'un site). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
         est lue dans le journal de la publication (REQ-PUB-012), l'état des consommateurs déclarés sur GitHub. La conformité au socle est celle du registre :
         le contrôle des dépendances refuse une exigence à classer (REQ-MNT-017), mais seulement signale une exigence
         modifiée ; un travail, lui, n'est pas terminé tant qu'elle n'est pas relue. Les avis sont ceux de REQ-MNT-034. Une
@@ -939,7 +940,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         (REQ-PUB-012), ils sont donc une information, pas un échec"
     "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,
      fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
-     d'intégration et les branches gardées, issue et pull request ouverte, workflow dont la dernière exécution sur
+     d'intégration, les branches gardées et, sur origin, les branches écrites par la chaîne, issue et pull request ouverte, workflow dont la dernière exécution sur
      la branche d'intégration n'a pas réussi, et non-conformité au socle (registre absent, exigence à classer, modifiée
      depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, preuve qui nomme un fichier ou un test inexistant, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
      publication d'une version finale n'a été refusée qu'à cause des consommateurs internes, auto-build doit l'afficher à part de l'état du

@@ -29,6 +29,13 @@
   (testing
     "REQ-MNT-024 a repository whose last runs are green and with only the branches of the project is clean"
     (is (empty? (sut/findings clean ["main" "gh-pages"]))))
+  (testing
+    "REQ-MNT-024 a branch written by the chain is not a work in progress on origin, it is one locally"
+    (is (= [["local branch" "measures"]]
+           (sut/findings (-> clean
+                             (update :local-branches conj "measures")
+                             (update :remote-branches conj "measures"))
+                         ["main" "gh-pages"]))))
   (testing "REQ-MNT-024 everything left in progress is told"
     (is
      (= [["uncommitted change" "bb.edn"]

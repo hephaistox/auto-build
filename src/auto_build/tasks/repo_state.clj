@@ -31,27 +31,33 @@
   published just after: the commit is in use already, and the daily check tells it."
   "Vulnerabilities")
 
+(def chain-branches
+  "The branches of `origin` a workflow writes, no work in progress: the published documentation, and the measures of
+  the audit of a site."
+  #{"gh-pages" "measures"})
+
 (defn findings
   "What is left in progress, as `[kind detail]` pairs, given the `facts` of the repository: `:status` (lines of
   `git status --porcelain`), `:stashes`, `:unpushed` (commits), `:local-branches`, `:remote-branches`, `:issues` and
-  `:prs` (`{\"number\" \"title\"}`), `:runs` of the integration branch. The branches of the project are `kept`."
+  `:prs` (`{\"number\" \"title\"}`), `:runs` of the integration branch. The branches of the project are `kept`,
+  and on `origin` those of `chain-branches`."
   [{:keys [status stashes unpushed local-branches remote-branches issues prs runs]} kept]
   (let [kept (set kept)]
-    (concat (for [l status]
-              [(if (str/starts-with? l "??") "untracked file" "uncommitted change")
-               (str/trim (subs l 2))])
-            (for [s stashes] ["stash" s])
-            (for [c unpushed] ["unpushed commit" c])
-            (for [b local-branches :when (not (kept b))] ["local branch" b])
-            (for [b remote-branches :when (not (kept b))] ["remote branch" b])
-            (for [{:strs [number title]} issues] ["open issue" (str "#" number " " title)])
-            (for [{:strs [number title]} prs] ["open pull request" (str "#" number " " title)])
-            (for [[wf
-                   {:strs [status conclusion]
-                    :as run}]
-                  (last-runs runs)
-                  :when (not (green? run))]
-              ["workflow not green" (str wf " " (if (= "completed" status) conclusion status))]))))
+    (concat
+     (for [l status]
+       [(if (str/starts-with? l "??") "untracked file" "uncommitted change") (str/trim (subs l 2))])
+     (for [s stashes] ["stash" s])
+     (for [c unpushed] ["unpushed commit" c])
+     (for [b local-branches :when (not (kept b))] ["local branch" b])
+     (for [b remote-branches :when (not (or (kept b) (chain-branches b)))] ["remote branch" b])
+     (for [{:strs [number title]} issues] ["open issue" (str "#" number " " title)])
+     (for [{:strs [number title]} prs] ["open pull request" (str "#" number " " title)])
+     (for [[wf
+            {:strs [status conclusion]
+             :as run}]
+           (last-runs runs)
+           :when (not (green? run))]
+       ["workflow not green" (str wf " " (if (= "completed" status) conclusion status))]))))
 
 (defn out-lines
   "The non blank lines printed by `cmd` run in `app-dir`, `nil` when it fails."
