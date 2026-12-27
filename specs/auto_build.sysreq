@@ -265,6 +265,7 @@ requirements "Qualité du code" scoped-to Qualite {
     "Tant que le lint est en mode verbeux, auto-build doit demander à clj-kondo ses informations de débogage."
     priority could
 
+  // avis : accord 2026-12-27 2da15bec0693
   REQ-QUA-015 "Formatage du JavaScript, des styles, des pages et des scripts shell" : optional
     depends-on REQ-QUA-001, REQ-QUA-018
     source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; code : src/auto_build/code/web.clj:format-cmds, src/auto_build/tasks/formatting.clj:format*"
@@ -275,6 +276,7 @@ requirements "Qualité du code" scoped-to Qualite {
      formatage, leurs fichiers .js, .mjs, .css, .html et .sh, sauf ceux que le projet exclut."
     priority must
 
+  // avis : accord 2026-12-27 fd2b9442caa2
   REQ-QUA-016 "Lint du JavaScript, des styles, des pages et des scripts shell" : optional
     depends-on REQ-QUA-004, REQ-QUA-018
     source "AC-006-03 ; décision d'Anthony Caumond du 2026-12-26 ; code : src/auto_build/code/web.clj:lint-cmds, src/auto_build/tasks/lint.clj:lint*"
@@ -291,6 +293,7 @@ requirements "Qualité du code" scoped-to Qualite {
     "Si un dossier ou un fichier déclaré par le projet n'existe pas, alors auto-build doit le nommer et échouer."
     priority must
 
+  // avis : accord 2026-12-27 ae88ddea29b8
   REQ-QUA-018 "Outils de formatage et de lint fournis par auto-build" : ubiquitous
     depends-on REQ-NFR-008
     source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; socle:REQ-CHD-012 ; code : src/auto_build/code/web.clj:install!, src/auto_build/code/web, .github/dependabot.yml"
@@ -350,6 +353,7 @@ requirements "Qualité du code" scoped-to Qualite {
      builds de son shadow-cljs.edn ayant la cible correspondante pour les tests ClojureScript."
     priority must
 
+  // avis : accord 2026-12-27 b099ba71207d
   REQ-QUA-010 "Vérification avant push" : event-driven
     source "AC-008-01 ; décision d'Anthony Caumond du 2026-12-23 ; code : bb.edn:bp"
     :: "Échouer vite en local plutôt qu'en CI. Mêmes noms dans tous les projets : bb format, bb lint, bb test. Le
@@ -358,6 +362,7 @@ requirements "Qualité du code" scoped-to Qualite {
      le lint et les tests Clojure, en s'arrêtant au premier échec."
     priority should
 
+  // avis : accord 2026-12-27 553b5811b021
   REQ-QUA-012 "Tests sous babashka" : event-driven
     source "AC-007-05 ; socle:REQ-BIB-002 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/bb_test.clj, bb.edn:bb-test"
     :: "Les tâches tournent sous babashka, et là seulement (REQ-NFR-001) : c'est là que leurs tests tournent. Chaque espace
@@ -368,6 +373,7 @@ requirements "Qualité du code" scoped-to Qualite {
      s'ils réussissent tous, et sinon avec le code 1 en nommant ceux qui échouent."
     priority must
 
+  // avis : accord 2026-12-27 32608ccc7574
   REQ-QUA-013 "Tests de la chaîne lancés par une seule tâche" : event-driven
     source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-23 et du 2026-12-24 ; code : src/auto_build/tasks/gha.clj:gha, .github/workflows/commit_validation.yml"
     :: "Le workflow « Commit validation » ne lance que bb gha : on refait sur le poste, à l'identique, ce que fait
@@ -379,6 +385,7 @@ requirements "Qualité du code" scoped-to Qualite {
      réécrit aucun fichier, puis lancer chaque contrôle donné par le projet, en s'arrêtant au premier échec et en le nommant."
     priority must
 
+  // avis : accord 2026-12-27 f6ff6f5cd152
   REQ-QUA-014 "Tests longs hors du chemin critique" : event-driven
     depends-on REQ-QUA-012
     source "AC-008-02 ; décisions d'Anthony Caumond du 2026-12-24 et du 2026-12-26 ; code : src/auto_build/tasks/bb_test.clj:long?, src/auto_build/tasks/bb_test.clj:bb-test, src/auto_build/tasks/gha.clj:test-long, .github/workflows/long_tests.yml, .github/scripts/integrate.sh"
@@ -592,6 +599,7 @@ requirements "Adoption du socle" scoped-to ConfigurationProjet {
 requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   prd-source "auto_build.prd"
 
+  // avis : accord 2026-12-27 b959f6d231b6
   REQ-MNT-001 "Dépendances Hephaistox à jour sur main" : ubiquitous
     source "AC-021-01 ; décisions d'Anthony Caumond du 2026-12-05, du 2026-12-08 et du 2026-12-21 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Une correction d'auto-build, d'auto-core ou d'une autre bibliothèque doit atteindre tous les projets : chacun
@@ -630,6 +638,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      la dépendance, le fichier, les deux sha et la commande de mise à jour, puis terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 d0a55bf2c098
   REQ-MNT-032 "Pin sur un commit en cours de livraison" : state-driven
     depends-on REQ-MNT-002, REQ-SHP-003
     source "AC-021-02 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/maintenance.clj:delivery-state"
@@ -648,6 +657,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      doit afficher l'adresse du dépôt qu'il n'a pas pu lire et terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 0c1900c3fdc3
   REQ-MNT-005 "Mise à jour des dépendances" : event-driven
     depends-on REQ-PRJ-012
     source "AC-022-01 ; socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
@@ -664,6 +674,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
 
 
 
+  // avis : accord 2026-12-27 90ca7d5af42c
   REQ-MNT-010 "shadow-cljs identique en npm et en Clojure" : unwanted
     depends-on REQ-MNT-005
     source "décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:check-shadow-cljs"
@@ -674,6 +685,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 f6093cf17b71
   REQ-MNT-012 "Versions des outils de la chaîne à jour" : event-driven
     depends-on REQ-MNT-005
     source "AC-022-06 ; socle:REQ-CHD-012, socle:REQ-MAJ-001, socle:REQ-MAJ-008 ; décisions d'Anthony Caumond du 2026-12-09 et du 2026-12-21 ; code : src/auto_build/tasks/tool_versions.clj, .github/tool-versions.env"
@@ -696,6 +708,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      et Node.js dans leur version majeure ; la date de l'archive d'Ubuntu d'où viennent les paquets installés ; et le commit de specy."
     priority must
 
+  // avis : accord 2026-12-27 c150b8945c03
   REQ-MNT-011 "Contrôle bloquant seulement vers la branche d'intégration" : state-driven
     depends-on REQ-MNT-001, REQ-MNT-002, REQ-MNT-010
     source "AC-010-01, AC-010-02, AC-021-04 ; socle:REQ-MAJ-009 ; code : src/auto_build/tasks/maintenance.clj:check, .github/workflows/deps_check.yml"
@@ -710,6 +723,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      CI quelle que soit la branche pour le contrôle du socle, il doit terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 4304c7504d32
   REQ-MNT-013 "Exigences du socle citées présentes dans son main" : unwanted
     depends-on REQ-MNT-011
     source "AC-021-05 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check"
@@ -722,12 +736,15 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      fichiers qui le citent et le commit du socle lu, puis terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 cdf838854b9a
   REQ-MNT-015 "Socle illisible" : unwanted
     depends-on REQ-MNT-013
-    source "AC-021-06 ; décision d'Anthony Caumond du 2026-12-18 ; code : src/auto_build/tasks/socle.clj:check"
-    :: "Quand GitHub ne répond pas, rien n'est vérifié : le dire, sans bloquer un projet qui n'y peut rien. Un projet qui ne cite pas le socle ne le lit pas"
+    source "AC-021-06 ; décision d'Anthony Caumond du 2026-12-27 ; code : src/auto_build/tasks/socle.clj:check, src/auto_build/tasks/socle_registry.clj:check"
+    :: "Rien n'est alors vérifié : un contrôle qui n'a pas eu lieu ne doit pas passer pour réussi, comme pour une
+        dépendance (REQ-MNT-004). Une panne passagère de GitHub est réessayée par la chaîne CI avant d'échouer
+        (REQ-NFR-009). Un projet qui ne cite pas le socle et n'a pas de registre ne le lit pas"
     "Si la branche main du socle ne peut pas être lue, alors le contrôle des dépendances doit afficher l'adresse du
-     socle et qu'il n'est pas vérifié, en avertissement dans GitHub Actions, sans échouer."
+     socle et qu'il n'est pas vérifié, puis terminer avec le code 1."
     priority must
 
   REQ-MNT-016 "Conformité au socle affichée" : event-driven
@@ -743,6 +760,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      sa raison, et chaque exigence sans objet avec la date de son classement et sa raison."
     priority must
 
+  // avis : accord 2026-12-27 3a8e8f5c3a0f
   REQ-MNT-017 "Exigences du socle à classer refusées" : unwanted
     depends-on REQ-MNT-016
     source "socle:AC-911-02 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:check"
@@ -947,6 +965,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      dans la liste des ressources du projet, alors auto-build doit l'afficher et terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 c5628d44f1d3
   REQ-MNT-031 "Commit déjà contrôlé" : event-driven
     depends-on REQ-MNT-011, REQ-MNT-021
     source "AC-013-10 ; socle:REQ-DPT-018 ; décision d'Anthony Caumond du 2026-12-24 ; code : .github/workflows/deps_check.yml, .github/workflows/vulnerabilities.yml, .github/workflows/commit_validation.yml"
@@ -1020,6 +1039,7 @@ requirements "Publication d'une version" scoped-to Publication {
     "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
     priority must
 
+  // avis : accord 2026-12-27 dcd4e1234888
   REQ-PUB-010 "Publication par la chaîne" : unwanted
     source "AC-012-08 ; socle:REQ-CHD-001 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, .github/workflows/release.yml"
     :: "Le workflow Release ne contrôle rien de nouveau : le commit l'a été en arrivant sur main, et il est déjà utilisé.
@@ -1029,6 +1049,7 @@ requirements "Publication d'une version" scoped-to Publication {
      indiquant de lancer le workflow Release."
     priority must
 
+  // avis : accord 2026-12-27 3489cd95f4bf
   REQ-PUB-011 "Version publiée seulement quand rien ne la bloque dans le dépôt" : unwanted
     depends-on REQ-PUB-010, REQ-MNT-024
     source "AC-012-09 ; socle:REQ-BIB-008 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/repo_state.clj:version-findings"
@@ -1045,6 +1066,7 @@ requirements "Publication d'une version" scoped-to Publication {
      publier une version en nommant chaque cause."
     priority must
 
+  // avis : accord 2026-12-27 771dd34ab8f9
   REQ-PUB-012 "Version publiée seulement quand tous les consommateurs internes ont validé son commit" : unwanted
     depends-on REQ-PUB-011
     source "AC-012-11 ; socle:REQ-BIB-009, socle:REQ-CHD-015 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/deploy.clj:consumer-refusals, bb.edn:deploy"
@@ -1074,6 +1096,7 @@ requirements "Publication d'une version" scoped-to Publication {
 requirements "Livraison d'un travail" scoped-to Publication {
   prd-source "auto_build.prd"
 
+  // avis : accord 2026-12-27 64a9bfd945cd
   REQ-SHP-001 "Livraison en une commande" : event-driven
     depends-on REQ-QUA-010
     source "AC-013-01 ; décision d'Anthony Caumond du 2026-12-23 ; code : src/auto_build/tasks/ship.clj:ship!"
@@ -1094,6 +1117,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      développeur demande de les garder."
     priority must
 
+  // avis : accord 2026-12-27 388aefbd56bb
   REQ-SHP-003 "Commit validé avant d'arriver sur la branche principale" : event-driven
     depends-on REQ-SHP-002
     source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:open-proposal!, src/auto_build/tasks/ship.clj:close-proposal!, src/auto_build/tasks/ship.clj:wait-checks!"
@@ -1119,6 +1143,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      socle non traitées."
     priority should
 
+  // avis : accord 2026-12-27 37641b611ddc
   REQ-SHP-005 "Version créée depuis le poste" : event-driven
     depends-on REQ-PUB-010
     source "AC-013-05 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:promote-version!, src/auto_build/tasks/ship.clj:push-tag!"
@@ -1141,6 +1166,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      la, et ne pas toucher à main avant la commande de mise en production."
     priority must
 
+  // avis : accord 2026-12-27 c6151f4569a1
   REQ-SHP-007 "Second accord avant une version" : state-driven
     depends-on REQ-SHP-005, REQ-PUB-012
     source "AC-013-07 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:consumers-ready!"
@@ -1161,6 +1187,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
     priority must
 
+  // avis : accord 2026-12-27 6e99af1ad069
   REQ-SHP-011 "Site statique essayé sur le poste avant sa mise en ligne" : state-driven
     depends-on REQ-SHP-003
     source "AC-013-11 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"
@@ -1173,6 +1200,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      site sur le poste sans bouger main, et n'avancer main sur ce même commit qu'à la commande de mise en production."
     priority must
 
+  // avis : accord 2026-12-27 a9cd03778692
   REQ-SHP-009 "Secret refusé avant le push" : unwanted
     depends-on REQ-SHP-001
     source "AC-013-09 ; socle:REQ-SEC-012 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/secrets.clj, src/auto_build/tasks/ship.clj:refuse-secrets!"
@@ -1184,6 +1212,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      de secret sans afficher celui-ci, et terminer avec le code 1."
     priority must
 
+  // avis : accord 2026-12-27 f533eb34eb30
   REQ-SHP-010 "Refus de GitHub distingué d'une branche qui a bougé" : unwanted
     depends-on REQ-SHP-003
     source "AC-013-03 ; décision d'Anthony Caumond du 2026-12-24 ; code : src/auto_build/tasks/ship.clj:propose!"
@@ -1219,6 +1248,7 @@ requirements "Documentation d'API" scoped-to Publication {
      la version demandée avec l'alias de documentation du projet, dans un répertoire temporaire."
     priority must
 
+  // avis : accord 2026-12-27 79c992f4c29e
   REQ-DOC-004 "Publication sur la branche de documentation" : event-driven
     depends-on REQ-DOC-003
     source "AC-013-03 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/docs.clj:docs*"
@@ -1237,6 +1267,7 @@ requirements "Documentation d'API" scoped-to Publication {
      copie de travail à la fin, même après un échec."
     priority must
 
+  // avis : accord 2026-12-27 c5bf64af17b0
   REQ-DOC-006 "Spécifications dans la documentation" : event-driven
     depends-on REQ-DOC-003
     source "AC-013-05 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
@@ -1254,6 +1285,7 @@ requirements "Documentation d'API" scoped-to Publication {
      est installé, et ne pas publier la documentation."
     priority must
 
+  // avis : accord 2026-12-27 e3144e7780a4
   REQ-DOC-010 "Documentation publiée à chaque changement de main" : event-driven
     depends-on REQ-DOC-004
     source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-26 ; code : .github/workflows/docs.yml, .github/scripts/integrate.sh"
@@ -1336,6 +1368,7 @@ requirements "Environnement de développement" scoped-to Developpement {
 requirements "Exigences non fonctionnelles" scoped-to Execution {
   prd-source "auto_build.prd"
 
+  // avis : accord 2026-12-27 e66a98646a92
   REQ-NFR-001 "Exécution sous babashka" : ubiquitous
     source "Constraint: Exécution sous babashka ; décision d'Anthony Caumond du 2026-12-24 ; code : bb.edn"
     :: "Aucun projet ne charge auto-build ailleurs que dans son bb.edn : babashka est la seule plateforme visée et testée.
@@ -1386,7 +1419,7 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     depends-on REQ-SOC-002, REQ-MNT-002
     source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
     :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un refus est une erreur 429, une panne une
-        erreur 5xx, une connexion coupée ou sans réponse. Un test qui échoue ou un pin en retard n'est pas repris.
+        erreur 5xx, une connexion coupée ou sans réponse, un dépôt, dont le socle, qui ne peut pas être lu. Un test qui échoue ou un pin en retard n'est pas repris.
         Une branche ne lit que ses propres caches et ceux de main : un commit déjà contrôlé n'y enregistrant rien
         (REQ-MNT-031), elle reprend le dernier qui s'y trouve et télécharge la différence. La recherche de failles, chaque
         matin, y en garde un récent, que la validation prend quand elle n'en a pas"

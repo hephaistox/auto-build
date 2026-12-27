@@ -75,13 +75,10 @@
 
 (defn check
   "Returns an exit code if an id the specs of `app-dir` cite as `socle:<id>` is not defined in the `main` of the
-  socle, `nil` otherwise. A socle that can't be read is told without failing: nothing is then checked. A project
+  socle, or if the socle can't be read, nothing being then checked; `nil` otherwise. A project
   citing nothing does not read the socle."
   ([printers app-dir] (check printers app-dir socle-url))
-  ([{:keys [errorln normalln subtitle uri-str]
-     :as printers}
-    app-dir
-    url]
+  ([{:keys [errorln normalln subtitle uri-str]} app-dir url]
    (subtitle "Check the socle: the requirements cited are in its main")
    (let [cited (cited-ids app-dir)]
      (if (empty? cited)
@@ -99,5 +96,6 @@
                     (do (normalln (count cited)
                                   "requirement(s) of the socle cited, all in its main")
                         nil)))
-                (do (warn printers "Can't read" url "- the socle is not checked") nil))
+                (do (errorln "Can't read" (uri-str url) "- the socle is not checked")
+                    auto-build.os.exit-codes/general-errors))
               (finally (fs/delete-tree tmp))))))))

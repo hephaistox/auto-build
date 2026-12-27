@@ -60,10 +60,9 @@
         (is (nil?
              (sut/check (th/recording-printers printed) (project "no reference") "/nonexistent")))
         (is (th/printed? printed :normalln "No reference to the socle"))))
-    (testing
-      "REQ-MNT-015 a socle that can't be read is told, nothing is checked, the check does not fail"
+    (testing "REQ-MNT-015 a socle that can't be read is told, nothing is checked, the check fails"
       (let [printed (atom [])]
-        (is (nil? (sut/check (th/recording-printers printed)
-                             (project "socle:REQ-AAA-2")
-                             "/nonexistent")))
-        (is (th/printed? printed :normalln "Can't read /nonexistent"))))))
+        (is
+         (= 1
+            (sut/check (th/recording-printers printed) (project "socle:REQ-AAA-2") "/nonexistent")))
+        (is (th/printed? printed :errorln "Can't read `/nonexistent`"))))))

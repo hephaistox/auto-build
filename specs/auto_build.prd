@@ -535,7 +535,7 @@ product "auto-build" {
           AC-021-03 "Si le dernier commit d'une dépendance Hephaistox ne peut pas être lu, le contrôle échoue en le disant"
           AC-021-04 "Sur une branche qui ne vise pas la branche d'intégration (main, la pour une application), un pin en retard, une dépendance Hephaistox locale ou un écart de version de shadow-cljs est signalé sans faire échouer le contrôle"
           AC-021-05 "Une exigence du socle citée par les specs (socle:REQ-…) et absente de la branche main du socle est signalée, et le contrôle échoue"
-          AC-021-06 "Un socle illisible est signalé en avertissement sans faire échouer le contrôle"
+          AC-021-06 "Si le socle ne peut pas être lu, le contrôle échoue en le disant"
         }
       }
       US-022 "En tant que mainteneur de nombreux projets, je veux que les mises à jour de mes dépendances soient vérifiées et fusionnées sans moi, afin de ne pas avoir à surveiller chaque projet." {
@@ -636,6 +636,7 @@ product "auto-build" {
   }
 
   // Source : bb.edn
+  // avis : accord 2026-12-27 81d759df7331
   constraint "Exécution sous babashka" {
     statement "Les tâches tournent sous babashka, seule plateforme visée"
     source technical
@@ -643,6 +644,7 @@ product "auto-build" {
   }
 
   // Source : .github/workflows/commit_validation.yml ; appels à rm, cp, ln, fd
+  // avis : accord 2026-12-27 093012431b07
   constraint "Linux et macOS" {
     statement "Les tâches appellent des commandes Unix ; Windows n'est pas pris en charge"
     source technical
@@ -650,6 +652,7 @@ product "auto-build" {
   }
 
   // Source : os/cmd.clj, data/fixed_size_queue.clj
+  // avis : accord 2026-12-27 0f0285cb98a6
   constraint "Ressources du poste" {
     statement "Une commande bavarde ou longue ne doit ni saturer la mémoire ni occuper un cœur pendant qu'elle tourne"
     source technical
@@ -657,6 +660,7 @@ product "auto-build" {
   }
 
   // Source : socle:REQ-SEC-012 ; tasks/secrets.clj
+  // avis : accord 2026-12-27 a54590b7bc76
   constraint "Secrets hors du code" {
     statement "Identifiants et adresses de déploiement viennent de l'environnement ou des secrets de la CI, jamais du code ni de la configuration versionnée, et ne sont pas affichés"
     source organizational
@@ -664,6 +668,7 @@ product "auto-build" {
   }
 
   // Source : socle:REQ-CHD-011 et socle:REQ-CHD-012 ; .github/workflows
+  // avis : accord 2026-12-27 221751b46993
   constraint "Socle" {
     statement "auto-build est une bibliothèque Hephaistox : il respecte chaque exigence du socle (dépôt public
                hephaistox/auto-socle) qui s'applique à une bibliothèque, présente ou à venir, sauf ses dérogations, et
@@ -672,6 +677,7 @@ product "auto-build" {
     constrains "FEAT-011"
   }
 
+  // avis : accord 2026-12-27 ca8d4877db01
   constraint "Chaîne CI reproductible" {
     statement "Les workflows appellent chaque action à un commit donné, sur une image Ubuntu nommée par sa version, avec
                Java et chaque autre outil à une version fixée dans le dépôt et tenue à jour ; un refus passager d'une
@@ -681,6 +687,7 @@ product "auto-build" {
   }
 
   // Source : LICENSE.md
+  // avis : accord 2026-12-27 c3b6486baa31
   constraint "Licence EPL-2.0" {
     statement "auto-build est distribué sous la licence Eclipse Public License 2.0, décrite dans LICENSE.md,
                avec la licence secondaire GPL 2.0 ou ultérieure (notice du
@@ -691,6 +698,7 @@ product "auto-build" {
 
   // Source : wiki hephaistox, design/adr.org, ADR 001 « Domain code is in cljc » (statut Implemented), citée
   // par ADR-002 comme son origine
+  // avis : accord 2026-12-27 023a04d633ad
   constraint "Code de domaine en cljc" {
     statement "Tout code qui ne dépend pas d'une technologie est écrit en cljc, disponible sur toutes les plateformes ;
                chaque technologie est enveloppée dans un espace de noms dédié, les applications clientes ne dépendent
@@ -702,6 +710,7 @@ product "auto-build" {
 
   // Source : wiki hephaistox, design/adr.org, ADR 002 « Documentation should be as close as possible from the usage »
   // (statut Implemented)
+  // avis : accord 2026-12-27 97d8068ed27b
   constraint "Aide au plus près de l'usage" {
     statement "Quand une tâche échoue ou soupçonne un problème, elle affiche ce qui ne va pas et comment le corriger, au
                lieu de renvoyer à une documentation séparée, plus coûteuse à lire et vite désalignée"
@@ -711,6 +720,7 @@ product "auto-build" {
 
   // Source : wiki hephaistox, design/adr.org, ADR 003 « Projects define their own CICD tasks » (statut Implemented) ;
   // bb.edn des projets ; auto_build.arch (connecteur depuis les :task du bb.edn)
+  // avis : accord 2026-12-27 83aa52a49ea3
   constraint "Tâches assemblées par chaque projet" {
     statement "Chaque projet assemble ses tâches dans son bb.edn et y fixe ses paramètres (répertoires, alias, ports,
                branches) ; auto-build fournit des fonctions de haut niveau pour les écrire, pas des tâches toutes faites,
@@ -720,6 +730,7 @@ product "auto-build" {
   }
 
   // Source : ADR-003 d'auto-build, « REPL code has minimal footprint » (statut Accepted)
+  // avis : accord 2026-12-27 e5464cb7447a
   constraint "REPL indépendant du reste du code" {
     statement "Les points d'entrée du REPL ne dépendent pas du reste de leur espace de noms, pour que le REPL démarre
                même quand des dépendances sont cassées, que du code ne compile pas ou qu'une erreur survient au chargement"

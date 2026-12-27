@@ -290,12 +290,13 @@
              printed
              :normalln
              "Proof to review: `REQ-DPT-1` « Vérifié » names `src/no.clj` - not found"))))
-    (testing "REQ-MNT-015 a registry whose socle can't be read is not checked, without failing"
+    (testing "REQ-MNT-015 a registry whose socle can't be read is not checked, and fails"
       (let [printed (atom [])]
-        (is (nil? (sut/check (th/recording-printers printed)
-                             (project {:adopte ["socle_bibliotheque.sysreq"]})
-                             "/nonexistent")))
-        (is (th/printed? printed :normalln "Can't read /nonexistent"))))))
+        (is (= 1
+               (sut/check (th/recording-printers printed)
+                          (project {:adopte ["socle_bibliotheque.sysreq"]})
+                          "/nonexistent")))
+        (is (th/printed? printed :errorln "Can't read `/nonexistent`"))))))
 
 (deftest findings-test
   (let [socle (socle-repo)

@@ -364,8 +364,8 @@
 (defn check
   "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements changed since read or no
   longer applying, and the proofs naming what does not exist, without failing; returns an exit code when a requirement is not classified, a gap not followed by an
-  open issue, an entry malformed, a file unknown to the socle or without its line `// Inclut : ...`. A project without
-  registry is told so."
+  open issue, an entry malformed, a file unknown to the socle or without its line `// Inclut : ...`, or
+  a socle that can't be read. A project without registry is told so."
   ([printers app-dir] (check printers app-dir socle/socle-url))
   ([{:keys [errorln normalln subtitle uri-str]
      :as printers}
@@ -416,7 +416,8 @@
                        (seq untreated)
                        (seq to-classify))
                build-exit-codes/general-errors))
-           (do (socle/warn printers "Can't read" url "- the registry is not checked") nil))
+           (do (errorln "Can't read" (uri-str url) "- the registry is not checked")
+               build-exit-codes/general-errors))
          (finally (fs/delete-tree tmp))))
      (do (normalln "No conformity registry: the requirements of the socle are not followed") nil))))
 
