@@ -192,19 +192,37 @@
                  "--commit" sha
                  "--limit" "100"
                  "--json"
-                 "databaseId,workflowName,status,conclusion,url,createdAt,event,headBranch")
+                 "databaseId,attempt,workflowName,status,conclusion,url,createdAt,event,headBranch")
             true)
     branch (filter #(= branch (:headBranch %)))))
+
+(def ^:private attempt-of
+  "What tells a run from the same one, run again."
+  (juxt :databaseId :attempt))
+
+(defn- rerun-failed!
+  "Runs again on GitHub the `failed` runs, that failed before the command: their cause may be gone. Returns their
+  attempts, `:outdated` for [[wait-checks!]]."
+  [{:keys [normalln]} dir failed]
+  (doseq [{:keys [workflowName databaseId url]} failed]
+    (normalln "Failed before this command, run again:" workflowName url)
+    (gh! dir "run" "rerun" (str databaseId) "--failed"))
+  (set (map attempt-of failed)))
 
 (defn wait-checks!
   "Waits until the workflows `checks` succeeded on `sha`, at most an hour. One that fails ends the command at once.
   One not started after a minute is told to `on-missing`, which starts it or gives it up, returning the checks still
-  to wait for. With a `branch`, only its runs count."
-  [{:keys [normalln]} dir {:keys [sha branch]} checks on-missing]
+  to wait for. With a `branch`, only its runs count. The attempts `outdated` were run again: GitHub may still tell their
+  former result, it does not count."
+  [{:keys [normalln]} dir {:keys [sha branch outdated]} checks on-missing]
   (normalln "Waiting for GitHub on" (subs sha 0 7) (str "- " (str/join ", " checks)))
   (loop [n 0
          checks checks]
-    (let [{:keys [failed pending missing]} (checks-state checks (runs-of dir sha branch))]
+    (let [{:keys [failed pending missing]} (checks-state checks
+                                                         (map #(cond-> %
+                                                                 (contains? outdated (attempt-of %))
+                                                                 (assoc :status "queued"))
+                                                              (runs-of dir sha branch)))]
       (cond
         (seq failed) (stop! "GitHub refuses" (subs sha 0 7)
                             "-" (str/join ", " (map #(str (:workflowName %) " " (:url %)) failed)))
@@ -310,19 +328,34 @@
                    "--title" (git! dir "log" "-1" "--format=%s" sha)
                    "--body" (or body (git! dir "log" "-1" "--format=%b" sha))))))
 
+(defn- open-again!
+  "[[open-proposal!]], then runs again the checks of `sha` that had failed on its branch before: pushing a commit GitHub
+  has already starts nothing. Returns the `proposal` to wait for."
+  [printers
+   dir
+   sha
+   {:keys [branch checks]
+    :as proposal}]
+  ;; read before the push: a check failing during the command is never run again
+  (let [{:keys [failed]} (checks-state checks (runs-of dir sha branch))]
+    (open-proposal! printers dir sha proposal)
+    (assoc proposal :outdated (rerun-failed! printers dir failed))))
+
 (defn close-proposal!
   "Waits for the `checks` of `sha` on `branch`, then moves `target` to that very commit. Returns `false`, `target`
   untouched, when it moved meanwhile; a push refused for another reason ends the command with the answer of GitHub, and so
-  does a dependency pinned on a commit not on its main yet: its delivery may still fail."
+  does a dependency pinned on a commit not on its main yet: its delivery may still fail. `outdated`, see
+  [[wait-checks!]]."
   [{:keys [normalln]
     :as printers}
    dir
    sha
-   {:keys [branch target checks]}]
+   {:keys [branch target checks outdated]}]
   (wait-checks! printers
                 dir
                 {:sha sha
-                 :branch branch}
+                 :branch branch
+                 :outdated outdated}
                 checks
                 (on-missing printers dir branch))
   (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
@@ -344,25 +377,25 @@
                 false))))
 
 (defn propose!
-  "[[open-proposal!]], then [[close-proposal!]]."
+  "[[open-again!]], then [[close-proposal!]]."
   [printers dir sha proposal]
-  (open-proposal! printers dir sha proposal)
-  (close-proposal! printers dir sha proposal))
+  (close-proposal! printers dir sha (open-again! printers dir sha proposal)))
 
 (defn- validate!
-  "[[open-proposal!]], then waits for its checks: `target` does not move."
+  "[[open-again!]], then waits for its checks: `target` does not move."
   [printers
    dir
    sha
    {:keys [branch checks]
     :as proposal}]
-  (open-proposal! printers dir sha proposal)
-  (wait-checks! printers
-                dir
-                {:sha sha
-                 :branch branch}
-                checks
-                (on-missing printers dir branch))
+  (let [{:keys [outdated]} (open-again! printers dir sha proposal)]
+    (wait-checks! printers
+                  dir
+                  {:sha sha
+                   :branch branch
+                   :outdated outdated}
+                  checks
+                  (on-missing printers dir branch)))
   true)
 
 (defn proposal-branch
@@ -625,9 +658,8 @@
 
 (defn ship
   "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace), imposed to the
-  projects depending on it with `--impose`. Stops at
-  the first check that fails; run again, it goes on. Launching it is the agreement for all it does; a static site is
-  started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
+  projects depending on it with `--impose`. Stops at the first check that fails; run again, it goes on, a check that had
+  failed on this very commit being run again. Launching it is the agreement for all it does; a static site is started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
   [{:keys [normalln]
     :as printers}

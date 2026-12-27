@@ -1145,18 +1145,20 @@ requirements "Livraison d'un travail" scoped-to Publication {
   // avis : accord 2026-12-27 388aefbd56bb
   REQ-SHP-003 "Commit validé avant d'arriver sur la branche principale" : event-driven
     depends-on REQ-SHP-002
-    source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:open-proposal!, src/auto_build/tasks/ship.clj:close-proposal!, src/auto_build/tasks/ship.clj:wait-checks!"
+    source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:open-proposal!, src/auto_build/tasks/ship.clj:close-proposal!, src/auto_build/tasks/ship.clj:rerun-failed!, src/auto_build/tasks/ship.clj:wait-checks!"
     :: "Pour tous les projets, bibliothèques comprises (décision d'Anthony Caumond du 2026-12-24). La branche principale
         avance par fast-forward : le commit garde son identifiant, un autre projet peut l'épingler dès la branche
         (REQ-MNT-032), et rien n'est à revalider (REQ-MNT-031). Un projet n'avance qu'après ses dépendances : la
         livraison de l'une d'elles peut encore échouer. Si la
         branche principale a bougé, le travail est rebasé puis validé de nouveau. La branche poussée porte le préfixe
         ship/, qui dit aux contrôles où va le commit (REQ-MNT-011), sauf si le travail a déjà sa pull request ; seules
-        comptent les exécutions de cette branche, et celle de la pull request avant celle du push. Ensuite, la branche
+        comptent les exécutions de cette branche, et celle de la pull request avant celle du push. Pousser
+        un commit que GitHub a déjà n'y relance rien : sans la relance, un échec dû à une panne passagère retiendrait ce
+        commit pour toujours. Ensuite, la branche
         distante du travail est supprimée si tous ses commits sont livrés"
     "Quand un travail est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
-     chaque contrôle GitHub du projet sur ce commit, puis avancer la branche principale jusqu'à ce même commit, sans la
-     bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
+     chaque contrôle GitHub du projet sur ce commit, en relançant ceux qui y avaient échoué avant la commande, puis
+     avancer la branche principale jusqu'à ce même commit, sans la bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
     priority must
 
   REQ-SHP-012 "Commit imposé en le livrant" : optional
@@ -1456,12 +1458,14 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     depends-on REQ-SOC-002, REQ-MNT-002
     source "Constraint: Chaîne CI reproductible ; code : deps.edn:mvn/repos, .github/workflows"
     :: "Paramètres de socle:REQ-CHD-011, pour Maven Central et GitHub. Un refus est une erreur 429, une panne une
-        erreur 5xx, une connexion coupée ou sans réponse, un dépôt, dont le socle, qui ne peut pas être lu. Un test qui échoue ou un pin en retard n'est pas repris.
+        erreur 5xx, une connexion coupée ou sans réponse, un dépôt, dont le socle, qui ne peut pas être lu, une source
+        de failles connues qui ne répond pas. Une faille trouvée, un test qui échoue ou un pin en retard
+        n'est pas repris.
         Une branche ne lit que ses propres caches et ceux de main : un commit déjà contrôlé n'y enregistrant rien
         (REQ-MNT-031), elle reprend le dernier qui s'y trouve et télécharge la différence. La recherche de failles, chaque
         matin, y en garde un récent, que la validation prend quand elle n'en a pas"
-    "Si une source de dépendances refuse un téléchargement ou ne répond pas, alors la chaîne CI d'auto-build doit
-     réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
+    "Si une source de dépendances ou de failles connues refuse un téléchargement ou ne répond pas, alors la chaîne
+     CI d'auto-build doit réessayer deux fois, après 30 puis 60 secondes, en reprenant les dépendances déjà gardées en cache d'une
      exécution à l'autre et en passant par un miroir de Maven Central, Maven Central restant en secours."
     priority must
 }

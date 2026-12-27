@@ -61,7 +61,18 @@
 (deftest ship-test
   (let [la (fn [facts & args] (apply told sut/ship {:kind :tool} facts green args))
         proposal "aaaaaaa1:refs/heads/ship/m"
-        to-main "aaaaaaa1:refs/heads/main"]
+        to-main "aaaaaaa1:refs/heads/main"
+        reruns (fn [asked] (filter #(= ["gh" "run" "rerun"] (take 3 %)) asked))
+        ;; the `readings` GitHub gives of the runs one after the other, the last one from then on
+        la-reading (fn la-reading
+                     ([readings] (la-reading :tool readings))
+                     ([kind readings]
+                      (let [left (atom readings)]
+                        (with-redefs [sut/runs-of (fn [& _]
+                                                    (let [[runs & more] @left]
+                                                      (when more (reset! left more))
+                                                      runs))]
+                          (told sut/ship {:kind kind} facts [] "-m" "M")))))]
     (testing "REQ-SHP-003 the commit is validated on its branch, then on main, its branch deleted"
       (let [{:keys [exit asked]} (la facts "-m" "M")]
         (is (= 0 exit))
@@ -111,11 +122,29 @@
             (is (not (str/includes? (pr-str @printed) token)) kind)))))
     (testing
       "REQ-SHP-003 a check failing on GitHub, main does not move, the branch stays to be repaired"
-      (let [{:keys [exit asked printed]}
-            (told sut/ship {:kind :tool} facts [(run-of sut/validation "failure")] "-m" "M")]
+      (let [{:keys [exit asked printed]} (la-reading [[] [(run-of sut/validation "failure")]])]
         (is (= 1 exit))
         (is (= [proposal] (pushes asked)))
+        (is (empty? (reruns asked)))
         (is (th/printed? printed :errorln "GitHub refuses"))))
+    (testing
+      "REQ-SHP-003 a check that failed before the command is run again, its former result left aside"
+      (let [attempt (fn [n conclusion] [(assoc (run-of sut/validation conclusion)
+                                               :databaseId 7
+                                               :attempt n)])
+            before (attempt 1 "failure")]
+        (doseq [kind [:tool :application]
+                [conclusion moved?] {"success" true
+                                     "failure" false}]
+          (let [{:keys [exit asked printed]}
+                ;; GitHub tells the former result once more after the new run is asked
+                (la-reading kind [before before (attempt 2 nil) (attempt 2 conclusion)])]
+            (is (= (if moved? 0 1) exit) [kind conclusion])
+            (is (= [["gh" "run" "rerun" "7" "--failed"]] (reruns asked)) [kind conclusion])
+            (is (= (if moved? 3 1) (count (pushes asked))) [kind conclusion])
+            (is (th/printed? printed :normalln "Failed before this command") [kind conclusion])
+            (is (= (not moved?) (boolean (th/printed? printed :errorln "GitHub refuses")))
+                [kind conclusion])))))
     (testing "REQ-SHP-001 the work is rebased, before it is gathered, when main moved"
       (let [behind {:not-ancestors #{["origin/main" "HEAD"]}}
             {:keys [asked]} (la (merge facts behind) "-m" "M")]
