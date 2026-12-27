@@ -11,7 +11,11 @@
   requirements to classify, those changed since they were read, those gone from the socle, with their dates, and
   fails on a malformed entry (auto-build:REQ-MNT-016 to auto-build:REQ-MNT-019). It tells the proofs naming a file or
   a test that does not exist (auto-build:REQ-MNT-033). The list of the requirements to
-  classify gives for each the entry to write, with its fingerprint and the date of the day."
+  classify gives for each the entry to write, with its fingerprint and the date of the day.
+
+  An entry also keeps the opinion given on it, `:avis {:verdict :accord :le \"2026-12-26\" :lu \"…\"}`, or `:refus` with
+  its `:commentaire`. Its `:lu` is the [[digest]] of what was judged: an opinion on something changed since no longer
+  holds (auto-build:REQ-MNT-034)."
   (:require
    [auto-build.os.cli-opts       :as build-cli-opts]
    [auto-build.os.exit-codes     :as build-exit-codes]
@@ -178,6 +182,64 @@
      :classified (vec (keep (fn [[id entry]]
                               (when-let [req (get applicable id)] [id (merge req entry)]))
                             (sort entries)))}))
+
+;; ********************************************************************************
+;; *** Opinions
+;; ********************************************************************************
+
+(defn digest
+  "The fingerprint of what is judged: the requirement, of fingerprint `rule-fingerprint`, and the `entry` classifying it.
+  A requirement held is judged on its reason (`:raison`), shared by the projects, and on its proof only without one: a
+  proof that changes leaves the opinion as it is."
+  [rule-fingerprint {:keys [statut preuve raison issue par]}]
+  (fingerprint (pr-str (if (= :tenue statut)
+                         [rule-fingerprint statut (or raison preuve) nil issue par]
+                         [rule-fingerprint statut preuve raison issue par]))))
+
+(defn- few
+  "The `labels` counted, only the first ones named: the review page shows them all."
+  [labels]
+  (let [shown 5
+        others (- (count labels) shown)]
+    (str (count labels)
+         " - "
+         (str/join ", " (take shown labels))
+         (when (pos? others) (str " and " others " more")))))
+
+(defn opinion-findings
+  "What is left to review among `judged`, `{:label :short :fingerprint :opinion}` each, a `what`, as `[kind detail]`
+  pairs: those without an opinion and those changed since theirs, counted, and each one refused, with why."
+  [what judged]
+  (let [state (fn [{:keys [fingerprint opinion]}]
+                (cond
+                  (nil? opinion) :none
+                  (not= fingerprint (:lu opinion)) :changed
+                  :else (:verdict opinion)))
+        {:keys [none changed refus]} (group-by state judged)]
+    (concat (when none [[(str what " never reviewed") (few (map :short none))]])
+            (when changed [[(str what " changed since its review") (few (map :short changed))]])
+            (for [{:keys [label opinion]} refus]
+              [(str what " refused")
+               (str label
+                    (some->> (:commentaire opinion)
+                             str/trim
+                             not-empty
+                             (str ": ")))]))))
+
+(defn- socle-opinions
+  "What [[opinion-findings]] tells of the requirements `classified`. One changed since it was read is left out: it is to
+  read again first, and told so."
+  [classified]
+  (opinion-findings "socle requirement"
+                    (for [[id
+                           {:keys [title fingerprint lu avis]
+                            :as entry}]
+                          classified
+                          :when (= lu fingerprint)]
+                      {:label (str id " « " title " »")
+                       :short id
+                       :fingerprint (digest fingerprint entry)
+                       :opinion avis})))
 
 (defn dead-proofs
   "The requirements held among `classified` whose proof names what does not exist, each with what it names, in the
@@ -379,7 +441,7 @@
 (defn findings
   "What keeps `app-dir` from conforming to the `main` of the socle, as `[kind detail]` pairs, empty when it does: no
   registry, a requirement not classified as it is now, in gap, malformed, whose proof names what does not exist, or
-  cited and not in the socle. A socle that
+  cited and not in the socle, or without an agreement that still holds. A socle that
   can't be read is told too: the project is not known to conform."
   ([app-dir] (findings app-dir socle/socle-url))
   ([app-dir url]
@@ -398,6 +460,7 @@
                                    :when (not (contains? defined id))]
                                ["cited, not in the socle" (str id " in " (str/join ", " cited-in))])
                              (review-findings reviewed)
+                             (socle-opinions (:classified reviewed))
                              (for [[id {:keys [title missing]}]
                                    (dead-proofs app-dir dir (:classified reviewed))]
                                ["proof of a socle requirement naming what does not exist"

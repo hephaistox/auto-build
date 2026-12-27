@@ -2,7 +2,8 @@
   "Tells whether a work is over in the repository (socle:REQ-DPT-005): nothing uncommitted, untracked, stashed or
   unpushed, no branch but those of the project, neither local nor on `origin`, no open issue nor pull request, and
   the last run of each workflow on the integration branch succeeded. Read with git and the GitHub CLI. The project
-  also conforms to the socle, by its registry (socle:REQ-DPT-004).
+  also conforms to the socle, by its registry (socle:REQ-DPT-004), and each decision, a requirement of the socle as the
+  project applies it or a choice of its own specs, has an agreement that still holds (auto-build:REQ-MNT-034).
 
   A final version refused only because internal consumers have not validated its candidate yet is told apart: the
   project itself is clean, its consumers are to update."
@@ -11,6 +12,7 @@
    [auto-build.tasks.deploy         :as build-deploy]
    [auto-build.tasks.repo-state     :as repo-state]
    [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.tasks.spec-choices   :as spec-choices]
    [clojure.string                  :as str]))
 
 (defn refused-for-consumers?
@@ -55,7 +57,7 @@
     (concat
      (if (empty? found)
        [[:ok
-         "Project ok: nothing left in progress, committed, pushed, merged, no open question, the chain green, conforming to the socle"
+         "Project ok: nothing left in progress, committed, pushed, merged, no open question, the chain green, conforming to the socle, every decision agreed"
          (when pending "but its last release")]]
        (for [[kind detail] found] [:error (str kind ":") detail]))
      (cond
@@ -69,7 +71,8 @@
 
 (defn tidy
   "Checks the repository `app-dir` is clean: its integration branch is `integration`, its branches are `integration`
-  and `kept` ones; and that it conforms to the socle (`auto-build.tasks.socle-registry/findings`). With the internal `:consumers` and the `:coordinate` of the project, those of
+  and `kept` ones; and that it conforms to the socle (`auto-build.tasks.socle-registry/findings`), its
+  choices agreed (`auto-build.tasks.spec-choices/findings`). With the internal `:consumers` and the `:coordinate` of the project, those of
   `auto-build.tasks.deploy/deploy`, a release waiting for its consumers is told apart from what is left in the
   project; the work is not over yet, so it fails too. A consumer badly declared, or not
   declared, is told (`auto-build.tasks.deploy/declaration-gaps`). Returns an exit code."
@@ -86,6 +89,7 @@
                                               pending repo-state/without-release)
                                             (cons integration kept))
                        @socle-findings
+                       (spec-choices/findings app-dir)
                        (for [gap @consumers-gaps] ["consumers" gap]))]
      (doseq [[level text detail] (report found pending)]
        (apply (if (= :ok level) normalln errorln) (remove nil? [text detail])))

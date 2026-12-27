@@ -300,11 +300,15 @@
 (deftest findings-test
   (let [socle (socle-repo)
         entry (fn [id m]
-                (merge {:statut :tenue
-                        :preuve "specs/p.sysreq"
-                        :le "2026-12-21"
-                        :lu (fingerprint-of socle id)}
-                       m))
+                (let [e (merge {:statut :tenue
+                                :preuve "specs/p.sysreq"
+                                :le "2026-12-21"
+                                :lu (fingerprint-of socle id)}
+                               m)]
+                  (merge {:avis {:verdict :accord
+                                 :le "2026-12-22"
+                                 :lu (sut/digest (fingerprint-of socle id) e)}}
+                         e)))
         found (fn [adopted exigences]
                 (sut/findings (project {:adopte adopted
                                         :exigences exigences})
@@ -347,12 +351,60 @@
                         :exigences (depot {})})]
         (spit (str (fs/path p "specs" "p.prd")) (str "socle" ":REQ-ZZZ-9"))
         (is (= [["cited, not in the socle" "REQ-ZZZ-9 in specs/p.prd"]] (sut/findings p socle)))))
+    (testing "REQ-MNT-034 a requirement without an agreement that holds is told"
+      (is (= [["socle requirement never reviewed" "1 - REQ-DPT-1"]]
+             (found ["socle_depot.sysreq"] (depot {:avis nil}))))
+      (is (= [["socle requirement changed since its review" "1 - REQ-DPT-1"]]
+             (found ["socle_depot.sysreq"]
+                    (depot {:avis {:verdict :accord
+                                   :lu "autre"}})))))
     (testing
       "REQ-MNT-024 without registry, or with a socle not readable, nothing is supposed conform"
       (is (= [["no conformity registry to the socle" "specs/socle.edn"]]
              (sut/findings (project nil) socle)))
       (is (= [["socle not readable" "/nonexistent"]]
              (sut/findings (project {:adopte ["socle_depot.sysreq"]}) "/nonexistent"))))))
+
+(deftest digest-test
+  (testing "REQ-MNT-034 an opinion holds until what was judged changes"
+    (let [held {:statut :tenue
+                :raison "R"
+                :preuve "P"}
+          same? (fn [a b] (= (sut/digest "f" a) (sut/digest "f" b)))]
+      (is (same? held (assoc held :preuve "Q" :le "2026-12-27")) "the proof of a reason given")
+      (is (not (same? held (assoc held :raison "S"))))
+      (is (not (same? held (assoc held :statut :ecart :issue 1))))
+      (is (not (same? {:statut :tenue
+                       :preuve "P"}
+                      {:statut :tenue
+                       :preuve "Q"})))
+      (is (not= (sut/digest "f" held) (sut/digest "g" held)) "the rule itself"))))
+
+(deftest opinion-findings-test
+  (let [judged (fn [short opinion]
+                 {:short short
+                  :label (str "« " short " »")
+                  :fingerprint "f"
+                  :opinion opinion})
+        opinion (fn [verdict lu]
+                  {:verdict verdict
+                   :lu lu})]
+    (testing "REQ-MNT-034 an agreement that holds is not told"
+      (is (empty? (sut/opinion-findings "choice" [(judged "A" (opinion :accord "f"))]))))
+    (testing
+      "REQ-MNT-034 those not reviewed, and those changed since, are counted, the first ones named"
+      (is (= [["choice never reviewed" "7 - 1, 2, 3, 4, 5 and 2 more"]
+              ["choice changed since its review" "2 - A, B"]]
+             (sut/opinion-findings "choice"
+                                   (concat (map #(judged (str %) nil) (range 1 8))
+                                           [(judged "A" (opinion :accord "x"))
+                                            (judged "B" (opinion :refus "x"))])))))
+    (testing "REQ-MNT-034 each one refused is told, with its comment"
+      (is (= [["choice refused" "« A »: à revoir"] ["choice refused" "« B »"]]
+             (sut/opinion-findings "choice"
+                                   [(judged "A"
+                                            (assoc (opinion :refus "f") :commentaire "à revoir\n"))
+                                    (judged "B" (opinion :refus "f"))]))))))
 
 (deftest entry-to-write-test
   (let [req {:title "Vérifié"

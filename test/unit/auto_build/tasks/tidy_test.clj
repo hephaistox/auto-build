@@ -2,6 +2,7 @@
   (:require
    [auto-build.tasks.repo-state     :as repo-state]
    [auto-build.tasks.socle-registry :as socle-registry]
+   [auto-build.tasks.spec-choices   :as spec-choices]
    [auto-build.tasks.tidy           :as sut]
    [auto-build.test-helpers         :as th]
    [clojure.test                    :refer [deftest is testing]]))
@@ -39,17 +40,21 @@
              (second (last (sut/report [] (assoc pending :refusals [])))))))))
 
 (deftest tidy-socle-test
-  (let [run (fn [socle-findings]
+  (let [run (fn [socle-findings choices-findings]
               (let [printed (atom [])]
                 (with-redefs [repo-state/facts (constantly {})
-                              socle-registry/findings (constantly socle-findings)]
+                              socle-registry/findings (constantly socle-findings)
+                              spec-choices/findings (constantly choices-findings)]
                   [(sut/tidy (th/recording-printers printed) "." "main" []) printed])))]
     (testing "REQ-MNT-024 a clean repository conforming to the socle is told ok"
-      (let [[code printed] (run [])]
+      (let [[code printed] (run [] [])]
         (is (= 0 code))
         (is (th/printed? printed :normalln "conforming to the socle"))))
     (testing "REQ-MNT-024 a clean repository not conforming to the socle fails, the reason told"
-      (let [[code printed] (run [["socle requirement to classify" "REQ-DPT-1 « Vérifié »"]])]
+      (let [[code printed] (run [["socle requirement to classify" "REQ-DPT-1 « Vérifié »"]] [])]
         (is (= 1 code))
-        (is
-         (th/printed? printed :errorln "socle requirement to classify: REQ-DPT-1 « Vérifié »"))))))
+        (is (th/printed? printed :errorln "socle requirement to classify: REQ-DPT-1 « Vérifié »"))))
+    (testing "REQ-MNT-034 a clean repository with a choice not agreed fails, the choice told"
+      (let [[code printed] (run [] [["choice of the project refused" "« C »: plus court"]])]
+        (is (= 1 code))
+        (is (th/printed? printed :errorln "choice of the project refused: « C »: plus court"))))))
