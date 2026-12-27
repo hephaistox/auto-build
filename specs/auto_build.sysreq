@@ -1142,7 +1142,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      développeur demande de les garder."
     priority must
 
-  // avis : accord 2026-12-27 388aefbd56bb
+  // avis : accord 2026-12-27 035951421b65
   REQ-SHP-003 "Commit validé avant d'arriver sur la branche principale" : event-driven
     depends-on REQ-SHP-002
     source "AC-013-03 ; socle:REQ-CHD-002 ; code : src/auto_build/tasks/ship.clj:open-proposal!, src/auto_build/tasks/ship.clj:close-proposal!, src/auto_build/tasks/ship.clj:rerun-failed!, src/auto_build/tasks/ship.clj:wait-checks!"
