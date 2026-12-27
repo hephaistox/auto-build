@@ -747,8 +747,8 @@
    "REQ-MAJ-009" {:titre "Dépendances internes à jour exigées sur la branche d'intégration"
                   :statut :sans-objet
                   :avis {:verdict :accord
-                         :le "2026-12-26"
-                         :lu "d9f3f44fcaf4"}
+                         :le "2026-12-27"
+                         :lu "b84173169fab"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
                   :le "2026-12-27"
                   :lu "67a31933354d"}
@@ -766,6 +766,9 @@
     :lu "f0e1bebbb795"}
    "REQ-MAJ-011" {:titre "Commit d'une dépendance interne imposé sans délai"
                   :statut :sans-objet
+                  :avis {:verdict :accord
+                         :le "2026-12-27"
+                         :lu "8c2a27648e99"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
                   :le "2026-12-27"
                   :lu "76cbb6a84a03"}
