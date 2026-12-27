@@ -750,8 +750,8 @@
                          :le "2026-12-26"
                          :lu "d9f3f44fcaf4"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
-                  :le "2026-12-26"
-                  :lu "61054d0cd02c"}
+                  :le "2026-12-27"
+                  :lu "67a31933354d"}
    "REQ-MAJ-010"
    {:titre "Mise à jour en retard reprise"
     :statut :tenue
@@ -764,6 +764,11 @@
     :raison
     "Une mise à jour en retard est placée sur la dernière version de la branche d'intégration, vérifiée de nouveau, puis intégrée sans intervention"
     :lu "f0e1bebbb795"}
+   "REQ-MAJ-011" {:titre "Commit d'une dépendance interne imposé sans délai"
+                  :statut :sans-objet
+                  :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
+                  :le "2026-12-27"
+                  :lu "76cbb6a84a03"}
    "REQ-SEC-012"
    {:titre "Aucun secret exposé"
     :statut :tenue
