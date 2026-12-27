@@ -1,5 +1,6 @@
 (ns auto-build.tasks.tidy-test
   (:require
+   [auto-build.tasks.deploy         :as build-deploy]
    [auto-build.tasks.repo-state     :as repo-state]
    [auto-build.tasks.socle-registry :as socle-registry]
    [auto-build.tasks.spec-choices   :as spec-choices]
@@ -30,14 +31,51 @@
       "REQ-MNT-024 a clean project whose consumers are not up to date is told ok, the consumers named"
       (let [[project & consumers] (sut/report [] pending)]
         (is (= :ok (first project)))
-        (is (= [[:error "Consumers not up to date:" "the release waits for them to pin 8dc8df5"]
-                [:error "  -" "o/a does not pin it on its main"]]
+        (is (= [[:info "Consumers not up to date:" "the release waits for them to pin 8dc8df5"]
+                [:info "  -" "o/a does not pin it on its main"]]
                consumers))))
     (testing "REQ-MNT-024 what is left in the project is told besides the consumers"
       (is (= [:error "stash:" "s"] (first (sut/report [["stash" "s"]] pending)))))
     (testing "REQ-MNT-024 once the consumers are up to date, the release is to run again"
-      (is (= "Release to run again:"
-             (second (last (sut/report [] (assoc pending :refusals [])))))))))
+      (is (= [:info "Release to run again:"]
+             (take 2 (last (sut/report [] (assoc pending :refusals [])))))))))
+
+(deftest tidy-consumers-test
+  (let [run (fn [socle-findings refusals]
+              (let [printed (atom [])]
+                (with-redefs [repo-state/facts (constantly {:runs [{"workflowName"
+                                                                    repo-state/release-workflow
+                                                                    "databaseId" 1
+                                                                    "status" "completed"
+                                                                    "conclusion" "failure"}]})
+                              repo-state/out-lines
+                              (fn [_ cmd & _]
+                                (if (= "gh" cmd)
+                                  ["Not published: o/a does not pin it on its main"]
+                                  ["8dc8df599aea"]))
+                              build-deploy/read-declaration-gaps (constantly [])
+                              build-deploy/consumer-state (constantly {})
+                              build-deploy/consumer-refusals (constantly refusals)
+                              socle-registry/findings (constantly socle-findings)
+                              spec-choices/findings (constantly [])]
+                  [(sut/tidy (th/recording-printers printed)
+                             "."
+                             "main"
+                             []
+                             {:consumers ["o/a"]
+                              :coordinate "o/lib"})
+                   printed])))]
+    (testing "REQ-MNT-024 consumers not up to date are named, without failing a clean repository"
+      (let [[code printed] (run [] ["o/a does not pin it on its main"])]
+        (is (= 0 code))
+        (is (th/printed? printed :normalln "Consumers not up to date:"))
+        (is (th/printed? printed :normalln "o/a does not pin it on its main"))))
+    (testing "REQ-MNT-024 a release to run again does not fail a clean repository"
+      (let [[code printed] (run [] [])]
+        (is (= 0 code))
+        (is (th/printed? printed :normalln "Release to run again:"))))
+    (testing "REQ-MNT-024 what is left in the project still fails, consumers up to date or not"
+      (is (= 1 (first (run [["stash" "s"]] ["o/a does not pin it on its main"])))))))
 
 (deftest tidy-socle-test
   (let [run (fn [socle-findings choices-findings]

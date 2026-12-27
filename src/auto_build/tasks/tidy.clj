@@ -5,8 +5,8 @@
   also conforms to the socle, by its registry (socle:REQ-DPT-004), and each decision, a requirement of the socle as the
   project applies it or a choice of its own specs, has an agreement that still holds (auto-build:REQ-MNT-034).
 
-  A final version refused only because internal consumers have not validated its candidate yet is told apart: the
-  project itself is clean, its consumers are to update."
+  A final version refused only because internal consumers have not validated its candidate yet is told apart, and
+  does not fail: a repository is valid whatever its consumers pin, only the version waits for them."
   (:require
    [auto-build.os.exit-codes        :as build-exit-codes]
    [auto-build.tasks.deploy         :as build-deploy]
@@ -46,9 +46,9 @@
                     sha)}))))
 
 (defn report
-  "The lines to print, as `[level text detail]` with `level` `:ok` or `:error`, given the `found` findings of the
+  "The lines to print, as `[level text detail]` with `level` `:ok`, `:info` or `:error`, given the `found` findings of the
   project and the `pending` consumers (`consumers-pending`): the state of the project first, then the one of its
-  consumers."
+  consumers, for information only."
   [found
    {:keys [sha refusals]
     :as pending}]
@@ -63,9 +63,9 @@
      (cond
        (nil? pending) nil
        (seq refusals)
-       (cons [:error "Consumers not up to date:" (str "the release waits for them to pin " commit)]
-             (for [r refusals] [:error "  -" r]))
-       :else [[:error
+       (cons [:info "Consumers not up to date:" (str "the release waits for them to pin " commit)]
+             (for [r refusals] [:info "  -" r]))
+       :else [[:info
                "Release to run again:"
                (str "refused when consumers were not up to date, they now all pin " commit)]]))))
 
@@ -74,7 +74,7 @@
   and `kept` ones; and that it conforms to the socle (`auto-build.tasks.socle-registry/findings`), its
   choices agreed (`auto-build.tasks.spec-choices/findings`). With the internal `:consumers` and the `:coordinate` of the project, those of
   `auto-build.tasks.deploy/deploy`, a release waiting for its consumers is told apart from what is left in the
-  project; the work is not over yet, so it fails too. A consumer badly declared, or not
+  project, without failing. A consumer badly declared, or not
   declared, is told (`auto-build.tasks.deploy/declaration-gaps`). Returns an exit code."
   ([printers app-dir integration kept] (tidy printers app-dir integration kept {}))
   ([{:keys [title normalln errorln]} app-dir integration kept release]
@@ -92,5 +92,5 @@
                        (spec-choices/findings app-dir)
                        (for [gap @consumers-gaps] ["consumers" gap]))]
      (doseq [[level text detail] (report found pending)]
-       (apply (if (= :ok level) normalln errorln) (remove nil? [text detail])))
-     (if (or (seq found) pending) build-exit-codes/general-errors build-exit-codes/ok))))
+       (apply (if (= :error level) errorln normalln) (remove nil? [text detail])))
+     (if (seq found) build-exit-codes/general-errors build-exit-codes/ok))))
