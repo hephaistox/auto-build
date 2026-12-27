@@ -2,7 +2,8 @@ name: Dependencies up to date
 # Shared by the hephaistox projects, copied from auto-build by `bb copy`.
 # The integration branch, the default one (main, la for an application), points at the `main` of its dependencies
 # (auto-build:REQ-MNT-001, auto-build:REQ-MNT-011, socle:REQ-MAJ-009): towards it, `bb deps-check` fails when a hephaistox
-# pin is behind the main of its repository, a hephaistox dependency is local, shadow-cljs differs between npm and
+# pin lacks a commit on the main of its repository since more than 7 days, or an imposed one (auto-build:REQ-MNT-003,
+# auto-build:REQ-MNT-035), a hephaistox dependency is local, shadow-cljs differs between npm and
 # clojure, or the specs cite a requirement of the socle its main does not define (auto-build:REQ-MNT-013), or the socle can't be
 # read (auto-build:REQ-MNT-015). Go towards it:
 # itself, a pull request to it, and the branches proposing a commit (ship/, deps/, dependabot/). Another branch is free to

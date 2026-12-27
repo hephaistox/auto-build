@@ -5,6 +5,7 @@
    [auto-build.tasks.gha            :as gha]
    [auto-build.tasks.maintenance    :as maintenance]
    [auto-build.tasks.resources      :as resources]
+   [auto-build.tasks.ship           :as ship]
    [auto-build.tasks.socle          :as socle]
    [auto-build.tasks.socle-proof    :as socle-proof]
    [auto-build.tasks.socle-registry :as socle-registry]
@@ -75,7 +76,61 @@
       (th/git lib "push" "-q" "origin" "--delete" "ship/a")
       (is (nil? (check shipped)))
       (is (empty? (waiting shipped)))
-      (is (= 1 (check on-main))))))
+      (let [printed (atom [])]
+        (is (nil? (maintenance/check-pins (th/recording-printers printed) (pinned-on on-main))))
+        (is (th/printed? printed :normalln "accepted until"))))))
+
+(deftest late-pin-test
+  (let [lib (th/git-repo true)
+        url (th/remote-of lib)
+        now (quot (System/currentTimeMillis) 1000)
+        commit! (fn [msg days]
+                  (th/git lib "commit" "-q" "--allow-empty" "-m" msg)
+                  ;; dated by its committer, as it is read
+                  (th/git lib
+                          "-c"
+                          (str "alias.dated=!GIT_COMMITTER_DATE='@"
+                               (- now (* days 86400))
+                               " +0000' git commit -q --amend --allow-empty --no-edit")
+                          "dated")
+                  (first (th/git lib "rev-parse" "HEAD")))
+        push! #(th/git lib "push" "-q" "origin" "HEAD:refs/heads/main")
+        check (fn [sha]
+                (let [printed (atom [])]
+                  [(maintenance/check-pins (th/recording-printers printed)
+                                           (pinning {:git/sha sha
+                                                     :git/url url}))
+                   printed]))
+        old (commit! "old" 20)
+        overdue (commit! "overdue" 8)
+        recent (commit! "recent" 2)
+        _ (commit! "last" 0)]
+    (push!)
+    (testing "REQ-MNT-003 the oldest commit missing decides, not the last"
+      (is (= 1 (first (check old))))
+      (is (nil? (first (check overdue))))
+      (is (th/printed? (second (check overdue)) :normalln "accepted until")))
+    (testing
+      "REQ-MNT-035 REQ-SHP-012 a commit imposed as `bb la` does is asked at once, with its reason"
+      (let [imposed
+            (commit! (ship/message-imposed "Fix\n\nCo-Authored-By: A <a@x>" "Faille corrigée") 0)
+            after (commit! "after" 0)
+            _ (push!)
+            [code printed] (check recent)]
+        (is (= 1 code))
+        (is (th/printed? printed :errorln imposed))
+        (is (th/printed? printed :errorln "Faille corrigée"))
+        (testing "a later commit contains it"
+          (commit! "end" 0)
+          (push!)
+          (is (nil? (first (check imposed))))
+          (is (nil? (first (check after)))))))
+    (testing "REQ-MNT-004 a commit not on main, or a history not read, fails"
+      (th/git lib "checkout" "-q" "-b" "work" old)
+      (let [aside (commit! "aside" 0)]
+        (th/git lib "push" "-q" "origin" "work")
+        (is (= :not-on-main (maintenance/missing-commits url aside "."))))
+      (is (nil? (maintenance/missing-commits "/nonexistent" old "."))))))
 
 (deftest resources-test
   (let [dir (th/git-repo)

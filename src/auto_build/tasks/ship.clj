@@ -88,16 +88,30 @@
 ;; *** The commit
 ;; ********************************************************************************
 
-(defn message-with-authors
-  "`message`, with the co-authors of the gathered commits, whose messages are `former`."
-  [message former]
-  (let [authors (->> former
-                     (mapcat #(re-seq #"(?im)^co-authored-by: .*$" %))
-                     (map str/trim)
-                     distinct
-                     (remove #(str/includes? message %)))]
+(def ^:private trailer-re #"(?im)^(?:co-authored-by|imposed): .*$")
+
+(defn- with-trailers
+  "`message` with the lines `trailers` it lacks, in its last paragraph when it holds some already: git reads them only
+  there."
+  [message trailers]
+  (let [message (str/trimr message)
+        missing (remove (set (map str/trim (str/split-lines message))) (distinct trailers))
+        last-paragraph (last (str/split message #"\n\s*\n"))
+        trailers? (every? #(re-matches trailer-re %) (str/split-lines last-paragraph))]
     (cond-> message
-      (seq authors) (str "\n\n" (str/join "\n" authors)))))
+      (seq missing) (str (if trailers? "\n" "\n\n") (str/join "\n" missing)))))
+
+(defn message-with-authors
+  "`message`, with the co-authors of the gathered commits, whose messages are `former`, and the reasons they are imposed
+  for."
+  [message former]
+  (with-trailers message (map str/trim (mapcat #(re-seq trailer-re %) former))))
+
+(defn message-imposed
+  "`message`, telling its commit is imposed to the projects depending on this one, for this `reason`: their
+  `bb deps-check` refuses to go without it (`auto-build.tasks.maintenance/lateness`)."
+  [message reason]
+  (with-trailers message [(str "Imposed: " (str/trim (str/replace reason #"\s+" " ")))]))
 
 (defn branch-name
   "The name of the branch proposing the commit of this `message`, for a work done on the integration branch itself."
@@ -121,8 +135,9 @@
 
 (defn gather!
   "Gathers the commits of `dir` since `base`, and what the formatting changed, in one commit of this `message`; with
-  `keep?`, the commits stay as they are, the formatting being added to the last one."
-  [dir base message keep?]
+  `keep?`, the commits stay as they are, the formatting being added to the last one. With a reason to `impose` it, the
+  last commit is, see [[message-imposed]]."
+  [dir base message keep? impose]
   (let [dirty? (seq (lines (git! dir "status" "--porcelain")))
         shas (lines (git! dir "rev-list" (str base "..HEAD")))]
     (when dirty? (git! dir "add" "-A"))
@@ -132,6 +147,10 @@
       :else (let [former (map #(git! dir "log" "-1" "--format=%B" %) shas)]
               (git! dir "reset" "-q" "--soft" base)
               (git! dir "commit" "-q" "-m" (message-with-authors message former))))
+    (when (and impose (seq shas))
+      (let [former (git! dir "log" "-1" "--format=%B")
+            imposed (message-imposed former impose)]
+        (when (not= former imposed) (git! dir "commit" "-q" "--amend" "-m" imposed))))
     (git! dir "rev-parse" "HEAD")))
 
 ;; ********************************************************************************
@@ -519,7 +538,7 @@
     :as printers}
    dir
    {:keys [kind checks]}
-   {:keys [message keep?]}]
+   {:keys [message keep? impose]}]
   (let [target (integration kind)
         base (str "origin/" target)
         current (git! dir "branch" "--show-current")
@@ -530,8 +549,12 @@
       (stop! "Some changes are not committed: commit them, or put them aside, then run it again"))
     (git! dir "fetch" "-q" "origin")
     (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
-      (normalln "No commit to deliver," target
-                "is already on" (subs (git! dir "rev-parse" base) 0 7))
+      (if impose
+        (stop! "No commit to impose:"
+               target
+               "has them all. An empty commit can be, it contains the others")
+        (normalln "No commit to deliver," target
+                  "is already on" (subs (git! dir "rev-parse" base) 0 7)))
       (loop [n 0]
         (swap! work into (lines (git! dir "rev-list" (str base "..HEAD"))))
         (rebase! dir base)
@@ -542,7 +565,7 @@
               checked (future (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check"))]
           (when-not (run-bb dir "bp") (stop! "`bb bp` fails, nothing is pushed"))
           (warn-socle! printers @checked))
-        (let [sha (gather! dir base message keep?)]
+        (let [sha (gather! dir base message keep? impose)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
           (let [branch (proposal-branch current
                                         target
@@ -601,7 +624,8 @@
 (def ^:private version-re #"\d+\.\d+\.\d+")
 
 (defn ship
-  "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace). Stops at
+  "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace), imposed to the
+  projects depending on it with `--impose <reason>`. Stops at
   the first check that fails; run again, it goes on. Launching it is the agreement for all it does; a static site is
   started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
@@ -609,26 +633,33 @@
     :as printers}
    app-dir
    path]
-  (let [{:keys [options arguments errors summary]}
-        (build-cli-opts/parse-cli-args
-         (concat build-cli-opts/help-options
-                 message-opt
-                 [["-k" "--keep" "Keep the commits as they are, one per feature already"]]))
-        usage "bb la -m \"<message>\" [--keep]"
-        {:keys [help message keep]} options]
+  (let
+    [{:keys [options arguments errors summary]}
+     (build-cli-opts/parse-cli-args
+      (concat
+       build-cli-opts/help-options
+       message-opt
+       [["-k" "--keep" "Keep the commits as they are, one per feature already"]
+        ["-i"
+         "--impose REASON"
+         "Impose the commit to the projects depending on this one, without the delay of 7 days"]]))
+     usage "bb la -m \"<message>\" [--keep] [--impose \"<reason>\"]"
+     {:keys [help message keep impose]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
       (seq arguments)
       (misuse printers usage "A version is given to `bb prod`:" (str/join " " arguments))
       (not (or message keep)) (misuse printers usage "Message is mandatory")
+      (and impose (str/blank? impose)) (misuse printers usage "The reason of --impose is mandatory")
       :else (run-task printers
                       "Delivery of the work"
                       #(ship! printers
                               app-dir
                               (with-defaults path)
                               {:message message
-                               :keep? keep})))))
+                               :keep? keep
+                               :impose impose})))))
 
 (defn promote
   "Task `bb prod`: moves an application, or a static site, to production, see [[promote!]]; with a version,

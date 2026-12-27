@@ -611,7 +611,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         bb propagate, qui pousse le projet modifié puis ré-épingle ses consommateurs, couche après couche. La propagation
         se fait quand le changement est sans impact pour les consommateurs ; en cas de doute, leurs tests sont lancés en
         local avant chaque push (--check). Elle peut s'arrêter dans la chaîne quand il y a un impact : le contrôle
-        signale alors le retard du projet touché (REQ-MNT-003) jusqu'à son adaptation. La branche main pointe sur les
+        signale alors le retard du projet touché, et le refuse après 7 jours (REQ-MNT-003), ou aussitôt pour un commit
+        imposé (REQ-MNT-035). La branche main pointe sur les
         branches main ; une branche de travail reste libre d'épingler un commit donné ou un répertoire local
         (REQ-MNT-011). Vérifiée hors test : le contrôle qui l'applique est testé (REQ-MNT-002 à 004), son appel avant
         chaque push se lit dans le bb.edn et la CI de chaque projet, et la propagation est testée dans le monorepo.
@@ -619,7 +620,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         dont les contrôles échouent garde ses épinglages précédents ; --check les lance avant son push, avant une
         version finale (REQ-PUB-012)"
     "La branche main de chaque projet Hephaistox doit épingler le dernier commit de la branche main de chacune de ses
-     dépendances Hephaistox, auto-build dans son bb.edn et les autres dans son deps.edn et ceux de ses sous-projets ;
+     dépendances Hephaistox, au plus tard 7 jours après son arrivée, auto-build dans son bb.edn et les autres dans son
+     deps.edn et ceux de ses sous-projets ;
      quand ce commit demande une adaptation, le projet touché et ceux qui dépendent de lui doivent garder leurs
      épinglages précédents jusqu'à cette adaptation."
     priority must
@@ -637,9 +639,25 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   REQ-MNT-003 "Pin Hephaistox en retard" : unwanted
     depends-on REQ-MNT-002
     source "AC-021-02 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
-    :: "Un commit en cours de livraison n'est pas en retard (REQ-MNT-032). Dire quoi faire, pas seulement que c'est faux"
+    :: "Exiger le tout dernier commit refusait un changement sans défaut, parce qu'une dépendance avait avancé pendant sa
+        livraison : 7 jours laissent passer la mise à jour de la semaine (issue 106). Le plus ancien commit manquant
+        compte, pas le dernier : une dépendance qui avance chaque jour repousserait sans fin le délai. Git ne garde pas la
+        date d'arrivée sur main : celle du commit en tient lieu, bb la le créant ou le rebasant juste avant ; un commit
+        gardé plus longtemps sur le poste (--keep) laisse un délai plus court, jamais plus long. Un commit en cours de
+        livraison n'est pas en retard (REQ-MNT-032). Dire quoi faire, pas seulement que c'est faux"
     "Si un sha épinglé n'est ni le dernier commit de la branche main de son dépôt, ni en cours de livraison, alors auto-build doit afficher
-     la dépendance, le fichier, les deux sha et la commande de mise à jour, puis terminer avec le code 1."
+     la dépendance, le fichier, les deux sha et la commande de mise à jour, en avertissement avec la date limite tant que
+     le plus ancien commit manquant est sur cette branche depuis 7 jours au plus, et terminer avec le code 1 ensuite."
+    priority must
+
+  REQ-MNT-035 "Commit imposé manquant" : unwanted
+    depends-on REQ-MNT-003, REQ-SHP-012
+    source "AC-021-07 ; code : src/auto_build/tasks/maintenance.clj:missing-commits, src/auto_build/tasks/maintenance.clj:lateness"
+    :: "Une faille corrigée ou un outil qui se trompe n'attend pas 7 jours (issue 106). La raison est lue dans le message
+        du commit, sur la branche main de son dépôt. Un sha plus récent, qui contient le commit, convient"
+    "Si un sha épinglé ne contient pas un commit imposé de la branche main de son dépôt, alors auto-build doit afficher
+     la dépendance, le fichier, ce commit, la raison donnée et la commande de mise à jour, puis terminer avec le code 1,
+     sans attendre le délai de REQ-MNT-003."
     priority must
 
   // avis : accord 2026-12-27 d0a55bf2c098
@@ -656,9 +674,11 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     depends-on REQ-MNT-002
     source "AC-021-03 ; code : src/auto_build/tasks/maintenance.clj:check-pins"
     :: "Ne pas déclarer à jour un pin qu'on n'a pas pu comparer. Le dépôt est :hephaistox/url, sinon :git/url, sinon
-        celui qui porte le nom de l'artefact"
-    "Si le dernier commit de la branche main du dépôt d'une dépendance Hephaistox ne peut pas être lu, alors auto-build
-     doit afficher l'adresse du dépôt qu'il n'a pas pu lire et terminer avec le code 1."
+        celui qui porte le nom de l'artefact. Sans l'historique, ou pour un commit qui n'est pas sur main, le retard ne se
+        mesure pas : il n'est pas supposé court"
+    "Si le dernier commit ou l'historique de la branche main du dépôt d'une dépendance Hephaistox ne peut pas être lu, ou
+     si un sha épinglé n'est ni sur cette branche ni en cours de livraison, alors auto-build
+     doit afficher l'adresse de ce dépôt et terminer avec le code 1."
     priority must
 
   // avis : accord 2026-12-27 0c1900c3fdc3
@@ -724,7 +744,8 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         de la branche : sur GitHub, un écart non traité échoue partout, la compris (décision d'Anthony Caumond du 2026-12-23)"
     "Tant que la branche visée n'est ni la branche d'intégration du projet ni main, le contrôle des dépendances doit signaler un pin Hephaistox en retard,
      une dépendance Hephaistox locale ou un écart de version de shadow-cljs sans échouer ; vers elles, et dans la chaîne
-     CI quelle que soit la branche pour le contrôle du socle, il doit terminer avec le code 1."
+     CI quelle que soit la branche pour le contrôle du socle, il doit terminer avec le code 1, sauf pour un pin en retard
+     depuis 7 jours au plus (REQ-MNT-003)."
     priority must
 
   // avis : accord 2026-12-27 4304c7504d32
@@ -1136,6 +1157,17 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Quand un travail est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
      chaque contrôle GitHub du projet sur ce commit, puis avancer la branche principale jusqu'à ce même commit, sans la
      bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
+    priority must
+
+  REQ-SHP-012 "Commit imposé en le livrant" : optional
+    depends-on REQ-SHP-002
+    source "AC-013-12 ; code : src/auto_build/tasks/ship.clj:message-imposed, src/auto_build/tasks/ship.clj:gather!"
+    :: "bb la --impose « raison » ajoute au message du dernier commit la ligne « Imposed: raison », que lit le contrôle des
+        projets qui en dépendent (REQ-MNT-035). Celui qui livre décide, une fois pour tous. Une ligne déjà présente dans
+        les commits réunis est gardée. Pour imposer un commit déjà livré, il suffit d'en livrer un autre, même vide : il
+        le contient"
+    "Où le développeur demande d'imposer le travail qu'il livre, auto-build doit garder la raison dans le message du
+     commit, et refuser de livrer si cette raison est vide ou s'il n'y a pas de commit à livrer."
     priority must
 
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven

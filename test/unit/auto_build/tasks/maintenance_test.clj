@@ -54,12 +54,45 @@
      (spit (str (fs/path dir "deps.edn")) (pr-str deps-edn))
      dir)))
 
+(defn- missing
+  "A commit missing from a pin, on main since `days`, imposed for the reason `imposed`."
+  [sha days & [imposed]]
+  (cond-> {:sha sha
+           :on (.minus (java.time.Instant/now) (java.time.Duration/ofHours (long (* 24 days))))}
+    imposed (assoc :imposed imposed)))
+
 (defn- check
-  "Checks the auto-build pin of `dir`, the latest auto-build commit being `latest-sha`. Returns `[exit-code printed]`."
-  [dir latest-sha]
-  (let [printed (atom [])]
-    (with-redefs [sut/latest-auto-build-sha (constantly latest-sha)]
-      [(sut/check-auto-build (th/recording-printers printed) dir) printed])))
+  "Checks the auto-build pin of `dir`, the latest auto-build commit being `latest-sha`, the pin lacking the commits
+  `lacks`. Returns `[exit-code printed]`."
+  ([dir latest-sha] (check dir latest-sha [(missing latest-sha 8)]))
+  ([dir latest-sha lacks]
+   (let [printed (atom [])]
+     (with-redefs [sut/latest-auto-build-sha (constantly latest-sha)
+                   sut/missing-commits (constantly lacks)]
+       [(sut/check-auto-build (th/recording-printers printed) dir) printed]))))
+
+(deftest parse-missing-commits-test
+  (is (= [{:sha "a"
+           :on (java.time.Instant/ofEpochSecond 10)}
+          {:sha "b"
+           :on (java.time.Instant/ofEpochSecond 5)
+           :imposed "Faille corrigée"}]
+         (sut/parse-missing-commits ["a 10 " "b 5 Faille corrigée"]))))
+
+(deftest lateness-test
+  (let [state (fn [commits] (:state (sut/lateness commits (java.time.Instant/now))))]
+    (testing "REQ-MNT-003 a pin has 7 days to take a commit, from its arrival on main"
+      (is (= :late (state [(missing "a" 6.9)])))
+      (is (= :overdue (state [(missing "a" 7.1)]))))
+    (testing "REQ-MNT-003 a dependency moving every day does not put the delay off"
+      (is (= :late (state (map #(missing (str %) %) (range 7)))))
+      (is (= :overdue (state (map #(missing (str %) %) (range 9))))))
+    (testing "REQ-MNT-035 an imposed commit does not wait"
+      (is (= :imposed (state [(missing "b" 0) (missing "a" 1 "Faille")]))))
+    (testing "REQ-MNT-004 a history not read, or without the pin, is no short delay"
+      (is (= :unreadable (state nil)))
+      (is (= :unreadable (state [])))
+      (is (= :not-on-main (state :not-on-main))))))
 
 (deftest check-auto-build-test
   (testing "REQ-MNT-002 The pinned sha is compared to the latest commit of auto-build main"
@@ -73,6 +106,11 @@
       (is (th/printed? printed :errorln pinned))
       (is (th/printed? printed :errorln latest))
       (is (th/printed? printed :errorln "`bb deps`"))))
+  (testing "REQ-MNT-003 A pin late since 7 days at most is only told"
+    (let [[exit-code printed] (check (project {:git/sha pinned}) latest [(missing latest 2)])]
+      (is (nil? exit-code))
+      (is (th/printed? printed :normalln latest))
+      (is (th/printed? printed :normalln "accepted until"))))
   (testing
     "REQ-MNT-004 When the latest commit can't be read, its repository is printed, and the check ends with 1"
     (let [[exit-code printed] (check (project {:git/sha pinned}) nil)]
@@ -126,11 +164,14 @@
   (is (= "https://github.com/hephaistox/auto-build.git" (sut/dep-url sut/auto-build-alias {}))))
 
 (defn- with-latest
-  "Runs `f` with each repository's latest sha read from `shas`, a map url -> sha."
-  [shas f]
-  (with-redefs [sut/latest-sha (fn [url _] (get shas url))
-                sut/delivery-state (constantly nil)]
-    (f)))
+  "Runs `f` with each repository's latest sha read from `shas`, a map url -> sha, a late pin lacking the commits
+  `lacks`, one of 8 days by default."
+  ([shas f] (with-latest shas [(missing latest 8)] f))
+  ([shas lacks f]
+   (with-redefs [sut/latest-sha (fn [url _] (get shas url))
+                 sut/delivery-state (constantly nil)
+                 sut/missing-commits (constantly lacks)]
+     (f))))
 
 (deftest check-pins-test
   (let [dir (project {:git/sha latest} {:deps {'a/clj {:local/root "clj"}}})]
@@ -152,6 +193,20 @@
         (is (th/printed? printed :errorln "auto-core"))
         (is (th/printed? printed :errorln pinned))
         (is (th/printed? printed :errorln "`bb deps`"))))
+    (testing "REQ-MNT-003 REQ-MNT-035 REQ-MNT-004 what the pin lacks decides"
+      (doseq [[lacks code level text]
+              [[[(missing latest 2)] nil :normalln "accepted until"]
+               [[(missing latest 2 "Faille corrigée")] 1 :errorln "imposed: Faille corrigée"]
+               [:not-on-main 1 :errorln "not on the main of"]
+               [nil 1 :errorln "Can't read the history of"]]]
+        (let [printed (atom [])]
+          (is (= code
+                 (with-latest {sut/auto-build-url latest
+                               core-url latest}
+                              lacks
+                              #(sut/check-pins (th/recording-printers printed) dir)))
+              text)
+          (is (th/printed? printed level text)))))
     (testing "REQ-MNT-004 A repository that can't be read fails the check"
       (let [printed (atom [])]
         (is (= 1
@@ -264,13 +319,16 @@
                        {:deps {'com.github.hephaistox/auto-core {:git/sha sha
                                                                  :git/url core-url}}}))
         told (fn [f sha]
-               (th/with-told (fn [[_ _ _ & refs] _]
-                               (filter (fn [l]
-                                         (some #(or (str/ends-with? l (str "\t" %))
-                                                    (and (str/includes? % "ship/*")
-                                                         (str/includes? l "/ship/")))
-                                               refs))
-                                       @remote))
+               (th/with-told (fn [[_ cmd _ & refs] _]
+                               (if (not= "ls-remote" cmd)
+                                 ;; the history of the late ones is not read here
+                                 :fail
+                                 (filter (fn [l]
+                                           (some #(or (str/ends-with? l (str "\t" %))
+                                                      (and (str/includes? % "ship/*")
+                                                           (str/includes? l "/ship/")))
+                                                 refs))
+                                         @remote)))
                              #(f printers (dir sha))))
         check (partial told sut/check-pins)
         waiting (partial told sut/pins-in-delivery)]

@@ -3,7 +3,10 @@
   (`auto-build` in its `bb.edn`, `auto-core`, `auto-web`... in its `deps.edn` and the ones of its
   sub-projects) follows the `main` branch of its repository, its other clojure dependencies are upgraded
   with antq, the `shadow-cljs` npm package follows the `thheller/shadow-cljs` jar, and the tools of its chain
-  follow their latest version (`auto-build.tasks.tool-versions`)."
+  follow their latest version (`auto-build.tasks.tool-versions`).
+
+  Its check leaves 7 days to take a commit of a hephaistox dependency, from its arrival on `main`, but one imposed by
+  its repository, by a line `Imposed: <reason>` of its message (`bb la --impose`)."
   (:require
    [auto-build.os.cmd               :as build-cmd]
    [auto-build.os.exit-codes]
@@ -58,9 +61,121 @@
     (= latest (get-in pin [:dep :git/sha])) :up-to-date
     :else :outdated))
 
+(defn parse-missing-commits
+  "The commits told by the `lines` `<sha> <seconds> <reason>`, the last word absent for a commit not imposed:
+  `{:sha :on :imposed}` each, `:on` an `Instant`."
+  [lines]
+  (for [l lines
+        :let [[_ sha seconds reason] (re-matches #"(\S+) (\d+)\s*(.*)" l)]
+        :when sha]
+    (cond-> {:sha sha
+             :on (java.time.Instant/ofEpochSecond (parse-long seconds))}
+      (not (str/blank? reason)) (assoc :imposed (str/trim reason)))))
+
+(defn missing-commits
+  "The commits of the `main` of the repository at `url` that `sha` does not contain, see [[parse-missing-commits]];
+  `:not-on-main` when `sha` is not one of its commits, `nil` when its history can't be read. Only the history is read,
+  no file. A commit is dated by its committer: `bb la` commits, or rebases, just before it delivers."
+  [url sha app-dir]
+  (let [tmp (fs/create-temp-dir)
+        git
+        (fn [dir & args]
+          (let [{:keys [status out-stream]}
+                (build-cmd/as-string (into ["git"] (map build-cmd/quote-arg) args) dir 100000 1000)]
+            (when (= :success status) (vec out-stream))))
+        history (str (fs/path tmp "history"))]
+    (try (when (and
+                ;; from the project: the address of a repository may be relative to it
+                (git app-dir "init" "-q" "--bare" history)
+                (git app-dir
+                     (str "--git-dir=" history)
+                     "fetch"
+                     "-q"
+                     "--no-tags"
+                     "--filter=tree:0"
+                     url
+                     "+refs/heads/main:refs/heads/main"))
+           (if (git history "merge-base" "--is-ancestor" sha "main")
+             (some-> (git history
+                          "log"
+                          "--format=%H %ct %(trailers:key=Imposed,valueonly,unfold,separator=%x20)"
+                          (str sha "..main"))
+                     parse-missing-commits)
+             :not-on-main))
+         (finally (fs/delete-tree tmp)))))
+
+(defn lateness
+  "What the commits `missing` from a pin (see [[missing-commits]]) say of it at `now`: `:unreadable`, `:not-on-main`,
+  `:imposed` when one of them is, `:overdue` when the oldest is on `main` since more than 7 days, `:late` otherwise. The
+  oldest decides, not the last: a dependency moving every day would put the delay off forever."
+  [missing now]
+  (let [deadline (fn [{:keys [on]}]
+                   (.plus ^java.time.Instant on (java.time.Duration/ofDays cooldown/days)))]
+    (cond
+      (nil? missing) {:state :unreadable}
+      (= :not-on-main missing) {:state :not-on-main}
+      ;; `main` moved between its two readings
+      (empty? missing) {:state :unreadable}
+      :else (let [imposed (filter :imposed missing)
+                  oldest (first (sort-by :on missing))]
+              {:state (cond
+                        (seq imposed) :imposed
+                        (.isBefore ^java.time.Instant (deadline oldest) now) :overdue
+                        :else :late)
+               :imposed imposed
+               :oldest oldest
+               :deadline (deadline oldest)}))))
+
+(defn- tell-late
+  "Tells the pin `told` on `sha`, not the `latest` commit of the repository at `url`: returns `:failed` when it is too
+  late (see [[lateness]]), `nil` when it is only warned."
+  [{:keys [errorln uri-str]
+    :as printers}
+   app-dir
+   told
+   url
+   sha
+   latest]
+  (let [{:keys [state imposed oldest deadline]} (lateness (missing-commits url sha app-dir)
+                                                          (java.time.Instant/now))
+        day #(subs (str %) 0 10)
+        fail (fn [& texts] (apply errorln told "is pinned on" (uri-str sha) texts) :failed)
+        instead ["instead of its latest commit" (uri-str latest)]]
+    (case state
+      :unreadable (do (errorln "Can't read the history of"
+                               (uri-str url)
+                               "- how late"
+                               told
+                               "is on"
+                               (uri-str sha)
+                               "is not known")
+                      :failed)
+      :not-on-main (fail "which is not on the main of"
+                         (uri-str url)
+                         "- latest commit"
+                         (uri-str latest)
+                         "- run `bb deps`")
+      :imposed (do (doseq [{:keys [sha imposed]} imposed]
+                     (fail "without the commit" (uri-str sha) "imposed:" imposed "- run `bb deps`"))
+                   :failed)
+      :overdue (apply fail
+                      (concat instead
+                              ["- it lacks"
+                               (uri-str (:sha oldest))
+                               "on main since"
+                               (day (:on oldest))
+                               (str "more than " cooldown/days " days - run `bb deps`")]))
+      :late (do (apply socle/warn
+                       printers
+                       told
+                       "is pinned on"
+                       (uri-str sha)
+                       (concat instead ["- accepted until" (day deadline) "- run `bb deps`"]))
+                nil))))
+
 (defn check-auto-build
-  "Returns `nil` if the `auto-build` pin of `app-dir` is the latest commit of auto-build `main`,
-  an exit code otherwise. A project with no pin, or a local one, is not checked."
+  "Returns `nil` if the `auto-build` pin of `app-dir` is the latest commit of auto-build `main`, or late within the delay
+  (see [[lateness]]), an exit code otherwise. A project with no pin, or a local one, is not checked."
   [{:keys [errorln normalln subtitle uri-str]
     :as printers}
    app-dir]
@@ -73,12 +188,10 @@
       :unknown-latest (do (errorln "Can't read the latest commit of" (uri-str auto-build-url))
                           auto-build.os.exit-codes/general-errors)
       :up-to-date (do (normalln "auto-build is pinned on" (uri-str latest)) nil)
-      :outdated (do (errorln "auto-build is pinned on"
-                             (uri-str (get-in pin [:dep :git/sha]))
-                             "instead of its latest commit"
-                             (uri-str latest)
-                             "- run `bb deps`")
-                    auto-build.os.exit-codes/general-errors))))
+      :outdated
+      (when
+        (tell-late printers app-dir "auto-build" auto-build-url (get-in pin [:dep :git/sha]) latest)
+        auto-build.os.exit-codes/general-errors))))
 
 (defn update-auto-build
   "Pins `auto-build` on the latest commit of its `main` branch in the `bb.edn` of `app-dir`.
@@ -226,7 +339,8 @@
 
 (defn check-pins
   "Returns `nil` if every hephaistox dependency of `app-dir` is pinned on the latest commit of the `main`
-  of its repository, or on a commit being delivered to it (see [[delivery-state]]), an exit code otherwise."
+  of its repository, on a commit being delivered to it (see [[delivery-state]]), or late within the delay (see
+  [[lateness]]), an exit code otherwise."
   [{:keys [errorln normalln subtitle uri-str]
     :as printers}
    app-dir]
@@ -242,23 +356,20 @@
                                            nil)
                            :unknown-latest
                            (do (errorln "Can't read the latest commit of" (uri-str url)) :failed)
-                           :outdated (if (delivery-state url (:git/sha dep) app-dir)
-                                       (normalln
-                                        (uri-str dep-alias)
-                                        "is pinned on"
-                                        (uri-str (:git/sha dep))
-                                        "in"
-                                        (uri-str (pin-file pin))
-                                        "- being delivered, its main is about to move to it")
-                                       (do (errorln (uri-str dep-alias)
-                                                    "is pinned on"
-                                                    (uri-str (:git/sha dep))
-                                                    "in"
-                                                    (uri-str (pin-file pin))
-                                                    "instead of its latest commit"
-                                                    (uri-str latest)
-                                                    "- run `bb deps`")
-                                           :failed))
+                           :outdated
+                           (if (delivery-state url (:git/sha dep) app-dir)
+                             (normalln (uri-str dep-alias)
+                                       "is pinned on"
+                                       (uri-str (:git/sha dep))
+                                       "in"
+                                       (uri-str (pin-file pin))
+                                       "- being delivered, its main is about to move to it")
+                             (tell-late printers
+                                        app-dir
+                                        (str (uri-str dep-alias) " in " (uri-str (pin-file pin)))
+                                        url
+                                        (:git/sha dep)
+                                        latest))
                            nil)))
                       doall)]
     (when (seq failures) auto-build.os.exit-codes/general-errors)))
@@ -462,7 +573,8 @@
 (defn in-ci? "Is it run by GitHub Actions?" [] (= "true" (System/getenv "GITHUB_ACTIONS")))
 
 (defn check
-  "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`,
+  "Checks the dependencies of `app-dir` are as `upgrade` leaves them: hephaistox pins on their `main`, or late within the
+  delay (see [[lateness]]),
   none taken from a local directory, shadow-cljs the same in npm and in clojure; and that the requirements of the
   socle its specs cite are in the `main` of the socle (`auto-build.tasks.socle`), and that its conformity registry
   to the socle is well formed (`auto-build.tasks.socle-registry`). Towards the

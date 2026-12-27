@@ -18,7 +18,16 @@
            (sut/message-with-authors "M"
                                      ["1\n\nCo-Authored-By: A <a@x>"
                                       "2\n\nCo-Authored-By: A <a@x>"])))
-    (is (= "M" (sut/message-with-authors "M" ["1"])))))
+    (is (= "M" (sut/message-with-authors "M" ["1"]))))
+  (testing "REQ-SHP-012 the reason a gathered commit is imposed for is kept"
+    (is (= "M\n\nImposed: Faille" (sut/message-with-authors "M" ["1\n\nImposed: Faille"])))))
+
+(deftest message-imposed-test
+  (testing "REQ-SHP-012 the reason is a line of the last paragraph, where git reads it, once"
+    (is (= "M\n\nImposed: Faille corrigée" (sut/message-imposed "M" " Faille\ncorrigée ")))
+    (let [message (sut/message-imposed "M\n\nCo-Authored-By: A <a@x>" "Faille")]
+      (is (= "M\n\nCo-Authored-By: A <a@x>\nImposed: Faille" message))
+      (is (= message (sut/message-imposed message "Faille"))))))
 
 (deftest checks-state-test
   (testing "REQ-SHP-003 the last run of each check decides"
@@ -66,6 +75,20 @@
                                        "--keep")]
         (is (= 0 exit))
         (is (not-any? #{"reset" "commit" "gh" "tag"} (mapcat #(take 2 %) asked)))))
+    (testing "REQ-SHP-012 a commit is imposed for a reason, kept in its message, with --keep too"
+      (doseq [args [["-m" "M"] ["--keep"]]]
+        (let [{:keys [exit asked]} (apply la facts "--impose" "Faille" args)]
+          (is (= 0 exit))
+          (is (some #{["git" "commit" "-q" "--amend" "-m" "M\n\nImposed: Faille"]} asked)))))
+    (testing "REQ-SHP-012 nothing is delivered without a reason, or a commit to impose"
+      (let [{:keys [exit asked]} (la facts "-m" "M" "--impose" " ")]
+        (is (= 2 exit))
+        (is (empty? asked)))
+      (let [{:keys [exit asked printed]}
+            (la (assoc-in facts [:refs "origin/main"] "aaaaaaa1") "-m" "M" "--impose" "Faille")]
+        (is (= 1 exit))
+        (is (empty? (pushes asked)))
+        (is (th/printed? printed :errorln "No commit to impose"))))
     (testing "REQ-SHP-001 REQ-SHP-004 nothing is pushed, the tests not even run when it is useless"
       (doseq [[why facts told-text tested?]
               [["the fast tests fail" {:bp? false} "`bb bp` fails" true]

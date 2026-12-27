@@ -1,7 +1,8 @@
 (ns auto-build.tasks.cooldown
   "The delay before a project adopts a version of an external dependency or tool: published since at least 7 days
   (socle:REQ-MAJ-007). A trapped version is almost always found and withdrawn within days of its publication. A
-  security fix does not wait, an internal dependency neither."
+  security fix does not wait. A commit of an internal dependency can be taken at once; the same delay is the one left to
+  take it (`auto-build.tasks.maintenance/lateness`)."
   (:require
    [clojure.string :as str]))
 
