@@ -6,38 +6,53 @@
     :statut :tenue
     :preuve
     "Test ci-test/babashka-test ; relecture du 2026-12-23 de src/ : chaque outil externe dans son espace de noms de tasks/"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "1a9edc4c143f"}
     :raison
     "Le code sans technologie est écrit une seule fois pour toutes les plateformes ; chaque technologie a son propre module"
-    :le "2026-12-23"
     :lu "88da171b8213"}
    "REQ-BIB-002"
    {:titre "Même comportement sur chaque plateforme"
     :statut :tenue
     :preuve
     "Une seule plateforme visée, babashka (REQ-NFR-001) : bb bb-test, dans bb gha, y lance chaque *_test.clj de test/unit, les longs à part, à chaque arrivée sur main et chaque semaine (REQ-QUA-014)"
-    :raison "Les mêmes tests passent sur chaque plateforme visée, à chaque validation"
     :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "d1e474c96568"}
+    :raison "Les mêmes tests passent sur chaque plateforme visée, à chaque validation"
     :lu "8d7e85805ea6"}
    "REQ-BIB-003"
    {:titre "Appelée, jamais appelante"
     :statut :tenue
     :preuve
     "Relecture du 2026-12-23 de bb.edn et de src/auto_build/tasks : des fonctions que le bb.edn du projet appelle, dossiers, alias et branches en paramètres"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "738144c8311d"}
     :raison
     "La bibliothèque n'offre que des fonctions que le projet appelle : elle ne lance rien et n'impose aucun ordre"
-    :le "2026-12-23"
     :lu "7e9d75793da5"}
    "REQ-BIB-004"
    {:titre "Sans état propre"
     :statut :derogation
     :par "REQ-SOR-003"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "ce40a8b30a80"}
     :raison
     "Un atome global (echo-param) garde le niveau du dernier titre affiché pour décaler le texte. Il ne vit que le temps du processus d'une tâche et n'agit que sur l'affichage. S'en passer obligerait chaque bb.edn de chaque projet à créer ses fonctions d'affichage à chaque tâche, (level1-header) au lieu de level1-header"
-    :le "2026-12-23"
     :lu "a3fe9197038d"}
    "REQ-BIB-005"
    {:titre "Validation à la construction"
     :statut :sans-objet
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "7d956c71ea42"}
     :raison
     "auto-build fournit des tâches et des fonctions, aucun objet paramétré qu'un projet construirait puis utiliserait. La seule structure construite, la file bornée des sorties de commande, est interne et accepte toute taille"
     :le "2026-12-24"
@@ -47,87 +62,120 @@
     :statut :tenue
     :preuve
     "integrate.sh n'avance un consommateur qu'après ses contrôles (test ci-test/dependencies-test) ; deploy refuse une version sans validation (test deploy-test/last-run-status-test)"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "e194ea332590"}
     :raison
     "Un projet qui prend un nouveau commit de la bibliothèque ne le livre qu'une fois ses propres contrôles réussis"
-    :le "2026-12-23"
     :lu "563840e4dd12"}
    "REQ-BIB-008"
    {:titre "Version publiée seulement quand rien ne la bloque dans le dépôt"
     :statut :tenue
     :preuve
     "La version candidate est un commit de main, sans tag : ce qui la bloque retient la version (REQ-PUB-011) ; tests repo-state-test/version-findings-test et deploy-test/version-refusals-test ; label « bloquant » présent dans le dépôt"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "57f5eee84448"}
     :raison
     "La publication est refusée tant qu'il reste une branche en trop, une pull request, une issue « bloquant » ou un workflow en échec"
-    :le "2026-12-26"
     :lu "045032e0e573"}
    "REQ-BIB-009"
    {:titre "Version publiée seulement quand tous les consommateurs internes ont validé son commit"
     :statut :tenue
     :preuve
     "bb.edn, release-consumers : chaque consommateur attendu l'est sur son main, applications et dépôts privés compris ; tests deploy-test/version-refusals-test, deploy-test/trial-progress-test, deploy-test/declaration-gaps-test et ship-version-test/promote-library-test (REQ-PUB-012, REQ-PUB-013, REQ-SHP-007)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "dee8b6b09c1f"}
     :raison
     "La publication est refusée tant qu'un des projets attendus n'a pas validé ce commit sur son main"
-    :le "2026-12-26"
     :lu "a41eb5385104"}
    "REQ-BIB-010"
    {:titre "Version égale à un commit validé"
     :statut :tenue
     :preuve "Tests deploy-test/deploy-test et deploy-test/last-run-status-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "9496e1856dbe"}
     :raison
     "La publication est refusée si le commit n'est pas sur main ou si « Commit validation » n'a pas réussi sur lui"
-    :le "2026-12-26"
     :lu "3571237e6251"}
    "REQ-BIB-011"
    {:titre "Version publiée immuable"
     :statut :tenue
     :preuve
     "Règle « Versions immuables » du dépôt, active et sans exception, lue le 2026-12-24 : ni suppression ni déplacement d'un tag ; test deploy-test/deploy-test"
-    :raison "GitHub refuse de déplacer ou de supprimer une version publiée, sans exception"
     :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "0a612005b7d7"}
+    :raison "GitHub refuse de déplacer ou de supprimer une version publiée, sans exception"
     :lu "1fc5cc4e45cd"}
    "REQ-BIB-012"
    {:titre "Documentation de l'API à jour avec la branche d'intégration"
     :statut :tenue
     :preuve
     "docs.yml publie la documentation de chaque commit validé sur main, à part de la validation : rien ne l'attend (REQ-DOC-004, REQ-DOC-010) ; tests docs-test/docs-test et ci-test/docs-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "ab6da282b512"}
     :raison
     "La documentation est publiée pour chaque commit validé qui arrive sur main, à part : rien ne l'attend"
-    :le "2026-12-26"
     :lu "bd4ee0f38b4b"}
    "REQ-BIB-013"
    {:titre "Moteur de journalisation au choix du projet"
     :statut :sans-objet
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "6fa6c66c176f"}
     :detail
     "auto-build n'écrit aucun journal : ses tâches affichent, par les fonctions que le projet leur donne"
     :raison "La bibliothèque n'écrit aucun journal"
-    :le "2026-12-24"
     :lu "b045da974d39"}
    "REQ-BIB-014"
    {:titre "Artefact publié livré comme une version"
     :statut :sans-objet
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "d02877025c25"}
     :detail
     "auto-build ne publie aucun artefact construit : seulement ses versions, des tags, et leur documentation (socle:REQ-BIB-012)"
     :raison
     "La bibliothèque ne publie aucun artefact construit : seulement ses versions et leur documentation"
-    :le "2026-12-24"
     :lu "3ebad8a507ff"}
    "REQ-BIB-015" {:titre "Hasard rejouable"
                   :statut :sans-objet
+                  :le "2026-12-24"
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "e7cdd5e20a0c"}
                   :detail "Aucun calcul d'auto-build ne tire au hasard"
                   :raison "Aucun calcul de la bibliothèque ne tire au hasard"
-                  :le "2026-12-24"
                   :lu "a8c08baae95e"}
    "REQ-BIB-016"
    {:titre "Consommateurs internes déclarés"
     :statut :tenue
     :preuve
     "bb.edn, release-consumers : chaque projet qui épingle auto-build est attendu (:consumers), applications et monorepo compris, sauf auto-js, mis de côté (:not-awaited, avec sa raison) ; bb tidy et la publication cherchent un consommateur non déclaré dans tous les dépôts de l'organisation, et refusent une autre branche que main (REQ-PUB-013, test deploy-test/declaration-gaps-test)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "101db17ad16c"}
     :raison
     "bb.edn liste les projets qui utilisent la bibliothèque, et dit pourquoi l'un d'eux n'est pas attendu ; un oubli est signalé"
-    :le "2026-12-26"
     :lu "34c241dc31b4"}
    "REQ-BWB-001" {:titre "Chaque fonctionnalité visible dans un catalogue"
                   :statut :sans-objet
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "80d6e37eb851"}
                   :raison "Aucune fonctionnalité ne donne un résultat qui se voit"
                   :le "2026-12-26"
                   :lu "2732cb04d742"}}
@@ -137,76 +185,103 @@
     :statut :tenue
     :preuve
     "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne ; règle « Main » du dépôt, contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "f15f57ec9581"}
     :raison
     "Bibliothèque ou outil : livrer, c'est amener sur main un commit vérifié, dont les autres projets dépendent dès lors, que ce soit écrit dans leur deps.edn ou non. GitHub y refuse un commit que « Commit validation » n'a pas vérifié"
-    :le "2026-12-26"
     :lu "f7e5948b63a2"}
    "REQ-CHD-002"
    {:titre "Tests réussis avant de livrer"
     :statut :tenue
     :preuve
     "Test deploy-test/last-run-status-test : validation absente, en cours ou en échec, version refusée"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "021321e784b1"}
     :raison
     "La chaîne ne livre qu'un commit dont tous les contrôles ont réussi ; si l'un d'eux échoue, manque ou n'est pas terminé, elle s'arrête"
-    :le "2026-12-26"
     :lu "d2f2a204e566"}
    "REQ-CHD-003"
    {:titre "Contenu livré contrôlé"
     :statut :tenue
     :preuve
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb vulns, qui cherche les failles, et bb deps-used, qui refuse une dépendance livrée inutile"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "8d095db45102"}
     :raison
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb deps-used, qui refuse une dépendance livrée inutile, et, s'il touche aux dépendances, bb vulns, qui cherche les failles"
-    :le "2026-12-26"
     :lu "1b914ac9a056"}
    "REQ-CHD-011"
    {:titre "Téléchargements qui résistent aux refus passagers"
     :statut :tenue
     :preuve
     "Test ci-test/downloads-tried-again-test ; miroir de Maven Central dans deps.edn et bb.edn"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "2a5a2f60d550"}
     :raison
     "Les téléchargements de la chaîne sont réessayés après un délai croissant, et les dépendances gardées en cache d'un passage à l'autre ; bb.edn déclare un miroir de Maven Central, l'original en secours"
-    :le "2026-12-26"
     :lu "36779601f262"}
    "REQ-CHD-012"
    {:titre "Outils de la chaîne à version fixée"
     :statut :tenue
     :preuve
     ".github/tool-versions.env ; tests ci-test/fixed-versions-test, ci-test/tool-versions-env-test et ci-test/npm-at-the-fixed-version-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "692f4ad44a0c"}
     :raison
     "Chaque outil de la chaîne est installé à la version fixée dans .github/tool-versions.env ; les étapes tierces des workflows sont fixées par leur commit, et les paquets npm, s'il y en a, par leur fichier de verrouillage"
-    :le "2026-12-26"
     :lu "ecb4dae8731a"}
    "REQ-CHD-015"
    {:titre "Essai avant la livraison"
     :statut :tenue
     :preuve
     "Une version est le commit de main que ses consommateurs ont essayé, sans modification : tests deploy-test/version-refusals-test et ship-version-test/promote-library-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "f24907a02346"}
     :raison
     "Bibliothèque ou outil : un commit est vérifié sur sa branche, à jour de main, et arrive sur main sans modification"
-    :le "2026-12-26"
     :lu "e8034ad20dae"}
    "REQ-CHD-016"
    {:titre "Droits minimaux de la chaîne"
     :statut :tenue
     :preuve
     "Jeton du dépôt en lecture seule par défaut ; test ci-test/permissions-test : chaque job déclare ses droits"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "881e2053ec66"}
     :raison
     "Le réglage du dépôt donne au jeton de la chaîne la lecture seule par défaut ; les workflows déclarent les droits de leurs tâches"
-    :le "2026-12-26"
     :lu "07a60e6388bc"}
    "REQ-CHD-018"
    {:titre "Outil téléchargé contrôlé par son empreinte"
     :statut :tenue
     :preuve
     "fd, seul outil que la chaîne télécharge comme fichier : FD_SHA256 de .github/tool-versions.env, contrôlé par sha256sum -c dans dependencies.yml et commit_validation.yml ; test tool-versions-test/fd-and-its-checksum-test. Les autres sont installés par des étapes tierces fixées par un commit, et specy à un commit"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "8454ed6263f1"}
     :raison
     "Chaque outil que la chaîne télécharge comme fichier est comparé par sha256sum -c à son empreinte, fixée dans .github/tool-versions.env, avant d'être installé"
-    :le "2026-12-26"
     :lu "6b8f306d7edd"}
    "REQ-CHD-019"
    {:titre "Programmes installés à la main sur une machine"
     :statut :sans-objet
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "b83bbf0e400c"}
     :raison
     "Le projet ne tourne sur aucune machine installée par l'organisation ; les versions des outils de sa chaîne relèvent de REQ-CHD-012"
     :le "2026-12-26"
@@ -216,195 +291,264 @@
     :statut :tenue
     :preuve
     "Relecture du 2026-12-23 : recherche des tournures d'historique (« ajouté le », « remplace », « désormais », « formerly »…) dans src/, test/, specs/, .github/ et README.org ; restent des dates de décision, citées comme sources"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "11788b90b753"}
     :raison
     "Le code et ses commentaires disent ce qui est, jamais ce qui a changé : l'historique est dans git"
-    :le "2026-12-23"
     :lu "bc96822f00fb"}
    "REQ-COD-002"
    {:titre "Bibliothèques de l'organisation d'abord"
     :statut :sans-objet
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "514f8fdf8721"}
     :detail
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
     :raison
     "Le projet ne dépend d'aucune bibliothèque de l'organisation ; auto-build n'est que son outillage"
-    :le "2026-12-25"
     :lu "98139dc91bd3"}
    "REQ-COD-003"
    {:titre "Version locale suivie jusqu'à sa reprise"
     :statut :sans-objet
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "57fba3683d98"}
     :detail
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : aucune de ses fonctions n'est à reprendre dans une bibliothèque"
     :raison "Aucune fonction écrite sur place ne relève d'une bibliothèque placée avant le projet"
-    :le "2026-12-25"
     :lu "638070d39d9a"}
    "REQ-DPT-001"
    {:titre "Chaque changement vérifié"
     :statut :tenue
     :preuve
     "commit_validation.yml, à chaque push : bb gha (formatage, lint, tests), quels que soient les fichiers touchés"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "b8dc079aafee"}
     :raison
     "À chaque envoi sur une branche de travail, quels que soient les fichiers touchés, commit_validation.yml ne lance que bb gha, la même tâche que sur le poste : formatage, lint et tests automatisés. Les tests longs, sur un vrai git, y sont nommés, et lancés à part par long_tests.yml, à chaque arrivée sur main et une fois par semaine, sans que la livraison ne les attende (REQ-QUA-014)"
-    :le "2026-12-26"
     :lu "80a36ea588d6"}
    "REQ-DPT-002" {:titre "Licence déclarée"
                   :statut :tenue
                   :preuve "LICENSE.md"
-                  :raison "Le fichier de licence est à la racine du dépôt"
                   :le "2026-12-23"
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "b19c9ae36f6e"}
+                  :raison "Le fichier de licence est à la racine du dépôt"
                   :lu "167d8b21514b"}
    "REQ-DPT-003"
    {:titre "Dépendances utilisées seulement"
     :statut :tenue
     :preuve
     "bb deps-used, dans bb gha, pour nrepl et tools.cli ; relecture du 2026-12-23 des alias de deps.edn (antq, codox, for-clj-repl, test-unit), chacun appelé par une tâche"
-    :raison "Chaque dépendance déclarée sert, aux outils et aux tests compris"
     :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "515269c5c453"}
+    :raison "Chaque dépendance déclarée sert, aux outils et aux tests compris"
     :lu "6e1ec0036c51"}
    "REQ-DPT-004"
    {:titre "Conformité au socle tenue à jour"
     :statut :tenue
     :preuve
     "specs/socle.edn, contrôlé par bb deps-check à chaque push (deps_check.yml) ; tests socle-registry-test/review-test et socle-registry-test/malformation-test"
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "0d7605155bfc"}
     :raison
     "specs/socle.edn classe chaque règle du socle qui s'applique, et bb deps-check le contrôle à chaque envoi"
-    :le "2026-12-25"
     :lu "8ad7326104ae"}
    "REQ-DPT-005"
    {:titre "Dépôt propre en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy (tests tidy_test.clj, repo-state-test/findings-test) contrôle chaque clause ; à lancer en fin de travail"
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "da29629f5942"}
     :raison
     "bb tidy, lancé en fin de travail, échoue tant qu'il reste un changement non commité ou non poussé, un fichier non suivi, une remise de côté ou une branche en trop"
-    :le "2026-12-25"
     :lu "d1a68f39aea5"}
    "REQ-DPT-006"
    {:titre "Fichiers livrés sans donnée personnelle cachée"
     :statut :tenue
     :preuve
     "Relecture du 2026-12-23 des blocs de docs/img/automaton_duck.png, seule image : IHDR, pHYs, IDAT et IEND, aucune métadonnée textuelle ni EXIF"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "3acb97f39cb3"}
     :raison
     "Aucun fichier d'image, d'icône, de vidéo, de police ni de son livré ne contient de donnée personnelle cachée : ni position, ni appareil, ni nom d'une autre personne que l'auteur"
-    :le "2026-12-26"
     :lu "6e0bc34579eb"}
    "REQ-DPT-007"
    {:titre "Même structure de dossiers dans chaque projet"
     :statut :tenue
     :preuve
     "Relecture du 2026-12-24 de l'arborescence : src/, test/unit/ rangé comme src/, test/resources/, specs/, docs/ ; seul script, .github/scripts/integrate.sh, dans le dossier imposé par GitHub"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "da344468826b"}
     :raison
     "Chaque dossier a le même rôle dans tous les projets : src, resources, test, env, specs, docs, tools ; à la racine, seulement ce que les outils y lisent"
-    :le "2026-12-24"
     :lu "c2384b964e61"}
    "REQ-DPT-008"
    {:titre "Badges en tête du README"
     :statut :tenue
     :preuve
     "README.org, relu le 2026-12-23 : badges de commit_validation, deps_check, vulnerabilities, dependencies, release et des pages, puis wiki, discussions, documentation"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "578569c150fc"}
     :raison
     "Le README s'ouvre sur un badge par workflow de la chaîne, puis la documentation, le wiki et les discussions"
-    :le "2026-12-23"
     :lu "e9140f6a603f"}
    "REQ-DPT-009"
    {:titre "Branche d'intégration protégée"
     :statut :tenue
     :preuve
     "Règle « Main » du dépôt : contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés, ni suppression ni réécriture, sans exception"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "f0795abeb1a1"}
     :raison
     "Livré dès l'arrivée sur main : GitHub y refuse la suppression, la réécriture de l'historique et un commit que la chaîne n'a pas vérifié, administrateurs compris"
-    :le "2026-12-26"
     :lu "c348861d803a"}
    "REQ-DPT-010"
    {:titre "Termes du socle lus selon la nature du projet"
     :statut :tenue
     :preuve
     "specs/socle.edn adopte socle_bibliotheque.sysreq : livrer est publier une version finale (release.yml), la branche d'intégration est main, l'étape d'essai la version candidate, un commit de main essayé par ses consommateurs (REQ-PUB-011, REQ-PUB-012)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "5ae656e233bd"}
     :raison
     "Bibliothèque ou outil : livrer, c'est amener un commit vérifié sur main, sa branche d'intégration ; il s'essaie sur sa branche"
-    :le "2026-12-26"
     :lu "1cb4ed8643c8"}
    "REQ-DPT-011"
    {:titre "Ni test ni autre environnement livré"
     :statut :tenue
     :preuve
     "deps.edn et bb.edn : :paths [\"src\"], seul dossier qu'un projet qui épingle auto-build charge ; test/ n'est que dans l'alias :test-unit"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "6c2386e45e00"}
     :raison
     "Ce qui est livré vient d'une liste fermée de dossiers, sans test/ ni l'env/ d'un autre environnement"
-    :le "2026-12-24"
     :lu "a541eb864c0d"}
    "REQ-DPT-012"
    {:titre "Preuve de chaque exigence tenue"
     :statut :tenue
     :preuve
     "bb deps-check refuse une exigence tenue sans preuve ou une relecture sans date (REQ-MNT-018) et signale une preuve qui nomme un fichier ou un test inexistant, que bb tidy refuse (REQ-MNT-033) ; tests socle-proof-test/flaw-test, socle-proof-test/missing-test et socle-registry-test/check-test ; relecture du 2026-12-24 de ce que couvre chaque relecture"
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "1f35978f69a4"}
     :raison
     "Chaque règle tenue a sa preuve dans specs/socle.edn : un test, une étape, un réglage ou un fichier, ou une relecture datée qui dit ce qu'elle a couvert"
-    :le "2026-12-25"
     :lu "c908baca838f"}
    "REQ-DPT-013"
    {:titre "Rien en attente de décision en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "830e474eaa96"}
     :raison
     "bb tidy, lancé en fin de travail, échoue tant qu'il reste une issue, une pull request, une règle à classer ou un écart"
-    :le "2026-12-25"
     :lu "eeebf414c9b4"}
    "REQ-DPT-014"
    {:titre "Chaîne verte en fin de travail"
     :statut :tenue
     :preuve
     "bb tidy échoue quand la dernière exécution d'un workflow sur main n'a pas réussi (test repo-state-test/findings-test) ; à lancer en fin de travail"
+    :le "2026-12-25"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "18e85d207798"}
     :raison
     "bb tidy, lancé en fin de travail, échoue si la dernière exécution d'un workflow sur la branche d'intégration n'a pas réussi"
-    :le "2026-12-25"
     :lu "b45956a55856"}
    "REQ-DPT-016"
    {:titre "Socle cité, jamais copié"
     :statut :tenue
     :preuve
     "bb deps-check refuse une exigence citée absente du main du socle (REQ-MNT-013, test socle-test/check-references-test) ; relecture du 2026-12-24 des fichiers du dépôt : aucune copie du socle"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "738667c5da27"}
     :raison
     "Le socle est cité, jamais recopié, et le contrôle refuse la citation d'une règle qui n'existe pas"
-    :le "2026-12-24"
     :lu "c3a78940c012"}
    "REQ-DPT-017"
    {:titre "Exigence non classée bloquante"
     :statut :tenue
     :preuve
     "deps_check.yml, à chaque push ; tests socle-registry-test/check-test et socle-registry-test/gap-test"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "9b37bfe5904e"}
     :raison
     "bb deps-check échoue à chaque envoi si une règle n'est pas classée ou si un écart n'a pas d'issue"
-    :le "2026-12-24"
     :lu "3199e28de748"}
    "REQ-DPT-018"
    {:titre "Commit non accepté signalé"
     :statut :tenue
     :preuve
     "commit_validation.yml, deps_check.yml et vulnerabilities.yml sont lancés par chaque push sur main ; test ci-test/deps-check-every-branch-test"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "e4347110d0e9"}
     :raison
     "Un commit arrivé sans contrôle sur la branche d'intégration est vérifié par la chaîne, et son échec se voit, ou GitHub l'a refusé"
-    :le "2026-12-24"
     :lu "5781fa42600b"}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
     :preuve "README.org, tableau des ressources : provenance et licence de la seule image"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "4b1fb524d8b8"}
     :raison
     "La liste des ressources du projet, tenue dans le dépôt, donne la provenance et la licence de chacune, et cette licence permet l'usage qui en est fait"
-    :le "2026-12-26"
     :lu "0f47f21d5184"}
    "REQ-EXP-015"
    {:titre "Provenance et licence écrites pour chaque ressource livrée"
     :statut :tenue
     :preuve "bb resources, dans bb gha (REQ-MNT-029) ; test resources-test/resources-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "d7a5a61295a7"}
     :raison
     "Pour chaque image, police ou son livré, on sait d'où il vient et de quel droit on l'utilise : bb resources, dans bb gha, échoue quand un fichier n'est pas dans la liste qui le dit"
-    :le "2026-12-26"
     :lu "9f2d35a3cf18"}
    "REQ-LIV-001"
    {:titre "Pas de sources ni de fichiers de développement"
     :statut :sans-objet
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "dae421c103cb"}
     :raison
     "Le projet n'est installé nulle part : il s'utilise depuis son dépôt, ou comme bibliothèque"
     :le "2026-12-26"
@@ -412,6 +556,9 @@
    "REQ-LIV-002"
    {:titre "Pas d'asset inutilisé"
     :statut :sans-objet
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "adeffbeddeba"}
     :raison
     "Le projet n'est installé nulle part : il s'utilise depuis son dépôt, ou comme bibliothèque"
     :le "2026-12-26"
@@ -420,13 +567,19 @@
    {:titre "Pas de dépendance inutile livrée"
     :statut :tenue
     :preuve "bb deps-used, dans bb gha et release.yml ; test deps-used-test/unused-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "0389c1854c76"}
     :raison
     "Rien d'inutile à l'exécution n'est livré : ni dépendance que le code n'utilise pas, ni outil de développement ou de test"
-    :le "2026-12-26"
     :lu "f33eb56854c2"}
    "REQ-LIV-004"
    {:titre "Pas de fonction de test en production"
     :statut :sans-objet
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "8fbebbc2dd84"}
     :raison
     "Le projet n'est installé nulle part : il s'utilise depuis son dépôt, ou comme bibliothèque"
     :le "2026-12-26"
@@ -436,21 +589,30 @@
     :statut :tenue
     :preuve
     "docs.yml publie les modèles de specs/ avec la documentation de chaque commit validé sur main ; tests docs-test/specy-pages-test et ci-test/docs-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "1b8f6e7613c2"}
     :raison
     "À chaque livraison, la chaîne publie les spécifications sur GitHub Pages, en pages lisibles sans outil, avec la documentation du projet"
-    :le "2026-12-26"
     :lu "11d8efd1b9c4"}
    "REQ-LIV-006"
    {:titre "Code documenté à chaque livraison"
     :statut :tenue
     :preuve
     "docs.yml : codox lit src/ à chaque commit validé sur main, et ses liens mènent aux sources de ce commit ; test docs-test/docs-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "1b1ba1f91725"}
     :raison
     "À chaque livraison, la chaîne publie la documentation tirée du code par codox, à côté des spécifications, avec un lien vers chaque source"
-    :le "2026-12-26"
     :lu "1f3c559f8625"}
    "REQ-LIV-007" {:titre "Fichier construit fidèle à ses sources"
                   :statut :sans-objet
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "61795ca4b346"}
                   :raison "Aucun fichier construit n'est gardé au dépôt"
                   :le "2026-12-26"
                   :lu "6744ac2713db"}
@@ -459,12 +621,18 @@
     :statut :tenue
     :preuve
     "docs.yml : bb docs échoue avant de publier quand un modèle ne se convertit pas (REQ-DOC-007) ; test docs-test/specy-pages-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "964ac7b19eb4"}
     :raison
     "bb docs échoue avant la publication quand une spécification ne se convertit pas ; la documentation en ligne reste en place"
-    :le "2026-12-26"
     :lu "98cbae1914b6"}
    "REQ-LIV-009" {:titre "Exemples de la documentation exécutés"
                   :statut :sans-objet
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "afdb9c12a9a4"}
                   :raison "La documentation ne présente aucun exemple de code comme exécutable"
                   :le "2026-12-26"
                   :lu "4e6dacaf7698"}
@@ -473,84 +641,114 @@
     :statut :tenue
     :preuve
     "Relecture du 2026-12-24, parcours « Bibliothèques » : bb local, bb bp, bb gha, seule tâche de commit_validation.yml, bb la ({:kind :library} dans bb.edn), bb prod, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "e7afade65e69"}
     :raison
     "Le projet suit les étapes que la page décrit pour sa nature, avec les commandes communes d'auto-build"
-    :le "2026-12-24"
     :lu "2f87c9377b7a"}
    "REQ-MAJ-001"
    {:titre "Mise à jour des dépendances"
     :statut :tenue
     :preuve
     "bb deps ; tests maintenance-test/upgrade-test et tool-versions-test/update-tool-versions-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "139a950915d7"}
     :raison
     "La chaîne lance bb deps, qui passe chaque dépendance et chaque outil à sa dernière version admise, et les dépendances internes au dernier commit de leur main ; Dependabot fait de même pour npm et les étapes tierces"
-    :le "2026-12-26"
     :lu "5a3e419f741d"}
    "REQ-MAJ-002"
    {:titre "Mises à jour proposées chaque semaine"
     :statut :tenue
     :preuve
     "dependencies.yml, chaque lundi, et .github/dependabot.yml ; test ci-test/dependencies-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "e1bd40107419"}
     :raison
     "Au moins une fois par semaine, « Dependencies » lance bb deps et propose le résultat par une pull request ; Dependabot propose aussi ses mises à jour chaque semaine"
-    :le "2026-12-26"
     :lu "746f01d1a768"}
    "REQ-MAJ-003"
    {:titre "Correctifs de sécurité proposés automatiquement"
     :statut :tenue
     :preuve
     "vulnerabilities.yml lance chaque matin « Dependencies » pour la faille d'un outil dont un correctif est publié, et au premier échec pour une dépendance livrée ; pour une étape tierce, que le jeton d'un workflow ne peut pas modifier (socle:REQ-MAJ-008), deps_check.yml donne dans une issue la ligne à écrire (REQ-MNT-027) ; tests ci-test/vulnerabilities-test, vulns-test/chain-outputs-test et steps-test/fixes-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "f18614f828bf"}
     :raison
     "Chaque matin, la chaîne cherche les failles et propose la version corrigée dès qu'elle existe ; pour une étape tierce, une issue donne aussi la ligne à écrire"
-    :le "2026-12-26"
     :lu "5451af40da0b"}
    "REQ-MAJ-004"
    {:titre "Failles cherchées à chaque changement des dépendances et chaque matin"
     :statut :tenue
     :preuve
     "vulnerabilities.yml, à chaque push ; tests vulns-test/osv-query-test, vulns-test/chain-tools-test, vulns-test/classify-test et, pour les étapes tierces, steps-test/affected-test (REQ-MNT-021, REQ-MNT-028)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "fc732e61231d"}
     :raison
     "Quand un envoi touche aux dépendances, et chaque matin, bb vulns cherche les failles des dépendances, des outils et des étapes tierces ; il échoue pour une dépendance livrée, signale les autres, et nomme les outils qu'aucune base ne suit"
-    :le "2026-12-26"
     :lu "008aa8696b98"}
    "REQ-MAJ-005"
    {:titre "Mise à jour vérifiée avant d'être fusionnée"
     :statut :tenue
     :preuve
     "Tests ci-test/dependencies-test et ci-test/weekly-upgrade-checked-test ; integrate.sh attend chaque contrôle, un contrôle qui ne s'est pas exécuté est lancé à la main"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "b2d93de391ea"}
     :raison
     "Une mise à jour n'est intégrée que si tous les contrôles du projet ont réussi sur son commit ; un contrôle qui ne s'est pas exécuté est lancé, et un échec laisse la proposition ouverte"
-    :le "2026-12-26"
     :lu "849d16467596"}
    "REQ-MAJ-006"
    {:titre "Mise à jour validée fusionnée sur la branche d'intégration"
     :statut :tenue
     :preuve
     ".github/scripts/integrate.sh, lancé par dependencies.yml et dependabot_merge.yml ; test ci-test/dependencies-test (REQ-SOC-002)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "94731da7fc11"}
     :raison
     "Dès que tous les contrôles ont réussi, la chaîne avance la branche d'intégration sur le commit même qui a été vérifié, sans intervention"
-    :le "2026-12-26"
     :lu "c365eb507e1f"}
    "REQ-MAJ-007"
    {:titre "Délai avant d'adopter une version externe"
     :statut :tenue
     :preuve
     "Tests maintenance-test/parse-antq-test, maintenance-test/security-excluded-test, tool-versions-test/cooldown-test, tool-versions-test/version-between-adopted-test, properties-test/cooldown-property et properties-test/choose-version-property ; .github/dependabot.yml, cooldown ; essai du 2026-12-24 de bb deps --security : la dépendance vulnérable passe à la plus ancienne version corrigée, les autres attendent"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "d514fe75a298"}
     :raison
     "bb deps et Dependabot n'adoptent une version externe que publiée depuis 7 jours ; seule la version qui corrige une faille passe sans attendre"
-    :le "2026-12-26"
     :lu "727f6356942e"}
    "REQ-MAJ-008"
    {:titre "Chaîne d'intégration hors de portée des mises à jour automatiques"
     :statut :tenue
     :preuve
     "Le jeton de dependencies.yml n'a pas le droit de modifier un workflow ; les versions sont dans .github/tool-versions.env ; test ci-test/tool-versions-env-test"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "7c64bba5677b"}
     :raison
     "Les versions des outils sont dans des fichiers à part, que la chaîne lit ; le jeton des mises à jour ne peut modifier aucun workflow, et seul Dependabot y change la version d'une étape tierce"
-    :le "2026-12-26"
     :lu "85793f7bbfaa"}
    "REQ-MAJ-009" {:titre "Dépendances internes à jour exigées sur la branche d'intégration"
                   :statut :sans-objet
+                  :avis {:verdict :accord
+                         :le "2026-12-26"
+                         :lu "d9f3f44fcaf4"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
                   :le "2026-12-26"
                   :lu "61054d0cd02c"}
@@ -559,34 +757,46 @@
     :statut :tenue
     :preuve
     ".github/scripts/integrate.sh : la pull request en retard est rebasée, vérifiée de nouveau, puis main avance ; test ci-test/dependencies-test (REQ-SOC-002)"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "0c0fa9712a22"}
     :raison
     "Une mise à jour en retard est placée sur la dernière version de la branche d'intégration, vérifiée de nouveau, puis intégrée sans intervention"
-    :le "2026-12-26"
     :lu "f0e1bebbb795"}
    "REQ-SEC-012"
    {:titre "Aucun secret exposé"
     :statut :tenue
     :preuve
     "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt ; bb la cherche aussi un secret avant tout envoi (REQ-SHP-009), test ship-branches-test/secret-test"
+    :le "2026-12-23"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "83e5b493de56"}
     :raison
     "Aucun secret dans le dépôt ni dans ce qui est livré, et un secret reconnu est refusé avant d'arriver sur GitHub : par bb claude-ship, et par GitHub quand le dépôt est public"
-    :le "2026-12-23"
     :lu "8fb0e5bc3d27"}
    "REQ-SEC-014"
    {:titre "Pas de dépendance vulnérable livrée"
     :statut :tenue
     :preuve
     "bb vulns échoue sur une dépendance livrée ; release.yml l'exige ; test vulns-test/classify-test. auto-build ne livre aucun fichier compilé"
+    :le "2026-12-26"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "7053a6562ce2"}
     :raison
     "bb vulns, chaque matin et dès qu'un commit touche aux dépendances, échoue si une dépendance livrée ou compilée dans un fichier livré a une faille critique ou haute"
-    :le "2026-12-26"
     :lu "0fb700d5c789"}
    "REQ-STR-001"
    {:titre "Tests par propriété pour ce qui vaut pour toute entrée"
     :statut :tenue
     :preuve
     "Relecture du 2026-12-24 des specs : test/unit/auto_build/properties_test.clj vérifie sur des entrées générées les invariants du modèle, les exigences qui valent pour toute entrée, dont REQ-EXM-003 (properties-test/wildcard-property), et les allers-retours"
+    :le "2026-12-24"
+    :avis {:verdict :accord
+           :le "2026-12-26"
+           :lu "07c77469a639"}
     :raison
     "Tout ce qui vaut pour n'importe quelle entrée est testé sur des entrées générées : règles du domaine, exigences générales et allers-retours"
-    :le "2026-12-24"
     :lu "daa74c1d8720"}}}}

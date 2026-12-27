@@ -5,7 +5,8 @@
   `// avis : accord 2026-12-26 0123456789ab — comment`
 
   The hexadecimal is the fingerprint of the choice judged, opinions left out: once the choice changes, the opinion no
-  longer holds. `bb decisions`, in the monorepo, writes the opinions."
+  longer holds. `bb decisions`, in the monorepo, writes the opinions,
+  and reads the specs with the functions here: what it writes and what is checked have the same fingerprints."
   (:require
    [auto-build.tasks.socle-registry :as registry]
    [babashka.fs                     :as fs]
@@ -52,7 +53,7 @@
             (and (zero? depth) (re-find #"^\n[ \t]*\n" (subs text i (min n (+ 200 i))))) i
             :else (recur (inc i) depth)))))))
 
-(defn- headings
+(defn headings
   "Where the elements of a text of extension `ext` start: `{:start :kind :nom :titre}` each, in order."
   [ext text]
   (let [matches (fn [re f]
@@ -93,7 +94,8 @@
                                             :titre (g 2)}))))
       [])))
 
-(defn- element-text
+(defn element-text
+  "The text of the element of a `heading`, in a `text` of extension `ext`, without the opinions in it: what is judged."
   [ext text {:keys [start kind nom]}]
   (-> (if (= "sysreq" ext)
           ;; the text the registry of a project would read
@@ -115,7 +117,7 @@
       #"[Dd]écisions? (?:d'\p{Lu}|de l'(?:éditeur|exploitant)|du mainteneur)|[Dd]écidée? (?:le \d|par )"
       (one-line block))))))
 
-(defn- opinion-above
+(defn opinion-above
   "The opinion written just above the offset `start` of `text`, with where its comment starts and ends."
   [text start]
   (let [line-start (inc (or (str/last-index-of text "\n" (dec start)) -1))
