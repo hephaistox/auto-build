@@ -212,7 +212,7 @@
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb vulns, qui cherche les failles, et bb deps-used, qui refuse une dépendance livrée inutile"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-27"
+           :le "2026-12-28"
            :lu "8d095db45102"}
     :raison
     "Avant d'arriver sur la branche d'intégration, chaque commit passe bb deps-used, qui refuse une dépendance livrée inutile, et, s'il touche aux dépendances, bb vulns, qui cherche les failles"
@@ -260,7 +260,7 @@
     "Jeton du dépôt en lecture seule par défaut ; test ci-test/permissions-test : chaque job déclare ses droits"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-27"
+           :le "2026-12-28"
            :lu "881e2053ec66"}
     :raison
     "Le réglage du dépôt donne au jeton de la chaîne la lecture seule par défaut ; les workflows déclarent les droits de leurs tâches"
@@ -294,7 +294,7 @@
     "Relecture du 2026-12-23 : recherche des tournures d'historique (« ajouté le », « remplace », « désormais », « formerly »…) dans src/, test/, specs/, .github/ et README.org ; restent des dates de décision, citées comme sources"
     :le "2026-12-23"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "11788b90b753"}
     :raison
     "Le code et ses commentaires disent ce qui est, jamais ce qui a changé : l'historique est dans git"
@@ -397,7 +397,7 @@
     "Relecture du 2026-12-24 de l'arborescence : src/, test/unit/ rangé comme src/, test/resources/, specs/, docs/ ; seul script, .github/scripts/integrate.sh, dans le dossier imposé par GitHub"
     :le "2026-12-24"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "da344468826b"}
     :raison
     "Chaque dossier a le même rôle dans tous les projets : src, resources, test, env, specs, docs, tools ; à la racine, seulement ce que les outils y lisent"
@@ -445,7 +445,7 @@
     "deps.edn et bb.edn : :paths [\"src\"], seul dossier qu'un projet qui épingle auto-build charge ; test/ n'est que dans l'alias :test-unit"
     :le "2026-12-24"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "6c2386e45e00"}
     :raison
     "Ce qui est livré vient d'une liste fermée de dossiers, sans test/ ni l'env/ d'un autre environnement"
@@ -548,7 +548,7 @@
    {:titre "Pas de sources ni de fichiers de développement"
     :statut :sans-objet
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "dae421c103cb"}
     :raison
     "Le projet n'est installé nulle part : il s'utilise depuis son dépôt, ou comme bibliothèque"
@@ -570,7 +570,7 @@
     :preuve "bb deps-used, dans bb gha et release.yml ; test deps-used-test/unused-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "0389c1854c76"}
     :raison
     "Rien d'inutile à l'exécution n'est livré : ni dépendance que le code n'utilise pas, ni outil de développement ou de test"
@@ -644,7 +644,7 @@
     "Relecture du 2026-12-24, parcours « Bibliothèques » : bb local, bb bp, bb gha, seule tâche de commit_validation.yml, bb la ({:kind :library} dans bb.edn), bb prod, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
     :le "2026-12-24"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "e7afade65e69"}
     :raison
     "Le projet suit les étapes que la page décrit pour sa nature, avec les commandes communes d'auto-build"
@@ -656,7 +656,7 @@
     "bb deps ; tests maintenance-test/upgrade-test et tool-versions-test/update-tool-versions-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "139a950915d7"}
     :raison
     "La chaîne lance bb deps, qui passe chaque dépendance et chaque outil à sa dernière version admise, et les dépendances internes au dernier commit de leur main ; Dependabot fait de même pour npm et les étapes tierces"
@@ -668,7 +668,7 @@
     "dependencies.yml, chaque lundi, et .github/dependabot.yml ; test ci-test/dependencies-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "e1bd40107419"}
     :raison
     "Au moins une fois par semaine, « Dependencies » lance bb deps et propose le résultat par une pull request ; Dependabot propose aussi ses mises à jour chaque semaine"
@@ -716,7 +716,7 @@
     ".github/scripts/integrate.sh, lancé par dependencies.yml et dependabot_merge.yml ; test ci-test/dependencies-test (REQ-SOC-002)"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "94731da7fc11"}
     :raison
     "Dès que tous les contrôles ont réussi, la chaîne avance la branche d'intégration sur le commit même qui a été vérifié, sans intervention"
@@ -792,7 +792,7 @@
     "bb vulns échoue sur une dépendance livrée ; release.yml l'exige ; test vulns-test/classify-test. auto-build ne livre aucun fichier compilé"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "7053a6562ce2"}
     :raison
     "bb vulns, chaque matin et dès qu'un commit touche aux dépendances, échoue si une dépendance livrée ou compilée dans un fichier livré a une faille critique ou haute"
@@ -804,7 +804,7 @@
     "Relecture du 2026-12-24 des specs : test/unit/auto_build/properties_test.clj vérifie sur des entrées générées les invariants du modèle, les exigences qui valent pour toute entrée, dont REQ-EXM-003 (properties-test/wildcard-property), et les allers-retours"
     :le "2026-12-24"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "07c77469a639"}
     :raison
     "Tout ce qui vaut pour n'importe quelle entrée est testé sur des entrées générées : règles du domaine, exigences générales et allers-retours"

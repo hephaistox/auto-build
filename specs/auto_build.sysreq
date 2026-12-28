@@ -1200,6 +1200,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      changements dans un commit, ou ne rien pousser si l'un des deux échoue."
     priority must
 
+  // avis : accord 2026-12-28 d94876ece293
   REQ-SHP-017 "Livraison en même temps que ses dépendances" : optional
     depends-on REQ-SHP-003, REQ-SHP-013, REQ-MNT-032
     source "AC-013-13 ; décision d'Anthony Caumond du 2026-12-28 ; code : src/auto_build/tasks/ship.clj:wait-pins!, src/auto_build/tasks/ship.clj:open-again!"
@@ -1232,6 +1233,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      20 minutes."
     priority must
 
+  // avis : accord 2026-12-28 302fb95d00ee
   REQ-SHP-016 "Environnement d'essai éteint une fois en production" : event-driven
     depends-on REQ-SHP-006, REQ-SHP-008
     source "AC-013-16 ; auto-socle#47 ; socle:REQ-CHD-020 ; décision d'Anthony Caumond du 2026-12-28 ; code : src/auto_build/tasks/ship.clj:switch-off-la!"
