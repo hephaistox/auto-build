@@ -439,6 +439,8 @@ product "auto-build" {
           AC-013-01 "bb la place le travail sur la dernière version de la branche principale, lance les tests rapides et ne pousse rien s'ils échouent"
           AC-013-02 "Les commits de travail sont réunis en un seul par fonctionnalité"
           AC-013-12 "bb la --impose impose le commit livré aux projets qui en dépendent"
+          AC-013-13 "Le travail peut être livré avec les derniers commits de ses dépendances Hephaistox, pris dans un commit à part"
+          AC-013-14 "Un travail livré depuis un chantier est essayé sur les versions qu'il épingle"
           AC-013-03 "Le commit validé sur GitHub est celui qui arrive sur la branche principale, sans changer"
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
           AC-013-05 "bb prod 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"

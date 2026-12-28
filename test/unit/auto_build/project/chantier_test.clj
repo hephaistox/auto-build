@@ -68,6 +68,9 @@
              (sut/chantier (in other "app")))
           "Two clones, two chantiers")
       (is (= (in one "socle") (:socle (sut/chantier (in one "app")))))))
+  (testing "REQ-SHP-014 a delivery is out of the chantier"
+    (let [dir (root content)]
+      (with-redefs [sut/outside? (constantly true)] (is (nil? (sut/find-file (in dir "app")))))))
   (testing "REQ-DEV-011 Without it, the commands are unchanged and the socle is not local"
     (let [dir (in (root nil) "app")
           cmd ["clojure" "-M:test"]

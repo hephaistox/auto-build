@@ -2,6 +2,7 @@
   "The paths of `bb la` and `bb prod` on a real git, each once: what they decide is in `ship-test` and
   `ship-version-test`."
   (:require
+   [auto-build.tasks.maintenance  :as maintenance]
    [auto-build.tasks.ship         :as sut]
    [auto-build.tasks.ship-helpers :refer [commit-on-remote!
                                           green
@@ -13,6 +14,7 @@
                                           ship]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
+   [clojure.edn                   :as edn]
    [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
 
@@ -33,6 +35,34 @@
         (testing
           "REQ-SHP-004 the gaps with the socle are looked for during the fast tests, which wait for them here"
           (is (th/printed? printed :normalln "Gap: REQ-A-1")))))))
+
+(deftest pins-test
+  (testing
+    "REQ-SHP-013 the pins and the shared files are one commit after the work, on a main that moved ; REQ-SHP-014 tried out of the chantier"
+    (let [dir (project [] "sh -c '[ \"$AUTO_BUILD_CHANTIER\" = off ]'")
+          f (str (fs/path dir "bb.edn"))
+          old "0000000000"
+          new "1111111111"]
+      (spit f
+            (pr-str (-> (edn/read-string (slurp f))
+                        (assoc :deps {'io.github.hephaistox/none {:git/sha old}})
+                        (assoc-in [:tasks 'copy] '(spit "shared.txt" "s")))))
+      ;; bb would fetch the dependency before any task: the pin is only read here
+      (let [content (slurp f)]
+        (fs/create-dirs (fs/path dir "outils"))
+        (spit (str (fs/path dir "outils" "bb.edn")) content)
+        (spit f (pr-str (dissoc (edn/read-string content) :deps))))
+      (th/git dir "add" "-A")
+      (th/git dir "commit" "-q" "-m" "Fonction A")
+      (commit-on-remote! dir "main" "other")
+      (let [{:keys [exit printed]} (with-redefs [maintenance/latest-sha (constantly new)
+                                                 maintenance/pins-in-delivery (constantly [])]
+                                     (ship dir {:kind :tool} green "--keep" "--pins"))]
+        (is (= 0 exit) @printed)
+        (is (= ["Épinglages : none 1111111" "Fonction A" "other" "tasks" "init"]
+               (remote-log dir "main")))
+        (is (= "s" (slurp (str (fs/path dir "shared.txt")))))
+        (is (empty? (th/git dir "status" "--porcelain")))))))
 
 (deftest branches-test
   (testing "REQ-SHP-006 an application: a pull request, then la, never main"

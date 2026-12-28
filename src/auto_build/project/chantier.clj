@@ -30,17 +30,26 @@
   "The alias, given by `-Sdeps`, that takes the dependencies locally."
   :chantier/local)
 
+(def outside
+  "The environment putting a command, and those it starts, out of any chantier: what is delivered is tried on the versions
+  it pins. The auto-build `bb` was made to load instead of the pinned one is left too."
+  {"AUTO_BUILD_CHANTIER" "off"
+   "BABASHKA_PRELOADS" ""})
+
+(defn- outside? [] (= "off" (System/getenv "AUTO_BUILD_CHANTIER")))
+
 (defn find-file
-  "The `chantier.edn` of `dir` or of its nearest parent having one, `nil` when there is none."
+  "The `chantier.edn` of `dir` or of its nearest parent having one, `nil` when there is none, or [[outside]] of any."
   [dir]
-  (->> (fs/canonicalize dir)
-       (iterate fs/parent)
-       (take-while some?)
-       (map #(fs/path % filename))
-       (filter fs/regular-file?)
-       first
-       (#(some-> %
-                 str))))
+  (when-not (outside?)
+    (->> (fs/canonicalize dir)
+         (iterate fs/parent)
+         (take-while some?)
+         (map #(fs/path % filename))
+         (filter fs/regular-file?)
+         first
+         (#(some-> %
+                   str)))))
 
 (defn- invalid [file why] (throw (ex-info (str "`" file "` is not valid: " why) {:file file})))
 

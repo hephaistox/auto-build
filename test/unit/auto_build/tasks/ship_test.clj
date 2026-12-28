@@ -6,6 +6,7 @@
                                   :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
+   [clojure.edn                   :as edn]
    [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
 
@@ -21,6 +22,65 @@
     (is (= "M" (sut/message-with-authors "M" ["1"]))))
   (testing "REQ-SHP-012 a gathered commit imposed keeps it so"
     (is (= "M\n\nImposed: yes" (sut/message-with-authors "M" ["1\n\nImposed: yes"])))))
+
+(deftest pins-message-test
+  (testing "REQ-SHP-013 the pins moved are named, else the files copied"
+    (is (= "Épinglages : auto-core bbbbbbb"
+           (sut/pins-message {'com.github.hephaistox/auto-core "aaaaaaaa"
+                              'com.github.hephaistox/auto-opti "cccccccc"}
+                             {'com.github.hephaistox/auto-core "bbbbbbbb"
+                              'com.github.hephaistox/auto-opti "cccccccc"})))
+    (is (= "Fichiers partagés recopiés" (sut/pins-message {} {})))))
+
+(deftest take-pins-test
+  (let [lib 'com.github.hephaistox/auto-build
+        content (fn [sha tasks]
+                  (pr-str {:deps {lib {:git/sha sha}}
+                           :tasks tasks}))
+        ;; the main of every dependency is on `new`
+        deliver (fn [bb-edn below facts & args]
+                  (let [dir (th/temp-dir)
+                        f (fs/path dir "bb.edn")
+                        g (fs/path dir "outils" "bb.edn")]
+                    (spit (str f) bb-edn)
+                    (when below (fs/create-dirs (fs/parent g)) (spit (str g) below))
+                    (with-redefs [maintenance/latest-sha (constantly (:latest facts))
+                                  maintenance/pins-in-delivery (constantly [])]
+                      (assoc (apply told
+                                    sut/ship
+                                    {:kind :tool}
+                                    (merge ship-helpers/facts {:dir dir} facts)
+                                    green
+                                    "--keep"
+                                    args)
+                             :pinned
+                             (map #(get-in (edn/read-string (slurp (str %))) [:deps lib :git/sha])
+                                  (if below [f g] [f]))))))
+        old "0000000000"
+        new "1111111111"]
+    (testing
+      "REQ-SHP-013 the dependencies are moved, the files copied, and that is committed before the tests"
+      (let [{:keys [exit asked pinned]} (deliver (content old '{copy nil})
+                                                 (content old {})
+                                                 {:latest new
+                                                  :changes-after " M bb.edn"}
+                                                 "--pins")]
+        (is (= 0 exit))
+        (is (= [new new] pinned) "in the bb.edn just below too")
+        (is
+         (= [["bb" "copy"] ["git" "commit" "-q" "-m" "Épinglages : auto-build 1111111"] ["bb" "bp"]]
+            (filter #(or (= "bb" (first %)) (= "commit" (second %)))
+                    (remove #{["bb" "deps-check"] ["git" "commit" "-q" "--amend" "--no-edit"]}
+                            asked))))))
+    (testing
+      "REQ-SHP-013 nothing moves without the option, and nothing is committed when all is up to date"
+      (is (= [old] (:pinned (deliver (content old {}) nil {:latest new}))))
+      (is (not-any? #{"commit"}
+                    (map second (:asked (deliver (content new {}) nil {:latest new} "--pins"))))))
+    (testing "REQ-SHP-013 a version that can't be read stops the delivery"
+      (let [{:keys [exit asked]} (deliver (content old {}) nil {:latest nil} "--pins")]
+        (is (= 1 exit))
+        (is (empty? (pushes asked)))))))
 
 (deftest message-imposed-test
   (testing "REQ-SHP-012 it is a line of the last paragraph, where git reads it, once"

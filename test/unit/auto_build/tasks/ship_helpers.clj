@@ -111,6 +111,8 @@
   "A work of one commit on main, the remote not having moved: what git and the project say of it in [[told]]."
   {:current "main"
    :changes ""
+   ;; what git status says once the pins are moved, `:changes` when absent
+   :changes-after nil
    :refs {"HEAD" "aaaaaaa1"
           "origin/main" "bbbbbbb1"
           "origin/la" "bbbbbbb1"}
@@ -165,6 +167,7 @@
   [task path facts runs & cli-args]
   (let [printed (atom [])
         asked (atom [])
+        statuses (atom 0)
         branches (concat ["main" "la" "ship/m" (str "ship/" (:current facts))] (:proposed facts))]
     (with-redefs [sut/pause-ms 0
                   sut/run-bb (fn [_ & args] (swap! asked conj (into ["bb"] args)) (:bp? facts))
@@ -173,7 +176,12 @@
                                  runs? (= ["gh" "run" "list"] (into [cmd] (take 2 args)))]
                              (when-not runs? (swap! asked conj (into [cmd] args)))
                              (case cmd
-                               "git" (git-answer facts args)
+                               "git" (git-answer (cond-> facts
+                                                   (and (= "status" (first args))
+                                                        (:changes-after facts)
+                                                        (< 1 (swap! statuses inc)))
+                                                   (assoc :changes (:changes-after facts)))
+                                                 args)
                                "bb" (:deps-check facts)
                                "gh" {:ok? true
                                      :out (if runs?

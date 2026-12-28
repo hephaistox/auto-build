@@ -1188,6 +1188,26 @@ requirements "Livraison d'un travail" scoped-to Publication {
      commit, et terminer avec le code 1 s'il n'y a pas de commit à livrer."
     priority must
 
+  REQ-SHP-013 "Dernières versions prises en livrant" : optional
+    depends-on REQ-SHP-001, REQ-MNT-005
+    source "AC-013-13 ; monorepo#30 ; code : src/auto_build/tasks/ship.clj:take-pins!"
+    :: "bb la --pins : plusieurs projets développés ensemble se livrent l'un après l'autre, chacun sur les commits que
+        viennent de livrer ceux dont il dépend. C'est le projet qui le fait, pas le monorepo, qui ne fait qu'ordonner
+        (monorepo:REQ-OTL-007). Les dépendances externes ne bougent pas : c'est bb deps"
+    "Où le développeur demande les dernières versions, auto-build doit, avant les tests, épingler chaque dépendance
+     Hephaistox du projet sur le dernier commit de sa branche main, recopier les fichiers partagés et réunir ces
+     changements dans un commit, ou ne rien pousser si l'un des deux échoue."
+    priority must
+
+  REQ-SHP-014 "Livraison hors du chantier" : event-driven
+    depends-on REQ-SHP-001, REQ-DEV-011
+    source "AC-013-14 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:outside, src/auto_build/tasks/ship.clj:run-bb"
+    :: "Dans un chantier, les tests prennent les clones locaux : ils réussiraient avec du code que personne d'autre n'a,
+        et l'échec ne se verrait que sur GitHub"
+    "Quand un travail est livré depuis un chantier, auto-build doit lancer les vérifications sur les versions épinglées,
+     sans rien prendre en local."
+    priority must
+
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven
     depends-on REQ-SHP-001, REQ-MNT-016
     source "AC-013-04 ; code : src/auto_build/tasks/ship.clj:warn-socle!"

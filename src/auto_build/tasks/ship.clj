@@ -20,6 +20,7 @@
   (:require
    [auto-build.os.cli-opts       :as build-cli-opts]
    [auto-build.os.exit-codes     :as build-exit-codes]
+   [auto-build.project.chantier  :as chantier]
    [auto-build.tasks.deploy      :as build-deploy]
    [auto-build.tasks.maintenance :as maintenance]
    [auto-build.tasks.secrets     :as secrets]
@@ -429,20 +430,60 @@
                 "is not moved: it is in use elsewhere, or has its own commits"))))
 
 (defn run-bb
-  "Runs the task `args` of the project `dir`, its output shown; does it succeed?"
+  "Runs the task `args` of the project `dir`, its output shown; does it succeed? Out of any chantier: what is delivered is
+  tried on the versions it pins."
   [dir & args]
   (zero? (:exit (apply p/shell
                        {:dir (str dir)
+                        :extra-env chantier/outside
                         :continue true}
                        "bb"
                        args))))
 
+(defn- has-task?
+  [dir task]
+  (let [f (fs/path dir "bb.edn")]
+    (and (fs/exists? f)
+         (contains? (:tasks (edn/read-string {:default (fn [_ v] v)} (slurp (str f)))) task))))
+
 (defn- local-task
   "The task starting the project `dir` on the computer: `local`, or `try` in a project that has not renamed it yet."
   [dir]
-  (let [{:keys [tasks]} (edn/read-string {:default (fn [_ v] v)}
-                                         (slurp (str (fs/path dir "bb.edn"))))]
-    (if (contains? tasks 'local) "local" "try")))
+  (if (has-task? dir 'local) "local" "try"))
+
+(defn pins-message
+  "The message of the commit moving the pins `before` to `after`, both `{lib sha}`."
+  [before after]
+  (let [moved (for [[lib sha] (sort after)
+                    :when (not= sha (before lib))]
+                (str (name lib) " " (subs sha 0 7)))]
+    (if (seq moved) (str "Épinglages : " (str/join ", " moved)) "Fichiers partagés recopiés")))
+
+(defn take-pins!
+  "Puts the work of `dir` on `base`, pins its hephaistox dependencies on the last commit of their main, the ones of the
+  `bb.edn` just below it included, copies the files it shares with them, and commits what changed, if any. The external
+  dependencies do not move: that is `bb deps`."
+  [{:keys [subtitle]
+    :as printers}
+   dir
+   base]
+  (rebase! dir base)
+  (subtitle "Last versions of the hephaistox dependencies")
+  (let [dirs (distinct (cons (str dir)
+                             (map (comp str fs/parent) (sort (map str (fs/glob dir "*/bb.edn"))))))
+        pins (fn []
+               (into {}
+                     (for [d dirs
+                           {:keys [dep-alias dep]} (maintenance/hephaistox-pins printers d)]
+                       [dep-alias (:git/sha dep)])))
+        before (pins)]
+    (when (some some? (mapv #(maintenance/update-pins printers %) dirs))
+      (stop! "The last versions can't be read, nothing is pushed: put aside what changed"))
+    (when (and (has-task? dir 'copy) (not (run-bb dir "copy")))
+      (stop! "`bb copy` fails, nothing is pushed: put aside what changed"))
+    (when (seq (lines (git! dir "status" "--porcelain")))
+      (git! dir "add" "-A")
+      (git! dir "commit" "-q" "-m" (pins-message before (pins))))))
 
 (defn- resume-deploy!
   "Runs again the last run of the workflow `deploy` on `sha`, already on main, when it failed, and follows it. Returns
@@ -571,7 +612,7 @@
     :as printers}
    dir
    {:keys [kind checks]}
-   {:keys [message keep? impose?]}]
+   {:keys [message keep? impose? pins?]}]
   (let [target (integration kind)
         base (str "origin/" target)
         current (git! dir "branch" "--show-current")
@@ -581,6 +622,9 @@
     (when (seq (lines (git! dir "status" "--porcelain")))
       (stop! "Some changes are not committed: commit them, or put them aside, then run it again"))
     (git! dir "fetch" "-q" "origin")
+    (when pins?
+      (swap! work into (lines (git! dir "rev-list" (str base "..HEAD"))))
+      (take-pins! printers dir base))
     (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
       (if impose?
         (stop! "No commit to impose:"
@@ -595,7 +639,10 @@
           (stop! "No commit to deliver: the work is behind" base))
         (subtitle "Fast tests: bb bp")
         (let [;; it only warns: read during the tests, not to wait for it
-              checked (future (sh dir {:extra-env {"GITHUB_BASE_REF" target}} "bb" "deps-check"))]
+              checked (future (sh dir
+                                  {:extra-env (assoc chantier/outside "GITHUB_BASE_REF" target)}
+                                  "bb"
+                                  "deps-check"))]
           (when-not (run-bb dir "bp") (stop! "`bb bp` fails, nothing is pushed"))
           (warn-socle! printers @checked))
         (let [sha (gather! dir base message keep? impose?)]
@@ -658,7 +705,8 @@
 
 (defn ship
   "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace), imposed to the
-  projects depending on it with `--impose`. Stops at the first check that fails; run again, it goes on, a check that had
+  projects depending on it with `--impose`, after its own hephaistox dependencies moved to their last commit with
+  `--pins`. Stops at the first check that fails; run again, it goes on, a check that had
   failed on this very commit being run again. Launching it is the agreement for all it does; a static site is started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
   [{:keys [normalln]
@@ -674,9 +722,12 @@
        [["-k" "--keep" "Keep the commits as they are, one per feature already"]
         ["-i"
          "--impose"
-         "Impose the commit to the projects depending on this one, without the delay of 7 days"]]))
-     usage "bb la -m \"<message>\" [--keep] [--impose]"
-     {:keys [help message keep impose]} options]
+         "Impose the commit to the projects depending on this one, without the delay of 7 days"]
+        ["-p"
+         "--pins"
+         "First, in a commit, pin the hephaistox dependencies on their last commit and copy the shared files"]]))
+     usage "bb la -m \"<message>\" [--keep] [--impose] [--pins]"
+     {:keys [help message keep impose pins]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
@@ -690,7 +741,8 @@
                               (with-defaults path)
                               {:message message
                                :keep? keep
-                               :impose? impose})))))
+                               :impose? impose
+                               :pins? pins})))))
 
 (defn promote
   "Task `bb prod`: moves an application, or a static site, to production, see [[promote!]]; with a version,
