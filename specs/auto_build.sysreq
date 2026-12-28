@@ -1413,6 +1413,61 @@ requirements "Environnement de développement" scoped-to Developpement {
     "Si la copie d'un fichier échoue, alors auto-build doit afficher le fichier source et la destination en erreur et
      poursuivre avec les fichiers suivants, puis finir en échec en nommant les fichiers non copiés."
     priority should
+
+  REQ-DEV-011 "Chantier trouvé en remontant les dossiers" : state-driven
+    source "AC-024-01, AC-024-02 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:find-file"
+    :: "Ni variable d'environnement ni direnv : le dossier suffit, et deux clones du monorepo font deux chantiers
+        indépendants. Hors d'un chantier, comme dans la chaîne d'intégration et une copie de travail de la propagation,
+        tout vient de GitHub"
+    "Tant qu'un fichier chantier.edn est dans le dossier d'un projet ou dans un de ses parents, auto-build doit suivre
+     le plus proche ; sinon, il doit lancer les commandes du projet telles quelles."
+    priority must
+
+  REQ-DEV-012 "Chantier invalide" : unwanted
+    depends-on REQ-DEV-011
+    source "AC-024-05 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:read-file"
+    :: "Se rabattre sur GitHub ferait croire qu'on essaie le code local"
+    "Si le chantier.edn suivi n'est pas un edn valide, a une clé inconnue ou nomme un dossier absent, alors auto-build
+     doit arrêter la tâche en nommant le fichier et la cause."
+    priority must
+
+  REQ-DEV-013 "Dépendances du chantier prises en local" : state-driven
+    depends-on REQ-DEV-011
+    source "AC-024-01, AC-024-03 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:clojure-cmd"
+    :: "Donnés à la commande par -Sdeps, les dossiers locaux n'entrent dans aucun fichier : rien de local ne peut être
+        commité. Une dépendance indirecte est remplacée aussi ; un projet qui ne dépend pas d'une bibliothèque ne la
+        reçoit pas. auto-build lui-même, chargé par le bb.edn avant toute tâche, est pris en local par la tâche chantier
+        du monorepo. Un bb.edn qui appelle clojure sans passer par clojure-cmd reste sur GitHub"
+    "Tant qu'un projet est dans un chantier, auto-build doit lancer ses tests Clojure et son REPL avec chaque projet du
+     chantier pris dans son clone local, à la place de sa version épinglée, exclusions gardées, sans modifier aucun fichier."
+    priority must
+
+  REQ-DEV-014 "shadow-cljs sur les clones du chantier" : state-driven
+    depends-on REQ-DEV-013
+    source "AC-024-01 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:shadow-cmd"
+    :: "Le lanceur npm de shadow-cljs n'a pas d'option pour un dossier local, et passe le travail à un serveur déjà
+        lancé, qui a d'autres dépendances. Il ne fait que lancer clojure : auto-build le lance à sa place"
+    "Tant qu'un projet est dans un chantier, auto-build doit lancer shadow-cljs par la commande clojure, avec les alias
+     de son shadow-cljs.edn et les dépendances de REQ-DEV-013."
+    priority must
+
+  REQ-DEV-015 "Socle du chantier lu en local" : state-driven
+    depends-on REQ-DEV-011, REQ-MNT-013
+    source "AC-024-01 ; monorepo#30 ; code : src/auto_build/tasks/socle.clj:clone!"
+    :: "Une règle du socle s'essaie dans les projets avant d'être publiée. La chaîne d'intégration, sans chantier, lit
+        toujours la branche main du socle"
+    "Tant qu'un projet est dans un chantier qui déclare le socle, auto-build doit lire le socle dans son clone local, tel
+     qu'il est, modifications non commitées comprises."
+    priority must
+
+  REQ-DEV-016 "Mode chantier affiché" : state-driven
+    depends-on REQ-DEV-013, REQ-DEV-015
+    source "AC-024-04 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:tell"
+    :: "La bascule étant implicite, on croirait tester GitHub. Sur la sortie d'erreur : la sortie d'une tâche peut être
+        lue par une autre"
+    "Quand une tâche prend en local des dépendances ou le socle, auto-build doit afficher une fois, sur la sortie
+     d'erreur, le chantier.edn suivi et ce qui est pris en local."
+    priority must
 }
 
 // -----------------------------------------------------------------------------

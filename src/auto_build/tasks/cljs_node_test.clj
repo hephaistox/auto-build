@@ -1,11 +1,12 @@
 (ns auto-build.tasks.cljs-node-test
   (:require
-   [auto-build.os.cli-opts    :as build-cli-opts]
-   [auto-build.os.cmd         :as    build-cmd
-                              :refer [execute-if-success]]
-   [auto-build.os.exit-codes  :as build-exit-codes]
-   [auto-build.project.shadow :as build-shadow]
-   [clojure.string            :as str]))
+   [auto-build.os.cli-opts      :as build-cli-opts]
+   [auto-build.os.cmd           :as    build-cmd
+                                :refer [execute-if-success]]
+   [auto-build.os.exit-codes    :as build-exit-codes]
+   [auto-build.project.chantier :as build-chantier]
+   [auto-build.project.shadow   :as build-shadow]
+   [clojure.string              :as str]))
 
 ; ********************************************************************************
 ; *** Task code
@@ -51,7 +52,9 @@
                                 printers
                                 app-dir
                                 verbose
-                                (release-cmd aliases)
+                                (->> (release-cmd aliases)
+                                     (build-chantier/shadow-cmd app-dir)
+                                     build-chantier/tokenizable)
                                 (str "Build cljs release for aliases " text-aliases)
                                 (str "Build cljs release for aliases " text-aliases " has failed")
                                 :build-cljs-aliases)

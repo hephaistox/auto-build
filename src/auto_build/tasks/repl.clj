@@ -1,10 +1,11 @@
 (ns auto-build.tasks.repl
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.cmd        :as build-cmd]
-   [auto-build.os.exit-codes :refer [ok]]
-   [babashka.process         :as p]
-   [clojure.string           :as str]))
+   [auto-build.os.cli-opts      :as build-cli-opts]
+   [auto-build.os.cmd           :as build-cmd]
+   [auto-build.os.exit-codes    :refer [ok]]
+   [auto-build.project.chantier :as build-chantier]
+   [babashka.process            :as p]
+   [clojure.string              :as str]))
 
 ;; ********************************************************************************
 ;; *** Task setup
@@ -42,7 +43,8 @@
   "Starts a clojure nREPL on `repl-port` with the `repl-aliases` and the user alias `:repl`. Returns its exit code."
   [{:keys [normalln]} app-dir repl-aliases repl-port]
   (let [repl-alias ":repl"
-        cmd ["clojure" (str "-M" (str/join "" repl-aliases) repl-alias) "--port" repl-port]]
+        cmd ["clojure" (str "-M" (str/join "" repl-aliases) repl-alias) "--port" repl-port]
+        cmd (build-chantier/clojure-cmd app-dir cmd)]
     (normalln "Execute" (build-cmd/to-str cmd))
     (-> (apply p/shell
                {:continue true

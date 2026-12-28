@@ -1,11 +1,12 @@
 (ns auto-build.tasks.cljs-browser-test
   (:require
-   [auto-build.os.cli-opts    :as build-cli-opts]
-   [auto-build.os.cmd         :as    build-cmd
-                              :refer [execute-if-success]]
-   [auto-build.os.exit-codes  :as build-exit-codes]
-   [auto-build.project.shadow :as build-shadow]
-   [clojure.string            :as str]))
+   [auto-build.os.cli-opts      :as build-cli-opts]
+   [auto-build.os.cmd           :as    build-cmd
+                                :refer [execute-if-success]]
+   [auto-build.os.exit-codes    :as build-exit-codes]
+   [auto-build.project.chantier :as build-chantier]
+   [auto-build.project.shadow   :as build-shadow]
+   [clojure.string              :as str]))
 
 ; ********************************************************************************
 ; *** Task code
@@ -28,7 +29,9 @@
                             app-dir
                             ;; A watch never ends: its output is always shown, `-v` adds the command
                             (or verbose 1)
-                            ["npx" "shadow-cljs" "watch" (str/join ":" aliases)]
+                            (->> ["npx" "shadow-cljs" "watch" (str/join ":" aliases)]
+                                 (build-chantier/shadow-cmd app-dir)
+                                 build-chantier/tokenizable)
                             (str "Watch cljs test of aliases " text-aliases)
                             (str "Watch cljs test of aliases " text-aliases " has failed")
                             :watch-cljs-aliases))))

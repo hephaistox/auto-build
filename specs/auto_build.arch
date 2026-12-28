@@ -238,8 +238,9 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
           satisfies [REQ-QUA-015, REQ-QUA-016, REQ-QUA-017, REQ-QUA-018, REQ-QUA-019] {
         requires ExecutionDesEtapes
       }
-      component Projet :: "project/ : bb.edn, deps.edn, shadow-cljs.edn, dépendances Hephaistox, état git (cfg-mgt)"
-          satisfies [REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-010]
+      component Projet :: "project/ : bb.edn, deps.edn, shadow-cljs.edn, dépendances Hephaistox, clones d'un chantier, état git (cfg-mgt)"
+          satisfies [REQ-PRJ-003, REQ-PRJ-004, REQ-PRJ-009, REQ-PRJ-010,
+                     REQ-DEV-011, REQ-DEV-012, REQ-DEV-013, REQ-DEV-014, REQ-DEV-015, REQ-DEV-016]
           realizes module Projets {
         provides ConfigurationDesProjets
         requires LectureEcritureDeFichiers

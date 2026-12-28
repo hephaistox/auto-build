@@ -1,11 +1,12 @@
 (ns auto-build.tasks.clj-test
   (:require
-   [auto-build.os.cli-opts   :as build-cli-opts]
-   [auto-build.os.cmd        :as    build-cmd
-                             :refer [execute-if-success]]
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [auto-build.os.filename   :refer [absolutize]]
-   [auto-build.project.deps  :as build-deps]))
+   [auto-build.os.cli-opts      :as build-cli-opts]
+   [auto-build.os.cmd           :as    build-cmd
+                                :refer [execute-if-success]]
+   [auto-build.os.exit-codes    :as build-exit-codes]
+   [auto-build.os.filename      :refer [absolutize]]
+   [auto-build.project.chantier :as build-chantier]
+   [auto-build.project.deps     :as build-deps]))
 
 ; ********************************************************************************
 ; *** Task setup
@@ -49,7 +50,9 @@
                                     printers
                                     app-dir
                                     verbose
-                                    ["clojure" (str "-M:" test-runner-alias ":" alias)]
+                                    (->> ["clojure" (str "-M:" test-runner-alias ":" alias)]
+                                         (build-chantier/clojure-cmd app-dir)
+                                         build-chantier/tokenizable)
                                     (str (uri-str alias) " alias is tested")
                                     (str (uri-str alias) "alias test has failed")
                                     (keyword (str "test-" alias))))

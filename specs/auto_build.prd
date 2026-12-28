@@ -393,6 +393,16 @@ product "auto-build" {
           AC-011-07 "Modifier une dépendance du bb.edn ne réécrit le fichier que s'il change"
         }
       }
+      US-024 "En tant que mainteneur, je veux développer plusieurs projets ensemble sur leurs clones locaux,
+              afin de ne publier qu'une fois, quand tout marche." {
+        acceptance-criteria {
+          AC-024-01 "Dans un chantier, les tests, le REPL, shadow-cljs et les contrôles du socle prennent les projets déclarés et le socle dans leur clone local"
+          AC-024-02 "Le chantier est trouvé depuis le dossier du projet, sans variable d'environnement ; sans chantier, rien ne change"
+          AC-024-03 "Aucun fichier d'un projet n'est modifié"
+          AC-024-04 "La tâche dit ce qu'elle prend en local"
+          AC-024-05 "Un chantier mal déclaré arrête la tâche"
+        }
+      }
     }
   }
 

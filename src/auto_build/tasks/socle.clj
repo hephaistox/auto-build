@@ -3,10 +3,11 @@
   project cite them qualified, `socle:REQ-CHD-011`, with no copy of the socle in the project. The check reads the
   `main` of the socle: each id the specs cite must be defined there (auto-build:REQ-MNT-013)."
   (:require
-   [auto-build.os.cmd :as build-cmd]
+   [auto-build.os.cmd           :as build-cmd]
    [auto-build.os.exit-codes]
-   [babashka.fs       :as fs]
-   [clojure.string    :as str]))
+   [auto-build.project.chantier :as build-chantier]
+   [babashka.fs                 :as fs]
+   [clojure.string              :as str]))
 
 (def socle-url
   "The repository of the socle, public, cloned with ssh; the CI, without key, reads it over https."
@@ -56,10 +57,12 @@
     (when (= :success status) (vec out-stream))))
 
 (defn clone!
-  "Clones the socle at `url` in `tmp`; returns `{:dir :sha}`, `nil` if it can't be read."
+  "Clones the socle at `url` in `tmp`; returns `{:dir :sha}`, `nil` if it can't be read. In a chantier holding the socle
+  (`auto-build.project.chantier`), its local clone is read in place, as it is, instead of the one of [[socle-url]]."
   [url tmp app-dir]
-  (let [dir (str (fs/path tmp "socle"))]
-    (when (git-lines ["clone" "--quiet" url dir] app-dir)
+  (let [local (when (= socle-url url) (build-chantier/socle-dir app-dir))
+        dir (or local (str (fs/path tmp "socle")))]
+    (when (or local (git-lines ["clone" "--quiet" url dir] app-dir))
       (when-let [sha (first (git-lines ["rev-parse" "HEAD"] dir))]
         {:dir dir
          :sha (str/trim sha)}))))
