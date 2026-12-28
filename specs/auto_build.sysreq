@@ -1436,10 +1436,12 @@ requirements "Environnement de développement" scoped-to Developpement {
     source "AC-024-01, AC-024-03 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:clojure-cmd"
     :: "Donnés à la commande par -Sdeps, les dossiers locaux n'entrent dans aucun fichier : rien de local ne peut être
         commité. Une dépendance indirecte est remplacée aussi ; un projet qui ne dépend pas d'une bibliothèque ne la
-        reçoit pas. auto-build lui-même, chargé par le bb.edn avant toute tâche, est pris en local par la tâche chantier
+        reçoit pas, et n'est pas annoncé comme la prenant. Une dépendance Hephaistox hors du chantier peut en amener
+        n'importe laquelle : toutes sont alors données. auto-build lui-même, chargé par le bb.edn avant toute tâche, est pris en local par la tâche chantier
         du monorepo. Un bb.edn qui appelle clojure sans passer par clojure-cmd reste sur GitHub"
     "Tant qu'un projet est dans un chantier, auto-build doit lancer ses tests Clojure et son REPL avec chaque projet du
-     chantier pris dans son clone local, à la place de sa version épinglée, exclusions gardées, sans modifier aucun fichier."
+     chantier dont il dépend, directement ou non, pris dans son clone local, à la place de sa version épinglée,
+     exclusions gardées, sans modifier aucun fichier."
     priority must
 
   REQ-DEV-014 "shadow-cljs sur les clones du chantier" : state-driven

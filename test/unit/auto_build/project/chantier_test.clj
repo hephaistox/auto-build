@@ -31,7 +31,8 @@
            {:deps {core {:git/sha "abc"
                          :exclusions '[fipp/fipp]}}})
     (write dir "app/shadow-cljs.edn" {:deps {:aliases [:cljs]}})
-    (doseq [d ["app/src/deep" "auto_core" "auto_build" "socle"]] (fs/create-dirs (fs/path dir d)))
+    (doseq [d ["app/src/deep" "auto_core" "auto_build" "engine" "site" "socle"]]
+      (fs/create-dirs (fs/path dir d)))
     (when content (write dir "chantier.edn" content))
     dir))
 
@@ -111,6 +112,27 @@
       (is (= "-M:chantier/local"
              (nth (first (quietly #(sut/clojure-cmd app-dir ["clojure" "-M" "-e" "1"]))) 3)))
       (is (thrown? Exception (quietly #(sut/clojure-cmd app-dir ["clojure" "-Spath"])))))
+    (testing
+      "REQ-DEV-013 Only what the project depends on is taken, directly or through another clone"
+      (let [lib #(symbol "com.github.hephaistox" %)
+            dir (root {:projects {core "auto_core"
+                                  app "app"
+                                  (lib "engine") "engine"
+                                  (lib "site") "site"}})
+            taken (fn [d]
+                    (some-> (sut/overrides (in dir d) (sut/read-file (in dir "chantier.edn")))
+                            keys
+                            set))]
+        (is (= #{core} (taken "app")))
+        (is (nil? (taken "auto_core")))
+        (is (= ["npx" "shadow-cljs" "watch" "a"]
+               (sut/shadow-cmd (in dir "auto_core") ["npx" "shadow-cljs" "watch" "a"])))
+        (write dir "site/deps.edn" {:aliases {:dev {:extra-deps {(lib "engine") {:git/sha "a"}}}}})
+        (write dir "engine/deps.edn" {:deps {core {:git/sha "a"}}})
+        (is (= #{core (lib "engine")} (taken "site")))
+        (testing "and all of them when it depends on one out of the chantier, which may bring any"
+          (write dir "site/deps.edn" {:deps {(lib "web") {:git/sha "a"}}})
+          (is (= #{core app (lib "engine")} (taken "site"))))))
     (testing "REQ-DEV-013 A project alone in its chantier has nothing to take"
       (let [dir (root {:projects {core "auto_core"}})]
         (is (= ["clojure" "-M:test"]

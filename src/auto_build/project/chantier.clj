@@ -84,25 +84,52 @@
   (let [text (str "Chantier mode (" file "): " what)]
     (when-not (@told text) (swap! told conj text) (binding [*out* *err*] (println text)))))
 
-(defn- exclusions
-  "The exclusions `deps-edn` sets on `lib`, in its dependencies or in those of an alias: an override replaces the whole
-  coordinate, they would be lost."
-  [deps-edn lib]
+(defn- read-deps
+  "The content of the `deps.edn` of `dir`, `nil` when it has none."
+  [dir]
+  (let [f (fs/path dir "deps.edn")] (when (fs/exists? f) (edn/read-string (slurp (str f))))))
+
+(defn- deps-maps
+  "The maps of dependencies of `deps-edn`, those of its aliases included."
+  [deps-edn]
   (->> (cons deps-edn (vals (:aliases deps-edn)))
-       (mapcat (juxt :deps :extra-deps :replace-deps))
+       (mapcat (juxt :deps :extra-deps :replace-deps :override-deps :default-deps))
+       (remove nil?)))
+
+(defn- exclusions
+  "The exclusions `deps-edn` sets on `lib`: an override replaces the whole coordinate, they would be lost."
+  [deps-edn lib]
+  (->> (deps-maps deps-edn)
        (mapcat #(get-in % [lib :exclusions]))
        distinct
        vec))
 
+(defn- reachable
+  "The libs of `projects` the project in `app-dir` depends on, directly or through another of them. All of them when it
+  meets a hephaistox lib out of the chantier: what that one depends on is not known here."
+  [app-dir projects]
+  (loop [[dir & dirs] [app-dir]
+         found #{}]
+    (if (nil? dir)
+      found
+      (let [libs (->> (deps-maps (read-deps dir))
+                      (mapcat keys)
+                      (filter #(= (namespace auto-build-lib) (namespace %)))
+                      (remove (conj found auto-build-lib))
+                      distinct)]
+        (if (every? projects libs)
+          (recur (into (vec dirs) (map projects) libs) (into found libs))
+          (set (keys projects)))))))
+
 (defn overrides
-  "The local coordinate of each project of the chantier `app-dir` can depend on, `nil` when there is none. A lib
-  `app-dir` does not use, directly or not, is not added to its dependencies."
+  "The local coordinate of each project of the chantier `app-dir` depends on (see [[reachable]]), `nil` when there is
+  none: its commands are then unchanged."
   [app-dir {:keys [projects]}]
-  (let [app-dir (fs/canonicalize app-dir)
-        deps-file (fs/path app-dir "deps.edn")
-        deps-edn (when (fs/exists? deps-file) (edn/read-string (slurp (str deps-file))))]
-    (->> (dissoc projects auto-build-lib)
-         (remove (fn [[_ dir]] (= (str app-dir) dir)))
+  (let [app-dir (str (fs/canonicalize app-dir))
+        projects (dissoc projects auto-build-lib)
+        deps-edn (read-deps app-dir)]
+    (->> (select-keys projects (reachable app-dir projects))
+         (remove (fn [[_ dir]] (= app-dir dir)))
          (map (fn [[lib dir]]
                 (let [excluded (exclusions deps-edn lib)]
                   [lib
