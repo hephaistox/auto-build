@@ -1,6 +1,7 @@
 (ns auto-build.tasks.tidy
   "Tells whether a work is over in the repository (socle:REQ-DPT-005): nothing uncommitted, untracked, stashed or
-  unpushed, no branch but those of the project, neither local nor on `origin`, no open issue nor pull request, and
+  unpushed, no branch but those of the project, neither local nor on `origin`, no open issue nor pull request, but the issues waiting for
+  someone or something out of the project, told apart (`auto-build.tasks.repo-state/waiting-issues`), and
   the last run of each workflow on the integration branch succeeded. Read with git and the GitHub CLI. The project
   also conforms to the socle, by its registry (socle:REQ-DPT-004), and each decision, a requirement of the socle as the
   project applies it or a choice of its own specs, has an agreement that still holds (auto-build:REQ-MNT-034).
@@ -47,9 +48,10 @@
 
 (defn report
   "The lines to print, as `[level text detail]` with `level` `:ok`, `:info` or `:error`, given the `found` findings of the
-  project and the `pending` consumers (`consumers-pending`): the state of the project first, then the one of its
-  consumers, for information only."
+  project, the `waiting` issues and the `pending` consumers (`consumers-pending`): the state of the project first, then the issues
+  waiting and the consumers, for information only."
   [found
+   waiting
    {:keys [sha refusals]
     :as pending}]
   (let [commit (some-> sha
@@ -60,6 +62,7 @@
          "Project ok: nothing left in progress, committed, pushed, merged, no open question, the chain green, conforming to the socle, every decision agreed"
          (when pending "but its last release")]]
        (for [[kind detail] found] [:error (str kind ":") detail]))
+     (for [issue waiting] [:info "Issue waiting:" issue])
      (cond
        (nil? pending) nil
        (seq refusals)
@@ -91,6 +94,6 @@
                        @socle-findings
                        (spec-choices/findings app-dir)
                        (for [gap @consumers-gaps] ["consumers" gap]))]
-     (doseq [[level text detail] (report found pending)]
+     (doseq [[level text detail] (report found (repo-state/waiting-issues fs) pending)]
        (apply (if (= :error level) errorln normalln) (remove nil? [text detail])))
      (if (seq found) build-exit-codes/general-errors build-exit-codes/ok))))

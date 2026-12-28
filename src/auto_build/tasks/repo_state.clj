@@ -36,10 +36,41 @@
   the audit of a site."
   #{"gh-pages" "measures"})
 
+(def blocking-label "The label of an issue that keeps a version from being published." "bloquant")
+
+(def waiting-label
+  "The label of an issue waiting for someone or something out of the project: it does not keep a work from being over."
+  "en attente")
+
+(defn- labelled?
+  "Does the issue, as `gh issue list --json labels` gives it, have the `label`?"
+  [label {:strs [labels]}]
+  (boolean (some #(= label (get % "name")) labels)))
+
+(defn blocking?
+  "Does the issue, as `gh issue list --json labels` gives it, have the `blocking-label`?"
+  [issue]
+  (labelled? blocking-label issue))
+
+(defn waiting?
+  "Does the issue have the `waiting-label`, and not the `blocking-label`, which prevails?"
+  [issue]
+  (and (labelled? waiting-label issue) (not (blocking? issue))))
+
+(defn waiting-issues
+  "The issues of `facts` waiting, each told by one line with the day of its last activity, the oldest first."
+  [{:keys [issues]}]
+  (for [{:strs [number title updatedAt]} (sort-by #(get % "updatedAt") (filter waiting? issues))]
+    (str "#"
+         number
+         " "
+         title
+         (when updatedAt (str ", last activity on " (first (str/split updatedAt #"T")))))))
+
 (defn findings
   "What is left in progress, as `[kind detail]` pairs, given the `facts` of the repository: `:status` (lines of
-  `git status --porcelain`), `:stashes`, `:unpushed` (commits), `:local-branches`, `:remote-branches`, `:issues` and
-  `:prs` (`{\"number\" \"title\"}`), `:runs` of the integration branch. The branches of the project are `kept`,
+  `git status --porcelain`), `:stashes`, `:unpushed` (commits), `:local-branches`, `:remote-branches`, `:issues`, those
+  waiting left out (`waiting?`), and `:prs` (`{\"number\" \"title\"}`), `:runs` of the integration branch. The branches of the project are `kept`,
   and on `origin` those of `chain-branches`."
   [{:keys [status stashes unpushed local-branches remote-branches issues prs runs]} kept]
   (let [kept (set kept)]
@@ -50,7 +81,8 @@
      (for [c unpushed] ["unpushed commit" c])
      (for [b local-branches :when (not (kept b))] ["local branch" b])
      (for [b remote-branches :when (not (or (kept b) (chain-branches b)))] ["remote branch" b])
-     (for [{:strs [number title]} issues] ["open issue" (str "#" number " " title)])
+     (for [{:strs [number title]} (remove waiting? issues)]
+       ["open issue" (str "#" number " " title)])
      (for [{:strs [number title]} prs] ["open pull request" (str "#" number " " title)])
      (for [[wf
             {:strs [status conclusion]
@@ -101,8 +133,11 @@
   [app-dir integration]
   {:remote-branches (some->> (out-lines app-dir "git" "ls-remote" "--heads" "origin")
                              (map #(str/replace % #"^.*\trefs/heads/" "")))
-   :issues
-   (gh-json app-dir "issue" "list" "--state" "open" "--limit" "1000" "--json" "number,title,labels")
+   :issues (gh-json app-dir
+                    "issue" "list"
+                    "--state" "open"
+                    "--limit" "1000"
+                    "--json" "number,title,labels,updatedAt")
    :labels (gh-json app-dir "label" "list" "--limit" "1000" "--json" "name")
    :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
    :runs (integration-runs app-dir integration)})
@@ -123,13 +158,6 @@
   "The `facts` without the runs of the workflow publishing a version."
   [facts]
   (update facts :runs (partial remove #(= release-workflow (get % "workflowName")))))
-
-(def blocking-label "The label of an issue that keeps a version from being published." "bloquant")
-
-(defn blocking?
-  "Does the issue, as `gh issue list --json labels` gives it, have the `blocking-label`?"
-  [{:strs [labels]}]
-  (boolean (some #(= blocking-label (get % "name")) labels)))
 
 (defn version-findings
   "What keeps the repository of `remote-facts` from giving a version, as `findings` tells it, the runs

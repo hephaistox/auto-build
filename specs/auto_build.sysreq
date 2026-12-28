@@ -934,15 +934,18 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         gh-pages (documentation publiée) et measures (mesures de l'audit d'un site). Une exécution sautée par sa condition n'est pas un échec. La raison du refus
         est lue dans le journal de la publication (REQ-PUB-012), l'état des consommateurs déclarés sur GitHub. La conformité au socle est celle du registre :
         le contrôle des dépendances refuse une exigence à classer (REQ-MNT-017), mais seulement signale une exigence
-        modifiée ; un travail, lui, n'est pas terminé tant qu'elle n'est pas relue. Les avis sont ceux de REQ-MNT-034. Une
+        modifiée ; un travail, lui, n'est pas terminé tant qu'elle n'est pas relue. Les avis sont ceux de REQ-MNT-034. Une issue
+        « en attente » (socle:REQ-DPT-013) attend une personne ou un événement hors du projet ; ce qu'elle attend et de qui,
+        dit dans l'issue, se relit et n'est pas contrôlé. Une
         dérogation et une exigence sans objet sont conformes, un écart ne l'est pas. Un socle illisible n'est pas
         supposé respecté. Un dépôt est valide même si ses consommateurs ne sont pas à jour : seule la version les attend
         (REQ-PUB-012), ils sont donc une information, pas un échec"
     "Quand un développeur lance la vérification du dépôt, auto-build doit afficher chaque modification non commitée,
      fichier non suivi, remise de côté, commit non poussé, branche locale ou distante autre que la branche
-     d'intégration, les branches gardées et, sur origin, les branches écrites par la chaîne, issue et pull request ouverte, workflow dont la dernière exécution sur
+     d'intégration, les branches gardées et, sur origin, les branches écrites par la chaîne, issue ouverte, sauf celle qui porte le label « en attente » sans le label « bloquant », pull request ouverte, workflow dont la dernière exécution sur
      la branche d'intégration n'a pas réussi, et non-conformité au socle (registre absent, exigence à classer, modifiée
-     depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, preuve qui nomme un fichier ou un test inexistant, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; quand la dernière
+     depuis sa lecture, déplacée, plus applicable, mal classée ou en écart, preuve qui nomme un fichier ou un test inexistant, exigence citée absente du socle, socle illisible), puis terminer avec le code 1 s'il y en a un, 0 sinon ; il doit afficher à part, sans que cela change le code de sortie, chaque
+     issue en attente avec la date de sa dernière activité ; quand la dernière
      publication d'une version finale n'a été refusée qu'à cause des consommateurs internes, auto-build doit l'afficher à part de l'état du
      projet, en nommant les consommateurs pas encore à jour, ou en disant de la relancer s'ils le sont tous, sans que cela change le code de sortie."
     priority should

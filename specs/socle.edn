@@ -466,13 +466,13 @@
     :statut :tenue
     :preuve
     "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
-    :le "2026-12-25"
+    :le "2026-12-28"
     :avis {:verdict :accord
            :le "2026-12-26"
            :lu "830e474eaa96"}
     :raison
-    "bb tidy, lancé en fin de travail, échoue tant qu'il reste une issue, une pull request, une règle à classer ou un écart"
-    :lu "eeebf414c9b4"}
+    "bb tidy, lancé en fin de travail, échoue tant qu'il reste une issue qui n'est pas en attente, une pull request, une règle à classer ou un écart"
+    :lu "d54964bafa95"}
    "REQ-DPT-014"
    {:titre "Chaîne verte en fin de travail"
     :statut :tenue

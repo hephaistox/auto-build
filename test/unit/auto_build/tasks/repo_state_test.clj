@@ -69,6 +69,28 @@
                                    "createdAt" "2026-12-22T11:00:00Z"}))
                       ["main" "gh-pages"])))))
 
+(deftest waiting-issues-test
+  (let [issue (fn [number day & labels]
+                {"number" number
+                 "title" "T"
+                 "labels" (for [l labels] {"name" l})
+                 "updatedAt" (str day "T10:00:00Z")})
+        facts (assoc clean
+                     :issues
+                     [(issue 1 "2026-12-20" "en attente" "socle")
+                      (issue 2 "2026-12-10" "en attente")
+                      (issue 3 "2026-12-01" "en attente" "bloquant")
+                      (issue 4 "2026-12-01")])]
+    (testing "REQ-MNT-024 the issues waiting are told apart, the oldest first"
+      (is (= ["#2 T, last activity on 2026-12-10" "#1 T, last activity on 2026-12-20"]
+             (sut/waiting-issues facts))))
+    (testing "REQ-MNT-024 a blocking issue is never waiting"
+      (is (= [["open issue" "#3 T"] ["open issue" "#4 T"]]
+             (sut/findings facts ["main" "gh-pages"])))
+      (is (= [["open issue" "#3 T"]]
+             (sut/version-findings (select-keys facts [:remote-branches :issues :labels :prs :runs])
+                                   ["main" "gh-pages"]))))))
+
 (deftest version-findings-test
   (let [remote (select-keys clean [:remote-branches :issues :labels :prs :runs])
         kept ["main" "gh-pages"]]
