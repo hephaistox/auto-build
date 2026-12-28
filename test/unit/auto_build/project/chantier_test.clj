@@ -9,7 +9,10 @@
    [babashka.process            :as p]
    [clojure.edn                 :as edn]
    [clojure.string              :as str]
-   [clojure.test                :refer [deftest is testing]]))
+   [clojure.test                :refer [deftest is testing use-fixtures]]))
+
+;; `bb la` runs these tests out of any chantier, by the environment: they set theirs themselves
+(use-fixtures :each (fn [f] (with-redefs [sut/outside? (constantly false)] (f))))
 
 (def core 'com.github.hephaistox/auto-core)
 
