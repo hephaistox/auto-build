@@ -485,7 +485,7 @@
 
 (defn take-pins!
   "Puts the work of `dir` on `base`, pins its hephaistox dependencies on the last commit of their main, the ones of the
-  `bb.edn` just below it included, copies the files it shares with them, and commits what changed, if any. Those of
+  `bb.edn` just below it included, but not those of another repository, copies the files it shares with them, and commits what changed, if any. Those of
   `pushed`, `{dep-alias sha}`, take that commit instead. The external dependencies do not move: that is `bb deps`."
   [{:keys [subtitle]
     :as printers}
@@ -495,7 +495,11 @@
   (rebase! dir base)
   (subtitle "Last versions of the hephaistox dependencies")
   (let [dirs (distinct (cons (str dir)
-                             (map (comp str fs/parent) (sort (map str (fs/glob dir "*/bb.edn"))))))
+                             (->> (fs/glob dir "*/bb.edn")
+                                  (map (comp str fs/parent))
+                                  ;; the clones of the monorepo are other repositories
+                                  (remove #(fs/exists? (fs/path % ".git")))
+                                  sort)))
         pins (fn []
                (into {}
                      (for [d dirs

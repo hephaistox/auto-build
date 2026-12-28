@@ -72,6 +72,17 @@
             (filter #(or (= "bb" (first %)) (= "commit" (second %)))
                     (remove #{["bb" "deps-check"] ["git" "commit" "-q" "--amend" "--no-edit"]}
                             asked))))))
+    (testing "REQ-SHP-013 a repository cloned just below keeps its pins"
+      (let [dir (th/temp-dir)
+            clone (fs/path dir "clone")]
+        (spit (str (fs/path dir "bb.edn")) (content old {}))
+        (fs/create-dirs (fs/path clone ".git"))
+        (spit (str (fs/path clone "bb.edn")) (content old {}))
+        (with-redefs [maintenance/latest-sha (constantly new)
+                      maintenance/pins-in-delivery (constantly [])]
+          (told sut/ship {:kind :tool} (assoc facts :dir dir) green "--keep" "--pins"))
+        (is (= [(content new {}) (content old {})]
+               (map #(slurp (str (fs/path % "bb.edn"))) [dir clone])))))
     (testing
       "REQ-SHP-013 nothing moves without the option, and nothing is committed when all is up to date"
       (is (= [old] (:pinned (deliver (content old {}) nil {:latest new}))))
