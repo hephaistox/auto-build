@@ -387,14 +387,31 @@
        (filter (fn [[_ url sha]] (= :in-delivery (delivery-state url sha app-dir))))
        (mapv first)))
 
+(defn pins-off-main
+  "The hephaistox dependencies `app-dir` pins on a commit the `main` of their repository does not have: delivered on a
+  `main` that moved, a commit is made again, and the former one never gets there."
+  [printers app-dir]
+  (->> (hephaistox-pins printers app-dir)
+       (map (fn [{:keys [dep-alias dep]}] [dep-alias (dep-url dep-alias dep) (:git/sha dep)]))
+       distinct
+       (filter (fn [[_ url sha]] (= :not-on-main (missing-commits url sha app-dir))))
+       (mapv first)))
+
 (defn update-pins
-  "Pins each hephaistox dependency of `app-dir` on the latest commit of the `main` of its repository.
+  "Pins each hephaistox dependency of `app-dir` on the latest commit of the `main` of its repository, or on the one
+  `pushed` gives, `{dep-alias sha}`: a commit on its delivery branch, see [[delivery-state]].
   Returns `nil` if it is done or not needed, an exit code otherwise."
   [{:keys [errorln normalln subtitle uri-str]
     :as printers}
-   app-dir]
+   app-dir
+   &
+   [pushed]]
   (subtitle "Pin the hephaistox dependencies on the latest commit of their main")
-  (let [failures (->> (pins-with-latest (hephaistox-pins printers app-dir) app-dir)
+  (let [{given true
+         others false}
+        (group-by #(contains? pushed (:dep-alias %)) (hephaistox-pins printers app-dir))
+        failures (->> (concat (map #(assoc % :latest (get pushed (:dep-alias %))) given)
+                              (pins-with-latest others app-dir))
                       (keep
                        (fn [{:keys [dep-alias url latest]
                              :as pin}]

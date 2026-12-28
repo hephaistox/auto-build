@@ -482,4 +482,11 @@
       (with-latest {sut/auto-build-url latest
                     core-url latest}
                    #(is (nil? (sut/update-pins (th/recording-printers (atom [])) dir))))
-      (is (= (str/replace deps-edn pinned latest) (slurp (str (fs/path dir "deps.edn"))))))))
+      (is (= (str/replace deps-edn pinned latest) (slurp (str (fs/path dir "deps.edn")))))
+      (testing "REQ-SHP-017 a commit given is taken as it is, the main of its repository not read"
+        (let [given (apply str (repeat 40 "c"))]
+          (with-latest {sut/auto-build-url latest}
+                       #(is (nil? (sut/update-pins (th/recording-printers (atom []))
+                                                   dir
+                                                   {'com.github.hephaistox/auto-core given}))))
+          (is (= (str/replace deps-edn pinned given) (slurp (str (fs/path dir "deps.edn"))))))))))

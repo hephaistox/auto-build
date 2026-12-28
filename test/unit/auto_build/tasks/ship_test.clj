@@ -241,6 +241,42 @@
         (is (= 1 exit))
         (is (= [proposal] (pushes asked)))
         (is (th/printed? printed :errorln "not on their main yet: o/lib"))))
+    (testing
+      "REQ-SHP-017 delivered with a dependency pushed only, it is pushed at once, told, and moves once that one has"
+      (let [file (str (fs/path (th/temp-dir) "pushed"))
+            lib 'com.github.hephaistox/auto-core
+            sha (apply str (repeat 40 "a"))
+            given (atom nil)
+            waiting (atom [[lib] [lib] []])
+            {:keys [exit asked printed]}
+            (with-redefs [maintenance/hephaistox-pins (constantly [])
+                          maintenance/pins-off-main (constantly [])
+                          maintenance/update-pins (fn [_ _ & [pushed]] (reset! given pushed) nil)
+                          maintenance/pins-in-delivery (fn [& _]
+                                                         (is (= "aaaaaaa1" (slurp file))
+                                                             "told before anything is waited for")
+                                                         (let [[now & more] @waiting]
+                                                           (when more (reset! waiting more))
+                                                           now))]
+              (la facts "--keep" "--pins" "--pin" (str lib "=" sha) "--pushed" file))]
+        (is (= 0 exit))
+        (is (= {lib sha} @given))
+        (is (= [[]] @waiting))
+        (is (= [proposal to-main] (take 2 (pushes asked))))
+        (is (th/printed? printed :normalln "Waiting for its dependencies"))))
+    (testing "REQ-SHP-017 a dependency made again meanwhile, main does not move"
+      (let [{:keys [exit asked printed]}
+            (with-redefs [maintenance/hephaistox-pins (constantly [])
+                          maintenance/update-pins (constantly nil)
+                          maintenance/pins-in-delivery (constantly [])
+                          maintenance/pins-off-main (constantly ['o/lib])]
+              (la facts "--keep" "--pins" "--pin" (str "o/lib=" (apply str (repeat 40 "a")))))]
+        (is (= 1 exit))
+        (is (= [proposal] (pushes asked)))
+        (is (th/printed? printed :errorln "made again on a main that moved"))))
+    (testing "REQ-SHP-017 a commit is given whole, and with --pins"
+      (is (= 2 (:exit (la facts "--keep" "--pins" "--pin" "a/b=abc"))))
+      (is (= 2 (:exit (la facts "--keep" "--pin" (str "a/b=" (apply str (repeat 40 "a"))))))))
     (testing "REQ-SHP-003 the remote branch of the work is deleted, unless it holds other commits"
       (doseq [[remote deleted?] {"aaaaaaa1" true
                                  "ccccccc1" false}]

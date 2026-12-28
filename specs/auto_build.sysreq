@@ -1200,6 +1200,17 @@ requirements "Livraison d'un travail" scoped-to Publication {
      changements dans un commit, ou ne rien pousser si l'un des deux échoue."
     priority must
 
+  REQ-SHP-017 "Livraison en même temps que ses dépendances" : optional
+    depends-on REQ-SHP-003, REQ-SHP-013, REQ-MNT-032
+    source "AC-013-13 ; décision d'Anthony Caumond du 2026-12-28 ; code : src/auto_build/tasks/ship.clj:wait-pins!, src/auto_build/tasks/ship.clj:open-again!"
+    :: "bb la --pins --pin <projet>=<commit> --pushed <fichier> : attendre qu'une dépendance soit arrivée sur main avant de
+        pousser prenait l'essentiel du temps, alors que son commit garde son identifiant. Les contrôles des deux tournent
+        donc ensemble. Celui qui livre les projets donne le commit, et arrête cette commande si la dépendance échoue"
+    "Où le développeur donne le commit poussé d'une dépendance, auto-build doit épingler ce commit, pousser le travail sans
+     attendre qu'il soit sur main, écrire le commit poussé dans le fichier demandé, puis n'avancer la branche principale
+     qu'une fois ces commits sur leur branche main."
+    priority must
+
   REQ-SHP-014 "Livraison hors du chantier" : event-driven
     depends-on REQ-SHP-001, REQ-DEV-011
     source "AC-013-14 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:outside, src/auto_build/tasks/ship.clj:run-bb"

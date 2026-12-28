@@ -335,27 +335,46 @@
 
 (defn- open-again!
   "[[open-proposal!]], then runs again the checks of `sha` that had failed on its branch before: pushing a commit GitHub
-  has already starts nothing. Returns the `proposal` to wait for."
+  has already starts nothing. `sha` is written in the file `tell-pushed`, if any. Returns the `proposal` to wait for."
   [printers
    dir
    sha
-   {:keys [branch checks]
+   {:keys [branch checks tell-pushed]
     :as proposal}]
   ;; read before the push: a check failing during the command is never run again
   (let [{:keys [failed]} (checks-state checks (runs-of dir sha branch))]
     (open-proposal! printers dir sha proposal)
+    (when tell-pushed (spit tell-pushed sha))
     (assoc proposal :outdated (rerun-failed! printers dir failed))))
+
+(defn- wait-pins!
+  "Waits until no dependency of `dir` is still on its delivery branch, at most an hour; one that left it without
+  reaching its main ends the command. Whoever delivers them together ends it when one of them fails."
+  [{:keys [normalln]
+    :as printers}
+   dir]
+  (loop [n 0]
+    (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
+      (when (zero? n)
+        (normalln "Waiting for its dependencies to be on their main:" (str/join ", " pins)))
+      (when (< n 240) (Thread/sleep pause-ms) (recur (inc n)))))
+  (when-let [pins (seq (maintenance/pins-off-main printers dir))]
+    (when-not (= pins (seq (maintenance/pins-in-delivery printers dir)))
+      (stop!
+       "These dependencies were made again on a main that moved, their commit is not the one pinned:"
+       (str/join ", " pins)
+       "- run it again"))))
 
 (defn close-proposal!
   "Waits for the `checks` of `sha` on `branch`, then moves `target` to that very commit. Returns `false`, `target`
   untouched, when it moved meanwhile; a push refused for another reason ends the command with the answer of GitHub, and so
-  does a dependency pinned on a commit not on its main yet: its delivery may still fail. `outdated`, see
-  [[wait-checks!]]."
+  does a dependency pinned on a commit not on its main yet: its delivery may still fail. With `await?`, it is waited for
+  first. `outdated`, see [[wait-checks!]]."
   [{:keys [normalln]
     :as printers}
    dir
    sha
-   {:keys [branch target checks outdated]}]
+   {:keys [branch target checks outdated await?]}]
   (wait-checks! printers
                 dir
                 {:sha sha
@@ -363,6 +382,7 @@
                  :outdated outdated}
                 checks
                 (on-missing printers dir branch))
+  (when await? (wait-pins! printers dir))
   (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
     (stop! target
            "is not moved, these dependencies are not on their main yet:"
@@ -465,12 +485,13 @@
 
 (defn take-pins!
   "Puts the work of `dir` on `base`, pins its hephaistox dependencies on the last commit of their main, the ones of the
-  `bb.edn` just below it included, copies the files it shares with them, and commits what changed, if any. The external
-  dependencies do not move: that is `bb deps`."
+  `bb.edn` just below it included, copies the files it shares with them, and commits what changed, if any. Those of
+  `pushed`, `{dep-alias sha}`, take that commit instead. The external dependencies do not move: that is `bb deps`."
   [{:keys [subtitle]
     :as printers}
    dir
-   base]
+   base
+   pushed]
   (rebase! dir base)
   (subtitle "Last versions of the hephaistox dependencies")
   (let [dirs (distinct (cons (str dir)
@@ -481,7 +502,7 @@
                            {:keys [dep-alias dep]} (maintenance/hephaistox-pins printers d)]
                        [dep-alias (:git/sha dep)])))
         before (pins)]
-    (when (some some? (mapv #(maintenance/update-pins printers %) dirs))
+    (when (some some? (mapv #(maintenance/update-pins printers % pushed) dirs))
       (stop! "The last versions can't be read, nothing is pushed: put aside what changed"))
     (when (and (has-task? dir 'copy) (not (run-bb dir "copy")))
       (stop! "`bb copy` fails, nothing is pushed: put aside what changed"))
@@ -718,7 +739,7 @@
     :as printers}
    dir
    {:keys [kind checks la]}
-   {:keys [message keep? impose? pins?]}]
+   {:keys [message keep? impose? pins? pushed tell-pushed]}]
   (let [target (integration kind)
         base (str "origin/" target)
         current (git! dir "branch" "--show-current")
@@ -730,7 +751,7 @@
     (git! dir "fetch" "-q" "origin")
     (when pins?
       (swap! work into (lines (git! dir "rev-list" (str base "..HEAD"))))
-      (take-pins! printers dir base))
+      (take-pins! printers dir base pushed))
     (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
       (if impose?
         (stop! "No commit to impose:"
@@ -764,7 +785,9 @@
                  {:branch branch
                   :target target
                   :checks checks
-                  :pr? (= :application kind)})
+                  :pr? (= :application kind)
+                  :await? (boolean (seq pushed))
+                  :tell-pushed tell-pushed})
               (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
               (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
     ;; the commit of a site waits on its branch: `main` puts online, only `promote!` moves it
@@ -840,15 +863,27 @@
          "Impose the commit to the projects depending on this one, without the delay of 7 days"]
         ["-p"
          "--pins"
-         "First, in a commit, pin the hephaistox dependencies on their last commit and copy the shared files"]]))
-     usage "bb la -m \"<message>\" [--keep] [--impose] [--pins]"
-     {:keys [help message keep impose pins]} options]
+         "First, in a commit, pin the hephaistox dependencies on their last commit and copy the shared files"]
+        [nil
+         "--pin LIB=SHA"
+         "With --pins, take this commit of a dependency, pushed but not on its main yet, and wait for it before moving"
+         :parse-fn
+         #(let [[lib sha] (str/split % #"=" 2)] [(symbol lib) sha])
+         :validate
+         [(fn [[_ sha]] (re-matches #"[0-9a-f]{40}" (str sha))) "a whole sha is asked, lib=sha"]
+         :assoc-fn
+         (fn [m k [lib sha]] (assoc-in m [k lib] sha))]
+        [nil "--pushed FILE" "Write in this file the commit pushed, as soon as it is"]]))
+     usage
+     "bb la -m \"<message>\" [--keep] [--impose] [--pins [--pin <lib>=<sha>]] [--pushed <file>]"
+     {:keys [help message keep impose pins pin pushed]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
       (seq arguments)
       (misuse printers usage "A version is given to `bb prod`:" (str/join " " arguments))
       (not (or message keep)) (misuse printers usage "Message is mandatory")
+      (and pin (not pins)) (misuse printers usage "--pin is given with --pins")
       :else (run-task printers
                       "Delivery of the work"
                       #(ship! printers
@@ -857,7 +892,9 @@
                               {:message message
                                :keep? keep
                                :impose? impose
-                               :pins? pins})))))
+                               :pins? pins
+                               :pushed pin
+                               :tell-pushed pushed})))))
 
 (defn promote
   "Task `bb prod`: moves an application, or a static site, to production, see [[promote!]]; with a version,
