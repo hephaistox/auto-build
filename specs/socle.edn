@@ -173,8 +173,9 @@
     :lu "34c241dc31b4"}
    "REQ-BWB-001" {:titre "Chaque fonctionnalité visible dans un catalogue"
                   :statut :sans-objet
-                  :avis {:verdict :accord
-                         :le "2026-12-26"
+                  :avis {:commentaire "auto-network-design, auto-opti devrait tenir cette règle"
+                         :verdict :accord
+                         :le "2026-12-28"
                          :lu "80d6e37eb851"}
                   :raison "Aucune fonctionnalité ne donne un résultat qui se voit"
                   :le "2026-12-26"
@@ -187,7 +188,7 @@
     "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne ; règle « Main » du dépôt, contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "f15f57ec9581"}
     :raison
     "Bibliothèque ou outil : livrer, c'est amener sur main un commit vérifié, dont les autres projets dépendent dès lors, que ce soit écrit dans leur deps.edn ou non. GitHub y refuse un commit que « Commit validation » n'a pas vérifié"
@@ -259,7 +260,7 @@
     "Jeton du dépôt en lecture seule par défaut ; test ci-test/permissions-test : chaque job déclare ses droits"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "881e2053ec66"}
     :raison
     "Le réglage du dépôt donne au jeton de la chaîne la lecture seule par défaut ; les workflows déclarent les droits de leurs tâches"
@@ -303,7 +304,7 @@
     :statut :sans-objet
     :le "2026-12-25"
     :avis {:verdict :accord
-           :le "2026-12-27"
+           :le "2026-12-28"
            :lu "514f8fdf8721"}
     :detail
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
@@ -420,7 +421,7 @@
     "Règle « Main » du dépôt : contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés, ni suppression ni réécriture, sans exception"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "f0795abeb1a1"}
     :raison
     "Livré dès l'arrivée sur main : GitHub y refuse la suppression, la réécriture de l'historique et un commit que la chaîne n'a pas vérifié, administrateurs compris"
@@ -468,8 +469,8 @@
     "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
     :le "2026-12-28"
     :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "830e474eaa96"}
+           :le "2026-12-28"
+           :lu "bf5de0b70008"}
     :raison
     "bb tidy, lancé en fin de travail, échoue tant qu'il reste une issue qui n'est pas en attente, une pull request, une règle à classer ou un écart"
     :lu "d54964bafa95"}
@@ -527,7 +528,7 @@
     :preuve "README.org, tableau des ressources : provenance et licence de la seule image"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "4b1fb524d8b8"}
     :raison
     "La liste des ressources du projet, tenue dans le dépôt, donne la provenance et la licence de chacune, et cette licence permet l'usage qui en est fait"
@@ -538,7 +539,7 @@
     :preuve "bb resources, dans bb gha (REQ-MNT-029) ; test resources-test/resources-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-28"
            :lu "d7a5a61295a7"}
     :raison
     "Pour chaque image, police ou son livré, on sait d'où il vient et de quel droit on l'utilise : bb resources, dans bb gha, échoue quand un fichier n'est pas dans la liste qui le dit"
@@ -591,7 +592,7 @@
     "docs.yml publie les modèles de specs/ avec la documentation de chaque commit validé sur main ; tests docs-test/specy-pages-test et ci-test/docs-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "1b8f6e7613c2"}
     :raison
     "À chaque livraison, la chaîne publie les spécifications sur GitHub Pages, en pages lisibles sans outil, avec la documentation du projet"
@@ -603,7 +604,7 @@
     "docs.yml : codox lit src/ à chaque commit validé sur main, et ses liens mènent aux sources de ce commit ; test docs-test/docs-test"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "1b1ba1f91725"}
     :raison
     "À chaque livraison, la chaîne publie la documentation tirée du code par codox, à côté des spécifications, avec un lien vers chaque source"
@@ -747,7 +748,7 @@
    "REQ-MAJ-009" {:titre "Dépendances internes à jour exigées sur la branche d'intégration"
                   :statut :sans-objet
                   :avis {:verdict :accord
-                         :le "2026-12-27"
+                         :le "2026-12-28"
                          :lu "b84173169fab"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
                   :le "2026-12-27"
@@ -767,7 +768,7 @@
    "REQ-MAJ-011" {:titre "Commit d'une dépendance interne imposé sans délai"
                   :statut :sans-objet
                   :avis {:verdict :accord
-                         :le "2026-12-27"
+                         :le "2026-12-28"
                          :lu "8c2a27648e99"}
                   :raison "Le projet ne dépend d'aucun autre projet de l'organisation"
                   :le "2026-12-27"
@@ -779,7 +780,7 @@
     "Recherche de secrets et protection des envois de GitHub, actives sur le dépôt ; bb la cherche aussi un secret avant tout envoi (REQ-SHP-009), test ship-branches-test/secret-test"
     :le "2026-12-23"
     :avis {:verdict :accord
-           :le "2026-12-26"
+           :le "2026-12-27"
            :lu "83e5b493de56"}
     :raison
     "Aucun secret dans le dépôt ni dans ce qui est livré, et un secret reconnu est refusé avant d'arriver sur GitHub : par bb claude-ship, et par GitHub quand le dépôt est public"
