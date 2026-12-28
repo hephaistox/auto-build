@@ -1448,7 +1448,8 @@ requirements "Environnement de développement" scoped-to Developpement {
     depends-on REQ-DEV-011
     source "AC-024-05 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:read-file"
     :: "Se rabattre sur GitHub ferait croire qu'on essaie le code local"
-    "Si le chantier.edn suivi n'est pas un edn valide, a une clé inconnue ou nomme un dossier absent, alors auto-build
+    "Si le chantier.edn suivi n'est pas un edn valide, a une clé inconnue, nomme un dossier absent ou donne une branche
+     dont le nom n'est pas valide, alors auto-build
      doit arrêter la tâche en nommant le fichier et la cause."
     priority must
 
@@ -1515,6 +1516,16 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     "auto-build doit conserver au plus 100 lignes de chaque flux d'une étape, et au plus 1000 lignes de chaque flux
      d'une commande dont il lit le résultat."
     priority should
+
+  REQ-DEV-017 "Branche du chantier déclarée" : optional
+    depends-on REQ-DEV-011
+    source "AC-024-06 ; monorepo#34 ; code : src/auto_build/project/chantier.clj:read-file"
+    :: "Une même branche dans tous les clones modifiés laisse leur branche d'arrivée libre pour une correction urgente.
+        auto-build la lit et la rend ; c'est le monorepo qui contrôle les clones (monorepo:REQ-CHA-008). Une version
+        d'auto-build plus ancienne refuse cette clé : la livrer partout avant de l'écrire"
+    "Où le chantier.edn déclare une branche, auto-build doit la donner avec le chantier, sans rien changer à ce qui est
+     pris en local."
+    priority must
 
   REQ-NFR-005 "Lecture des sorties sans attente active" : ubiquitous
     source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:watch-proc-stream"

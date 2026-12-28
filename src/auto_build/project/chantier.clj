@@ -11,6 +11,8 @@
    :socle \"auto-socle\"}
   ```
 
+  `:branch`, optional, names the branch of the chantier, the same in every clone changed: the monorepo checks it.
+
   Without that file, as in CI, everything comes from GitHub. The local directories are given to `clojure` on its command
   line, `-Sdeps`: no file of a project is changed, so nothing local can be committed."
   (:require
@@ -62,21 +64,31 @@
     (when-not (fs/directory? dir) (invalid file (str "there is no directory `" dir "`")))
     (str (fs/canonicalize dir))))
 
+(defn- branch-name?
+  "Is `branch` a name git accepts, with letters, digits and `. _ / -` only?"
+  [branch]
+  (and (string? branch)
+       (re-matches #"[\p{L}\p{N}_][\p{L}\p{N}._/-]*" branch)
+       (not (re-find #"\.\.|//|/\.|[./]$|\.lock(/|$)" branch))))
+
 (defn read-file
-  "The chantier the file `file` declares: `{:file :projects {lib dir} :socle dir}`, its directories absolute, `:socle`
-  absent when it is not in the chantier. Throws when it is not valid."
+  "The chantier the file `file` declares: `{:file :projects {lib dir} :socle dir :branch name}`, its directories
+  absolute, `:socle` and `:branch` absent when it does not give them. Throws when it is not valid."
   [file]
-  (let [{:keys [projects socle]
+  (let [{:keys [projects socle branch]
          :as content}
         (try (edn/read-string (slurp file)) (catch Exception e (invalid file (ex-message e))))]
     (when-not (and (map? content) (seq content)) (invalid file "a map is expected"))
-    (when-let [unknown (seq (remove #{:projects :socle} (keys content)))]
+    (when-let [unknown (seq (remove #{:branch :projects :socle} (keys content)))]
       (invalid file (str "unknown " (str/join ", " unknown))))
     (when-not (and (or (nil? projects) (map? projects)) (every? qualified-symbol? (keys projects)))
       (invalid file "`:projects` maps the coordinate of each project to its directory"))
+    (when-not (or (nil? branch) (branch-name? branch))
+      (invalid file (str "`:branch` is the name of a branch, not `" (pr-str branch) "`")))
     (cond-> {:file file
              :projects (update-vals projects #(local-dir file %))}
-      socle (assoc :socle (local-dir file socle)))))
+      socle (assoc :socle (local-dir file socle))
+      branch (assoc :branch branch))))
 
 (defn chantier
   "The chantier `app-dir` is in, as [[read-file]] gives it, `nil` when it is in none."

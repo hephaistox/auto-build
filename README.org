@@ -51,7 +51,8 @@ A file `chantier.edn` in a directory above the projects, the clone of the monore
 #+begin_src clojure
 {:projects {com.github.hephaistox/auto-core "auto_core"
             com.github.hephaistox/landing "landing"}
- :socle "auto-socle"}
+ :socle "auto-socle"
+ :branch "menu"} ; optional: the branch of the chantier, the same in every clone changed; `bb chantier` checks it
 #+end_src
 
 Below that directory, `clj-test`, `cljs-node-test`, `cljs-browser-test` and `repl` take these projects from their clone, and `deps-check`, `socle` and `tidy` read the socle there, changes not committed included. The task tells it. No file is changed: the directories are given on the command line. Remove the file, and everything comes from GitHub again, as in the CI, which stays the judge. `bb la` never takes anything locally: what is delivered is tried on the versions it pins.

@@ -401,6 +401,7 @@ product "auto-build" {
           AC-024-03 "Aucun fichier d'un projet n'est modifié"
           AC-024-04 "La tâche dit ce qu'elle prend en local"
           AC-024-05 "Un chantier mal déclaré arrête la tâche"
+          AC-024-06 "Un chantier peut nommer sa branche, la même dans tous les clones modifiés"
         }
       }
     }

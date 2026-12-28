@@ -81,6 +81,34 @@
         (testing "REQ-SHP-003 the branch of the work and the one proposing it are deleted"
           (is (= #{"main" "la"} (remote-branches dir))))))))
 
+(deftest chantier-branch-test
+  (let [on-branch (fn []
+                    (let [dir (project [])]
+                      (th/git dir "switch" "-q" "-c" "menu")
+                      (doseq [m ["A" "B"]]
+                        (spit (str (fs/path dir (str m ".txt"))) m)
+                        (th/git dir "add" "-A")
+                        (th/git dir "commit" "-q" "-m" m))
+                      dir))]
+    (testing
+      "REQ-SHP-003 from the branch of a chantier, its commits kept, the project comes back on its main, the branch deleted"
+      (let [dir (on-branch)]
+        (is (= 0 (:exit (ship dir {:kind :tool} green "--keep"))))
+        (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))
+        (is (= ["main"] (th/git dir "branch" "--format=%(refname:short)")))
+        (is (= (th/git dir "rev-parse" "main") (th/git dir "rev-parse" "origin/main")))
+        (is (= #{"main" "la"} (remote-branches dir)))))
+    (testing "REQ-SHP-011 a site stays on it until `bb prod`, which does the same"
+      (let [dir (on-branch)
+            path {:kind :site
+                  :deploy "Deploy"}]
+        (is (= 0 (:exit (ship dir path green "--keep"))))
+        (is (= ["menu"] (th/git dir "branch" "--show-current")))
+        (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success"))))))
+        (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))
+        (is (= ["main"] (th/git dir "branch" "--format=%(refname:short)")))
+        (is (= #{"main" "la"} (remote-branches dir)))))))
+
 (deftest site-test
   (let [path {:kind :site
               :deploy "Deploy"}

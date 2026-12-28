@@ -91,13 +91,25 @@
                            [{:projects {:auto-core "auto_core"}} "maps the coordinate"]
                            [{:projects {core "missing"}} "there is no directory"]
                            [{:projects {core nil}} "a path is expected"]
-                           [{:socle "missing"} "there is no directory"]]]
+                           [{:socle "missing"} "there is no directory"]
+                           [{:branch :menu} "is the name of a branch"]
+                           [{:branch ""} "is the name of a branch"]
+                           [{:branch "-D"} "is the name of a branch"]
+                           [{:branch "my menu"} "is the name of a branch"]
+                           [{:branch "a..b"} "is the name of a branch"]]]
       (let [dir (root content)
             message (try (sut/clojure-cmd (in dir "app") ["clojure" "-M:test"])
                          "nothing thrown"
                          (catch Exception e (ex-message e)))]
         (is (str/includes? message why))
         (is (str/includes? message (in dir "chantier.edn")))))))
+
+(deftest branch-test
+  (testing
+    "REQ-DEV-017 The branch of the chantier is told when it is declared, and changes nothing here"
+    (let [file (in (root (assoc content :branch "chantier/menu-1.2")) "chantier.edn")]
+      (is (= "chantier/menu-1.2" (:branch (sut/read-file file)))))
+    (is (not (contains? (sut/read-file (in (root content) "chantier.edn")) :branch)))))
 
 (deftest clojure-cmd-test
   (let [dir (root content)
