@@ -370,13 +370,13 @@
     :statut :tenue
     :preuve
     "bb tidy (tests tidy_test.clj, repo-state-test/findings-test) contrôle chaque clause ; à lancer en fin de travail"
-    :le "2026-12-25"
+    :le "2026-12-28"
     :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "da29629f5942"}
+           :le "2026-12-28"
+           :lu "8b7b1d078321"}
     :raison
     "bb tidy, lancé en fin de travail, échoue tant qu'il reste un changement non commité ou non poussé, un fichier non suivi, une remise de côté ou une branche en trop"
-    :lu "d1a68f39aea5"}
+    :lu "d3fadc2afa8e"}
    "REQ-DPT-006"
    {:titre "Fichiers livrés sans donnée personnelle cachée"
     :statut :tenue
