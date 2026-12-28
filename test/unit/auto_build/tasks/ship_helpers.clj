@@ -125,6 +125,14 @@
    :tags []
    ;; the branches of the remote proposing the current commit
    :proposed []
+   ;; the address of la, the commits it says it runs, one answer after the other, `nil` when off, and the code of its health
+   :la-url "https://app-01234567-89ab-cdef-0123-456789abcdef.cleverapps.io"
+   :la-runs [nil]
+   :la-health "200"
+   ;; what `clever` answers, `:missing` when there is none
+   :clever {:ok? true
+            :out ""
+            :err ""}
    ;; what `bb bp` and `bb deps-check` answer
    :bp? true
    :deps-check {:ok? true
@@ -168,28 +176,41 @@
   (let [printed (atom [])
         asked (atom [])
         statuses (atom 0)
+        la-runs (atom (:la-runs facts))
         branches (concat ["main" "la" "ship/m" (str "ship/" (:current facts))] (:proposed facts))]
     (with-redefs [sut/pause-ms 0
                   sut/run-bb (fn [_ & args] (swap! asked conj (into ["bb"] args)) (:bp? facts))
-                  sut/sh (fn [_ & args]
-                           (let [[cmd & args] (remove map? args)
-                                 runs? (= ["gh" "run" "list"] (into [cmd] (take 2 args)))]
-                             (when-not runs? (swap! asked conj (into [cmd] args)))
-                             (case cmd
-                               "git" (git-answer (cond-> facts
-                                                   (and (= "status" (first args))
-                                                        (:changes-after facts)
-                                                        (< 1 (swap! statuses inc)))
-                                                   (assoc :changes (:changes-after facts)))
-                                                 args)
-                               "bb" (:deps-check facts)
-                               "gh" {:ok? true
-                                     :out (if runs?
-                                            (json/generate-string (for [r runs
-                                                                        b (distinct branches)]
-                                                                    (assoc r :headBranch b)))
-                                            "")
-                                     :err ""})))]
+                  sut/sh
+                  (fn [_ & args]
+                    (let [[cmd & args] (remove map? args)
+                          runs? (= ["gh" "run" "list"] (into [cmd] (take 2 args)))]
+                      (when-not runs? (swap! asked conj (into [cmd] args)))
+                      (case cmd
+                        "git" (git-answer (cond-> facts
+                                            (and (= "status" (first args))
+                                                 (:changes-after facts)
+                                                 (< 1 (swap! statuses inc)))
+                                            (assoc :changes (:changes-after facts)))
+                                          args)
+                        "bb" (:deps-check facts)
+                        "curl" {:ok? true
+                                :out (if (str/ends-with? (last args) "/health")
+                                       (str "ok\n" (:la-health facts))
+                                       (let [[commit & more] @la-runs]
+                                         (when more (reset! la-runs more))
+                                         (if commit
+                                           (str (json/generate-string {:commit commit}) "\n200")
+                                           "<p>Not found</p>\n404")))
+                                :err ""}
+                        "clever" (if (= :missing (:clever facts))
+                                   (throw (java.io.IOException. "no clever"))
+                                   (:clever facts))
+                        "gh" {:ok? true
+                              :out (if runs?
+                                     (json/generate-string
+                                      (for [r runs b (distinct branches)] (assoc r :headBranch b)))
+                                     (if (= ["variable" "get"] (take 2 args)) (:la-url facts) ""))
+                              :err ""})))]
       (binding [*command-line-args* cli-args]
         {:exit (task (th/recording-printers printed) (:dir facts ".") path)
          :printed printed

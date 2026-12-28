@@ -1209,6 +1209,30 @@ requirements "Livraison d'un travail" scoped-to Publication {
      sans rien prendre en local."
     priority must
 
+  REQ-SHP-015 "Essai annoncé une fois l'environnement d'essai prêt" : event-driven
+    depends-on REQ-SHP-006
+    source "AC-013-15 ; auto-socle#47 ; socle:REQ-TST-001 ; code : src/auto_build/tasks/ship.clj:wait-la!"
+    :: "L'environnement la d'une application est éteint après chaque mise en production (REQ-SHP-016). Le push sur la le
+        rallume, sans commande de plus : constaté le 2026-12-28 dans l'historique de Clever Cloud des trois applications.
+        L'application déclare dans son bb.edn, :la, les pages qui disent son commit et sa santé ; son adresse est la
+        variable LA_URL du dépôt. Sans :la, rien n'est attendu"
+    "Quand le travail d'une application arrive sur la, auto-build doit attendre que l'environnement d'essai serve ce
+     commit en bonne santé avant d'annoncer l'essai avec son adresse, et terminer avec le code 1 s'il ne le fait pas en
+     20 minutes."
+    priority must
+
+  REQ-SHP-016 "Environnement d'essai éteint une fois en production" : event-driven
+    depends-on REQ-SHP-006, REQ-SHP-008
+    source "AC-013-16 ; auto-socle#47 ; socle:REQ-CHD-020 ; décision d'Anthony Caumond du 2026-12-28 ; code : src/auto_build/tasks/ship.clj:switch-off-la!"
+    :: "bb prod l'éteint depuis le poste, avec la connexion à Clever Cloud qui s'y trouve déjà : un jeton Clever ouvre
+        tout le compte, production comprise, il n'a pas sa place sur GitHub. L'application arrêtée est celle dont
+        l'adresse porte l'identifiant, et seulement si elle sert le commit mis en production. Un autre commit sur la peut
+        être en cours d'essai. La base n'est pas touchée. La production est déjà faite : un arrêt manqué est dit, sans
+        faire échouer la commande ; relancée, elle le reprend"
+    "Quand la mise en production d'une application a réussi, auto-build doit éteindre son environnement d'essai, sauf si
+     la a reçu un autre commit, et afficher ce qui l'en a empêché sans terminer en échec."
+    priority must
+
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven
     depends-on REQ-SHP-001, REQ-MNT-016
     source "AC-013-04 ; code : src/auto_build/tasks/ship.clj:warn-socle!"
@@ -1492,6 +1516,16 @@ requirements "Environnement de développement" scoped-to Developpement {
     "Quand une tâche prend en local des dépendances ou le socle, auto-build doit afficher une fois, sur la sortie
      d'erreur, le chantier.edn suivi et ce qui est pris en local."
     priority must
+
+  REQ-DEV-017 "Branche du chantier déclarée" : optional
+    depends-on REQ-DEV-011
+    source "AC-024-06 ; monorepo#34 ; code : src/auto_build/project/chantier.clj:read-file"
+    :: "Une même branche dans tous les clones modifiés laisse leur branche d'arrivée libre pour une correction urgente.
+        auto-build la lit et la rend ; c'est le monorepo qui contrôle les clones (monorepo:REQ-CHA-008). Une version
+        d'auto-build plus ancienne refuse cette clé : la livrer partout avant de l'écrire"
+    "Où le chantier.edn déclare une branche, auto-build doit la donner avec le chantier, sans rien changer à ce qui est
+     pris en local."
+    priority must
 }
 
 // -----------------------------------------------------------------------------
@@ -1516,16 +1550,6 @@ requirements "Exigences non fonctionnelles" scoped-to Execution {
     "auto-build doit conserver au plus 100 lignes de chaque flux d'une étape, et au plus 1000 lignes de chaque flux
      d'une commande dont il lit le résultat."
     priority should
-
-  REQ-DEV-017 "Branche du chantier déclarée" : optional
-    depends-on REQ-DEV-011
-    source "AC-024-06 ; monorepo#34 ; code : src/auto_build/project/chantier.clj:read-file"
-    :: "Une même branche dans tous les clones modifiés laisse leur branche d'arrivée libre pour une correction urgente.
-        auto-build la lit et la rend ; c'est le monorepo qui contrôle les clones (monorepo:REQ-CHA-008). Une version
-        d'auto-build plus ancienne refuse cette clé : la livrer partout avant de l'écrire"
-    "Où le chantier.edn déclare une branche, auto-build doit la donner avec le chantier, sans rien changer à ce qui est
-     pris en local."
-    priority must
 
   REQ-NFR-005 "Lecture des sorties sans attente active" : ubiquitous
     source "Constraint: Ressources du poste ; code : src/auto_build/os/cmd.clj:watch-proc-stream"

@@ -30,7 +30,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Standardize repl
 - Develop several projects together on their local clones, the *chantier* mode: see [[#chantier][below]]
 - Publish a version, by the `release.yml` workflow only: every commit of `main` is a release candidate, without a tag. It becomes `<v>` once nothing blocks it on GitHub (stray branch, issue labelled `bloquant`, a label the repository must have, pull request, workflow not green, the search for vulnerabilities apart) and every internal consumer pins it on its `main`, validated, the production of an application included (`deploy`). The project declares them all, `:consumers`, written `owner/name`, and `:not-awaited`, those a version does not wait for, each with its reason. Nothing is tested again
-- Deliver a work in one command, the same in every project (`ship`, `bb la`): fast tests, one commit per feature, no secret of a known form in what is pushed (a line that only looks like one says `not-a-secret`), `--impose` to have the projects depending on it take it without the delay of 7 days, `--pins` to first take, in a commit, the last commit of its own Hephaistox dependencies and the shared files, checks of GitHub, those that had failed on this commit before the command being run again, then the integration branch moved to that very commit: for a library or a tool, a release candidate. Then `bb prod` moves an application or a site to production, and resumes a deployment that failed; `bb prod 1.2.3` tags the current commit of a library, once every consumer has it in production; for a tool, it only tags. A static site is started on the computer once validated: only `bb prod` puts it online. The path is described in [[https://hephaistox.github.io/monorepo/livraison.html][Du commit local à la production]]
+- Deliver a work in one command, the same in every project (`ship`, `bb la`): fast tests, one commit per feature, no secret of a known form in what is pushed (a line that only looks like one says `not-a-secret`), `--impose` to have the projects depending on it take it without the delay of 7 days, `--pins` to first take, in a commit, the last commit of its own Hephaistox dependencies and the shared files, checks of GitHub, those that had failed on this commit before the command being run again, then the integration branch moved to that very commit: for a library or a tool, a release candidate. For an application that declares `:la`, it then waits until its trial environment runs the commit in good health. Then `bb prod` moves an application or a site to production, and resumes a deployment that failed; once production is healthy, it switches off that trial environment, unless it received another commit: see [[#la][below]]; `bb prod 1.2.3` tags the current commit of a library, once every consumer has it in production; for a tool, it only tags. A static site is started on the computer once validated: only `bb prod` puts it online. The path is described in [[https://hephaistox.github.io/monorepo/livraison.html][Du commit local à la production]]
 - Clean temporary files and directories (`clean`)
 - Copy shared files from sibling repositories (`copy`), failing when one is not copied; `.github/tool-versions.env` keeps the versions only the project sets
 - Check a work is over: nothing uncommitted, untracked, stashed or unpushed, no stray branch (those a workflow writes on GitHub, =gh-pages= and =measures=, are not), no open issue or pull request, the last run of each workflow green, every requirement of the socle classified in =specs/socle.edn= and none in gap, each of them and each choice of the specs agreed, by an opinion kept beside it that still holds; an issue labelled `en attente`, waiting for someone or something out of the project, and a version waiting only for its consumers are told apart, without failing (`tidy`)
@@ -42,6 +42,23 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Its registry `specs/socle.edn` classifies every requirement of the socle: `bb deps-check` refuses one not classified, a gap without an open issue, or one held without its proof (=:preuve=; a rereading gives its date), and warns of a proof naming a file or a test that does not exist. A proof resting on another project names it.
 - It assembles its own tasks in its `bb.edn`, with its directories, aliases and branches: auto-build gives high level functions, no template nor structure.
 - `bb <task> -h` prints the help of a task; a wrong use returns the code 2.
+
+* Trial environment of an application
+:PROPERTIES:
+:CUSTOM_ID: la
+:END:
+Declared in the path of the application, in its `bb.edn`, it runs only between `bb la` and `bb prod`:
+#+begin_src clojure
+{:kind :application
+ :deploy "Deploy"
+ :la {:version ["/version" :commit] ; the page answering a json, and its key holding the commit, whole or its first characters
+      :health "/health"}}           ; the page answering 200 in good health
+#+end_src
+
+- Its address is the variable `LA_URL` of the repository on GitHub, or `:url` in the same map. It is the one Clever Cloud gives, `https://app-….cleverapps.io`: it tells which application to stop.
+- `bb prod` stops it with the Clever login of the computer (`clever login`), so no token is on GitHub. Its database is not touched. When it can't, it says so without failing: run it again.
+- The next push on `la` switches it on: `bb la`, the weekly updates, `bb propagate`. These last two leave it on until the next `bb prod`.
+- A commit already in production is no longer on `la`: start it on Clever to try it there again.
 
 * Chantier mode
 :PROPERTIES:

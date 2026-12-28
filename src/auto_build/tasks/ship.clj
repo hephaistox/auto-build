@@ -14,6 +14,10 @@
     computer, then main, which puts online), `:application` (a pull request, then la, then main);
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
   - `:deploy`: the workflow putting online, by its name, for a site or an application;
+  - `:la`: how to ask the trial environment of an application what it runs, `{:version [path key] :health path}`: `path`
+    answers a json whose `key` is the commit, whole or its first characters, and the health path 200 when it is good.
+    Its address is the variable `LA_URL` of the repository on GitHub, or `:url`. With it, `bb la` waits for that
+    environment, and `bb prod` switches it off, with the Clever login of the computer: no token is on GitHub;
   - `:release`: the consumers of a library, `{:coordinate :consumers :not-awaited}`, see `auto-build.tasks.deploy`.
 
   Every commit passes every check, whatever the files it changes."
@@ -485,6 +489,103 @@
       (git! dir "add" "-A")
       (git! dir "commit" "-q" "-m" (pins-message before (pins))))))
 
+;; ********************************************************************************
+;; *** The trial environment of an application
+;; ********************************************************************************
+
+(defn- la-address
+  "The address of the trial environment `la`, without a last slash."
+  [dir {:keys [url]}]
+  (let [address (or url (gh! dir "variable" "get" "LA_URL"))]
+    (when (str/blank? address) (stop! "The variable LA_URL of the repository is not set on GitHub"))
+    (str/replace address #"/+$" "")))
+
+(defn- http-get
+  "`{:code :body}` of `url`, the code \"000\" when nothing answers."
+  [dir url]
+  (let [[_ body code] (re-matches #"(?s)(.*)\n(\d{3})"
+                                  (:out (sh dir "curl" "-s" "-m" "20" "-w" "\n%{http_code}" url)))]
+    {:code (or code "000")
+     :body body}))
+
+(defn- la-runs?
+  "Does the environment `la`, at `address`, run the commit `sha`?"
+  [dir address {[path k] :version} sha]
+  (let [commit (try (get (json/parse-string (:body (http-get dir (str address path))) true) k)
+                    ;; off, it answers a page
+                    (catch Exception _ nil))]
+    (boolean (and (string? commit) (<= 7 (count commit)) (str/starts-with? sha commit)))))
+
+(defn- wait-la!
+  "Waits until the environment `la` runs `sha` in good health, at most 20 minutes, the push having switched it on.
+  Returns its address."
+  [{:keys [normalln]}
+   dir
+   {:keys [health]
+    :as la}
+   sha]
+  (let [address (la-address dir la)]
+    (normalln "Waiting for la to run" (subs sha 0 7))
+    (loop [n 0]
+      (cond
+        (and (la-runs? dir address la sha) (= "200" (:code (http-get dir (str address health)))))
+        address
+        (< 80 n)
+        (stop!
+         "la does not run"
+         (subs sha 0 7)
+         "in good health after 20 minutes: see its logs on Clever, or start it there if it was stopped, then run it again")
+        :else (do (Thread/sleep pause-ms) (recur (inc n)))))))
+
+(defn clever-app
+  "The id of the Clever application whose address is `address`, the one Clever gives it; `nil` for another address."
+  [address]
+  (some->> (re-matches #"https://app-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.cleverapps\.io"
+                       address)
+           second
+           (str "app_")))
+
+(defn- clever-stop
+  "Stops the Clever application `id`, answers as [[sh]], when there is no `clever` too."
+  [dir id]
+  (try (sh dir "clever" "stop" "--app" id)
+       (catch java.io.IOException e
+         {:ok? false
+          :err (ex-message e)})))
+
+(defn- switch-off-la!
+  "Switches off the environment `la` once production runs `sha`, unless it received another commit. Production is done:
+  what goes wrong here is told, and does not fail the command."
+  [{:keys [normalln errorln]} dir la sha]
+  (try (git! dir "fetch" "-q" "origin")
+       (let [address (la-address dir la)
+             id (clever-app address)]
+         (cond
+           (not= sha (git! dir "rev-parse" "origin/la")) (normalln
+                                                          "la received another commit: it stays on")
+           (not= sha (git! dir "rev-parse" "origin/main"))
+           (normalln "main is not on" (str (subs sha 0 7) ": la stays on"))
+           (not (la-runs? dir address la sha))
+           (normalln "la does not run" (str (subs sha 0 7) ": nothing to switch off"))
+           (nil? id) (errorln "la stays on: its address does not tell its Clever application")
+           :else (let [{:keys [ok? err]} (clever-stop dir id)]
+                   (if ok?
+                     (normalln "la is switched off, the next `bb la` switches it on")
+                     (errorln "la stays on, run `bb prod` again or stop it on Clever:" err)))))
+       (catch clojure.lang.ExceptionInfo e
+         (if (::stop (ex-data e)) (errorln "la stays on:" (ex-message e)) (throw e)))))
+
+(defn- deployed?
+  "Is every run of the workflow `deploy` on `sha` over, the last one successful?"
+  [dir sha deploy]
+  (let [runs (filter #(= deploy (:workflowName %)) (runs-of dir sha nil))]
+    (and (every? #(= "completed" (:status %)) runs)
+         (every? empty? (vals (checks-state [deploy] runs))))))
+
+;; ********************************************************************************
+;; *** Production
+;; ********************************************************************************
+
 (defn- resume-deploy!
   "Runs again the last run of the workflow `deploy` on `sha`, already on main, when it failed, and follows it. Returns
   `true` when it did."
@@ -514,20 +615,25 @@
 (defn promote!
   "Moves the project of this `path` to production: for a site, `main` moves to the commit tried on the
   computer, validated on its branch, then its deployment is followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production. A
-  commit already on main whose deployment failed is deployed again."
+  commit already on main whose deployment failed is deployed again. The trial environment `:la` of an application is then
+  switched off."
   [{:keys [normalln]
     :as printers}
    dir
-   {:keys [kind checks deploy]}]
+   {:keys [kind checks deploy la]}]
   (git! dir "fetch" "-q" "origin")
   (case kind
     :application (let [sha (git! dir "rev-parse" "origin/la")]
                    (if (= sha (git! dir "rev-parse" "origin/main"))
-                     (when-not (resume-deploy! printers dir sha deploy)
-                       (normalln "main is already on" (subs sha 0 7)))
+                     (let [resumed? (resume-deploy! printers dir sha deploy)]
+                       (when-not resumed? (normalln "main is already on" (subs sha 0 7)))
+                       ;; the last time, la may have stayed on
+                       (when (and la (or resumed? (deployed? dir sha deploy)))
+                         (switch-off-la! printers dir la sha)))
                      (do
                        (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
-                       (dispatch! printers dir (workflow-file dir deploy) "la" {}))))
+                       (dispatch! printers dir (workflow-file dir deploy) "la" {})
+                       (when la (switch-off-la! printers dir la sha)))))
     :site (let [sha (git! dir "rev-parse" "HEAD")
                 current (git! dir "branch" "--show-current")
                 on-main? (= sha (git! dir "rev-parse" "origin/main"))]
@@ -611,7 +717,7 @@
   [{:keys [normalln subtitle]
     :as printers}
    dir
-   {:keys [kind checks]}
+   {:keys [kind checks la]}
    {:keys [message keep? impose? pins?]}]
   (let [target (integration kind)
         base (str "origin/" target)
@@ -674,7 +780,16 @@
       :library
       (normalln
        "main has it, a release candidate: `bb propagate` in the monorepo has it tried, then `bb prod <version>` tags it")
-      :application (normalln "la has it: try it there, then, once agreed, `bb prod`")
+      :application
+      (let [sha (git! dir "rev-parse" base)]
+        (cond
+          (nil? la) (normalln "la has it: try it there, then, once agreed, `bb prod`")
+          ;; nothing was delivered: la may be off, no push switches it on
+          (= sha (git! dir "rev-parse" "origin/main"))
+          (normalln
+           "Production has it already: la may be off, start it on Clever to try it there again")
+          :else (normalln "la runs it, in good health: try it on"
+                          (str (wait-la! printers dir la sha) ", then, once agreed, `bb prod`"))))
       (normalln "main has it, a release candidate: once tried, `bb prod <version>` tags it"))))
 
 ;; ********************************************************************************

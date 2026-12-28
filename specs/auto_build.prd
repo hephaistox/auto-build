@@ -446,6 +446,8 @@ product "auto-build" {
           AC-013-04 "Les écarts au socle et les règles non traitées sont affichés avant de pousser"
           AC-013-05 "bb prod 1.2.3 crée une version sur le commit de main essayé : par la chaîne pour une bibliothèque, par un simple tag pour un outil"
           AC-013-06 "Une application arrive sur la par une pull request ; bb prod, après accord, la met en production"
+          AC-013-15 "L'essai d'une application est annoncé quand l'environnement la sert le commit livré en bonne santé"
+          AC-013-16 "Une fois la production vérifiée, l'environnement la est éteint, sauf s'il a reçu un autre commit"
           AC-013-07 "La livraison d'une bibliothèque s'arrête à la version candidate ; la version, un second accord, est refusée tant qu'un consommateur ne l'a pas en production"
           AC-013-08 "bb prod, relancée après une mise en ligne en échec, la reprend"
           AC-013-09 "Un secret reconnu dans les commits à livrer arrête la livraison avant tout envoi"
