@@ -20,6 +20,7 @@ If every tool, when ordered, or even of its own accord, could do the work that b
 - Update deps: pin `auto-build` on its latest commit, upgrade the other dependencies with antq and the tools of the chain (`.github/tool-versions.env`), each version once published since 7 days, the one that fixes a vulnerability at once (`maintenance/upgrade`, `bb deps [--security]`; the tools only: `maintenance/upgrade-tools`), check that no hephaistox dependency is taken from a local repo (`deps-check`)
 - Check the dependencies, Maven, git and npm, the tools of the chain and its third-party steps against the published vulnerabilities (`vulns`, OSV.dev and npm audit) and that each delivered one is used (`deps-used`). A dependency kept in an alias or in `devDependencies` but compiled in a delivered file is declared, and delivered then: `(vulns level1-header "." {:compiled {:clojure {:cljs-deps ["reagent/reagent"]} :npm ["react" "react-dom"]}})`
 - Check that each delivered image, font or sound is in the list of resources of the project (`resources`)
+- Check that the copy of a site to put online has no development file and no file that nothing in it uses (`contents`)
 - Integrate a pull request by the script of the version pinned, for a project that does not copy it (`bb -m auto-build.tasks.integrate "$PR"`)
 - Check that each link to another site, in what a project deploys, answers (`links`)
 - Check the conformity of the project to the socle, its registry `specs/socle.edn`, failing when the socle can't be read (`deps-check`, `socle`)

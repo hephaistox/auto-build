@@ -991,6 +991,17 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      dans la liste des ressources du projet, alors auto-build doit l'afficher et terminer avec le code 1."
     priority must
 
+  REQ-MNT-036 "Contenu d'un site contrôlé avant sa mise en ligne" : unwanted
+    source "AC-022-15 ; socle:REQ-CHD-003, socle:REQ-LIV-001, socle:REQ-LIV-002 ; code : src/auto_build/tasks/contents.clj"
+    :: "Chaque site avait son script pour cela. La copie à mettre en ligne est lue, pas le dépôt : c'est elle que reçoit le
+        visiteur. Un fichier sert si un autre fichier de la copie écrit son chemin, depuis la racine ou depuis lui-même.
+        Ceux qu'un navigateur, un moteur de recherche ou le serveur demandent d'eux-mêmes (index.html, robots.txt,
+        sitemap.xml, favicon.ico, .htaccess) n'ont pas à être cités ; le projet déclare ceux qu'il livre sans les citer,
+        comme la licence d'une police, et les dossiers de son code quand c'est lui qui écrit les pages"
+    "Si la copie d'un site à mettre en ligne est vide, ou contient un fichier de développement ou un fichier qu'aucun autre
+     n'utilise, alors auto-build doit l'afficher et terminer avec le code 1."
+    priority must
+
   // avis : accord 2026-12-27 c5628d44f1d3
   REQ-MNT-031 "Commit déjà contrôlé" : event-driven
     depends-on REQ-MNT-011, REQ-MNT-021
