@@ -141,9 +141,23 @@
            set)
       #{})))
 
+(defn free-gap?
+  "Does the `text` of a requirement of the socle admit a gap that nothing follows nor justifies? It is the socle that
+  says so, in these words."
+  [text]
+  (str/includes? (str/replace (str text) #"\s+" " ") "Écart admis sans issue ni raison"))
+
+(defn- followed-gap?
+  "Is the `classified` requirement in a gap an issue is to follow?"
+  [{:keys [statut text]}]
+  (and (= :ecart statut) (not (free-gap? text))))
+
 (defn malformation
-  "Why `entry` of the registry is malformed, `nil` when it is not. `own-ids` are the requirements of the project."
-  [own-ids {:keys [statut issue par raison preuve le lu]}]
+  "Why `entry` of the registry, with the `:text` of its requirement, is malformed, `nil` when it is not. `own-ids` are
+  the requirements of the project."
+  [own-ids
+   {:keys [statut issue par raison preuve le lu]
+    :as entry}]
   (cond
     (not (contains? statuses statut)) (str "its :statut is not one of "
                                            (str/join ", " (sort statuses)))
@@ -151,7 +165,7 @@
     "its :le is not a date (yyyy-mm-dd)"
     (not (string? lu)) "it has no :lu"
     (= :tenue statut) (socle-proof/flaw preuve)
-    (and (= :ecart statut) (not (pos-int? issue))) "an :ecart names the :issue following it"
+    (and (followed-gap? entry) (not (pos-int? issue))) "an :ecart names the :issue following it"
     (and (= :derogation statut) (not (contains? own-ids par)))
     (str "a :derogation names in :par a requirement of the project, " par " is not one")
     (and (#{:derogation :sans-objet} statut) (str/blank? raison))
@@ -177,7 +191,10 @@
                                  [id {:under under
                                       :file file}])))
                            (sort entries)))
-     :malformed (vec (keep (fn [[id entry]] (when-let [why (malformation own-ids entry)] [id why]))
+     :malformed (vec (keep (fn [[id entry]]
+                             (when-let [why (malformation own-ids
+                                                          (merge (get applicable id) entry))]
+                               [id why]))
                            (sort entries)))
      :classified (vec (keep (fn [[id entry]]
                               (when-let [req (get applicable id)] [id (merge req entry)]))
@@ -270,7 +287,7 @@
               "set aside,"
               (count (:sans-objet by-status))
               "without object")
-    (doseq [[id {:keys [title issue le]}] (:ecart by-status)]
+    (doseq [[id {:keys [title issue le]}] (filter (comp followed-gap? second) (:ecart by-status))]
       (normalln "  Gap:" (uri-str id) (str "« " title " »") "since" le "- issue" (str "#" issue)))
     (doseq [[id {:keys [title par raison le]}] (:derogation by-status)]
       (normalln "  Set aside:"
@@ -308,7 +325,7 @@
   "The requirements in gap among `classified` whose issue does not follow them any more, each with why. Tells those
   followed, and those whose issue can't be read."
   [printers app-dir classified]
-  (let [gaps (filter (comp #{:ecart} :statut second) classified)
+  (let [gaps (filter (comp followed-gap? second) classified)
         states (into {}
                      (pmap (fn [n] [n (issue-state app-dir n)])
                            (distinct (map (comp :issue second) gaps))))]
@@ -435,8 +452,11 @@
      (for [[id] gone] ["socle requirement no longer applying" id])
      (for [[id {:keys [file]}] misplaced] ["socle requirement moved" (str id " is now in " file)])
      (for [[id why] malformed] ["malformed entry of the socle registry" (str id ": " why)])
-     (for [[id {:keys [title statut issue]}] classified
-           :when (= :ecart statut)]
+     (for [[id
+            {:keys [title issue]
+             :as requirement}]
+           classified
+           :when (followed-gap? requirement)]
        ["socle requirement in gap" (str (titled id title) " - issue #" issue)]))))
 
 (defn findings

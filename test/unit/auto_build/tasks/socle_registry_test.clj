@@ -157,6 +157,31 @@
                                      {:statut :tenue
                                       :lu "abc"}))))))
 
+(deftest free-gap-test
+  (let [gap {:title "Dépôt propre"
+             :statut :ecart
+             :le "2026-12-21"
+             :lu "abc"}
+        free
+        (assoc gap :text "    :: \"Écart admis sans\n        issue ni raison, par exception\"")]
+    (testing "REQ-MNT-018 a gap the socle admits without an issue needs none"
+      (is (nil? (sut/malformation #{} free)))
+      (is (re-find #":issue" (sut/malformation #{} (assoc gap :text "    :: \"Autre\"")))))
+    (testing "REQ-MNT-016 it is counted, neither listed nor told"
+      (let [printed (atom [])]
+        (#'sut/tell-classified
+         {:normalln (fn [& texts] (swap! printed conj (apply str (interpose " " texts))))
+          :uri-str identity}
+         {"REQ-A" free
+          "REQ-B" (assoc gap :issue 3)})
+        (is (re-find #" 2 in gap" (first @printed)))
+        (is (= 2 (count @printed)))
+        (is (re-find #"REQ-B" (second @printed))))
+      (is (= ["REQ-B « Dépôt propre » - issue #3"]
+             (map second
+                  (#'sut/review-findings
+                   {:classified [["REQ-A" free] ["REQ-B" (assoc gap :issue 3)]]})))))))
+
 (deftest gap-test
   (let [socle (socle-repo)
         dpt (fingerprint-of socle "REQ-DPT-1")
