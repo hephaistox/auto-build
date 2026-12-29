@@ -200,38 +200,40 @@
          :as app}
         (consumer)
         f (str (fs/path dir "bb.edn"))
-        tried (str (fs/path (th/temp-dir) "tried"))
-        pending? #(contains? (remote-branches dir) sut/pins-branch)]
+        tried (str (fs/path (th/temp-dir) "tried"))]
     (spit f
           (pr-str (assoc-in (edn/read-string (slurp f))
                    [:tasks 'local]
                    (list 'shell "cp" "deps.edn" tried))))
     (th/git dir "commit" "-q" "-am" "local")
-    (th/git dir "push" "-q" "origin" "main")
-    (testing "REQ-SHP-021 a site GitHub refuses is not tried, and does not wait for bb prod"
+    (th/git dir "push" "-q" "origin" "main" "main:la")
+    (testing "REQ-SHP-021 a site GitHub refuses is not tried, and does not arrive on la"
       (is (= 1 (:exit (pins-only app path [(run-of sut/validation "failure")]))))
       (is (not (fs/exists? tried)))
-      (is (not (pending?))))
-    (testing "REQ-SHP-021 one that can't be started here does not wait for bb prod either"
-      (fs/create-dirs tried)
-      (fs/create-dirs (fs/path tried "deps.edn"))
-      (let [{:keys [exit printed]} (pins-only app path green)]
-        (is (= 1 exit))
-        (is (th/printed? printed :errorln "could not be tried here")))
-      (is (not (pending?)))
-      (fs/delete-tree tried))
-    (testing "REQ-SHP-021 validated, it is started here with the last versions, main untouched"
-      (let [{:keys [exit printed]} (pins-only app path green)]
+      (is (= "local" (first (remote-log dir "la")))))
+    (testing
+      "REQ-SHP-021 on la as an application, it is started here with the last versions, main untouched"
+      (let [{:keys [exit printed gh]} (pins-only app path green)]
         (is (= 0 exit) @printed)
+        (is (some #(= ["pr" "create"] (take 2 %)) gh))
         (is (str/includes? (slurp tried) new))
+        (is (str/starts-with? (first (remote-log dir "la")) "Épinglages"))
         (is (= "local" (first (remote-log dir "main"))))
-        (is (pending?))
-        (is (th/printed? printed :normalln "bb prod"))))
-    (testing "REQ-SHP-021 bb prod puts it online, the commit not being in the clone"
-      (with-redefs [maintenance/pins-in-delivery (constantly [])]
-        (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success")))))))
-      (is (str/starts-with? (first (remote-log dir "main")) "Épinglages"))
-      (is (not (pending?))))))
+        (is (= #{"main" "la"} (remote-branches dir)) "no branch waits for bb prod")
+        (is (th/printed? printed :normalln "bb prod"))))))
+
+(deftest pins-only-untried-site-test
+  (testing "REQ-SHP-021 one that can't be started here fails, and tells how to try it"
+    (let [{:keys [dir]
+           :as app}
+          (consumer)
+          f (str (fs/path dir "bb.edn"))]
+      (spit f (pr-str (assoc-in (edn/read-string (slurp f)) [:tasks 'local] '(shell "false"))))
+      (th/git dir "commit" "-q" "-am" "local")
+      (th/git dir "push" "-q" "origin" "main" "main:la")
+      (let [{:keys [exit printed]} (pins-only app {:kind :site} green)]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "try it by `bb local`"))))))
 
 (deftest pins-only-check-test
   (testing "REQ-SHP-020 with --check, the tests run here before the push, which waits for them"
@@ -280,34 +282,32 @@
         (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))
         (is (= ["main"] (th/git dir "branch" "--format=%(refname:short)")))
         (is (= (th/git dir "rev-parse" "main") (th/git dir "rev-parse" "origin/main")))
-        (is (= #{"main" "la"} (remote-branches dir)))))
-    (testing "REQ-SHP-011 a site stays on it until `bb prod`, which does the same"
-      (let [dir (on-branch)
-            path {:kind :site
-                  :deploy "Deploy"}]
-        (is (= 0 (:exit (ship dir path green "--keep"))))
-        (is (= ["menu"] (th/git dir "branch" "--show-current")))
-        (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success"))))))
-        (is (= ["B" "A" "tasks" "init"] (remote-log dir "main")))
-        (is (= ["main"] (th/git dir "branch" "--format=%(refname:short)")))
         (is (= #{"main" "la"} (remote-branches dir)))))))
 
 (deftest site-test
   (let [path {:kind :site
               :deploy "Deploy"}
-        dir (project ["A"])]
-    (testing "REQ-SHP-011 a site is validated, then started on the computer, main untouched"
-      (let [{:keys [exit printed]} (ship dir path green "-m" "Concert")]
-        (is (= 0 exit))
+        dir (project [])]
+    (th/git dir "switch" "-q" "-c" "la" "origin/la")
+    (spit (str (fs/path dir "a.txt")) "a")
+    (th/git dir "add" "-A")
+    (th/git dir "commit" "-q" "-m" "wip")
+    (testing
+      "REQ-SHP-011 a site goes on la as an application, then is started on the computer, main untouched"
+      (let [{:keys [exit printed gh]} (ship dir path green "-m" "Concert")]
+        (is (= 0 exit) @printed)
+        (is (some #(= ["pr" "create" "--head" "ship/concert" "--base" "la"] (take 6 %)) gh))
+        (is (= ["Concert" "tasks" "init"] (remote-log dir "la")))
         (is (= ["tasks" "init"] (remote-log dir "main")))
-        (is (= #{"main" "la" "ship/concert"} (remote-branches dir)))
+        (is (= #{"main" "la"} (remote-branches dir)))
         (is (fs/exists? (fs/path dir ".git" "tried")))
         (is (th/printed? printed :normalln "bb prod"))))
-    (testing "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
-      (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success"))))))
-      (is (= ["Concert" "tasks" "init"] (remote-log dir "main")))
-      (is (= #{"main" "la"} (remote-branches dir))))
-    (testing "REQ-SHP-011 one that could not be tried is not delivered, and how to try it is told"
+    (testing
+      "REQ-SHP-011 run again with nothing to deliver, it is started again: its trial may have failed"
+      (fs/delete (fs/path dir ".git" "tried"))
+      (is (= 0 (:exit (ship dir path green "--keep"))))
+      (is (fs/exists? (fs/path dir ".git" "tried"))))
+    (testing "REQ-SHP-011 one that could not be tried fails, and how to try it is told"
       (spit (str (fs/path dir "bb.edn"))
             (pr-str {:tasks {'bp '(shell "true")
                              'local '(shell "false")}}))

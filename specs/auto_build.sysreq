@@ -1164,7 +1164,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
     source "AC-013-01 ; décision d'Anthony Caumond du 2026-12-23 ; code : src/auto_build/tasks/ship.clj:ship!"
     :: "bb la, la même dans tous les projets, entre bb local, qui lance le projet sur le poste, et bb prod
         (REQ-SHP-006, REQ-SHP-005). La lancer vaut accord pour les étapes qu'elle enchaîne. La
-        branche principale est main, la pour une application. Relancée après un échec, elle reprend"
+        branche principale est main, la pour une application ou un site statique. Relancée après un échec, elle reprend"
     "Quand un développeur livre son travail, auto-build doit le placer sur la dernière version de la branche
      principale, lancer la vérification avant push et ne rien pousser si elle échoue ou si des modifications ne sont pas
      commitées."
@@ -1271,13 +1271,12 @@ requirements "Livraison d'un travail" scoped-to Publication {
   // avis : accord 2026-12-29 89b102dd4757
   REQ-SHP-021 "Dernières versions d'un site statique essayées sur le poste" : state-driven
     depends-on REQ-SHP-011, REQ-SHP-018
-    source "AC-013-17 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:try-site!, src/auto_build/tasks/ship.clj:to-put-online"
-    :: "Arriver sur main met un site en ligne : son environnement d'essai est le poste. Il est lancé depuis la copie
-        temporaire, le clone n'ayant pas ce commit ; bb prod le met ensuite en ligne si le clone n'a rien à livrer
-        lui-même. Un commit refusé par GitHub, ou dont l'essai échoue, ne garde pas sa branche : elle passerait pour un commit à mettre en ligne"
-    "Tant que le projet est un site statique, auto-build doit, une fois ses dernières versions validées sur leur branche,
-     lancer le site sur le poste avec elles sans bouger main, et n'avancer main sur ce même commit qu'à la commande de
-     mise en production."
+    source "AC-013-17 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:try-site!"
+    :: "Même chemin qu'une application (REQ-SHP-018), le poste servant d'environnement d'essai. Le site est lancé depuis
+        la copie temporaire, le clone n'ayant pas ce commit. Un essai qui échoue fait échouer la commande : le commit est
+        sur la, il reste à l'essayer par bb local avant bb prod"
+    "Tant que le projet est un site statique, auto-build doit, une fois ses dernières versions arrivées sur la, lancer le
+     site sur le poste avec elles, sans toucher à main avant la commande de mise en production."
     priority must
 
   REQ-SHP-014 "Livraison hors du chantier" : event-driven
@@ -1339,7 +1338,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
     depends-on REQ-SHP-003
     source "AC-013-06 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:promote!"
     :: "On essaie l'application sur la, puis bb prod, après un second accord, lance son déploiement. Pour un
-        site statique, l'essai se fait sur le poste (REQ-SHP-011). bb prod refuse un
+        site statique, seul l'essai change : il se fait sur le poste (REQ-SHP-011). bb prod refuse un
         commit dont un contrôle a échoué ; la bonne santé de la et les réglages de production sont contrôlés par le
         workflow Deploy de l'application"
     "Tant que le projet est une application, auto-build doit proposer le travail par une pull request vers la, avancer
@@ -1370,15 +1369,14 @@ requirements "Livraison d'un travail" scoped-to Publication {
   // avis : accord 2026-12-29 c5b3f1e9ab27
   REQ-SHP-011 "Site statique essayé sur le poste avant sa mise en ligne" : state-driven
     depends-on REQ-SHP-003
-    source "AC-013-11 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"
-    :: "Un site statique n'a pas d'environnement d'essai en ligne : c'est sur le poste qu'on l'essaie. Arriver sur main le
-        met en ligne, le commit validé attend donc l'accord sur sa branche ship/. bb la lance bb local,
-        bb prod avance main. Si main a bougé entre-temps, la version essayée n'est plus celle qui partirait :
-        elle est à livrer et à essayer de nouveau. Un essai qui échoue n'en est pas un : la commande échoue et dit comment
-        le refaire (hephaistox/monorepo#37). Les mises à jour automatiques arrivent
-        sur main une fois validées, sans essai ; la propagation d'une bibliothèque passe par l'essai (REQ-SHP-021)"
-    "Tant que le projet est un site statique, auto-build doit, une fois le commit livré validé sur sa branche, lancer le
-     site sur le poste sans bouger main, et n'avancer main sur ce même commit qu'à la commande de mise en production."
+    source "AC-013-11 ; décisions d'Anthony Caumond du 2026-12-25 et du 2026-12-29 ; auto-build#110 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"
+    :: "Un site statique suit le chemin d'une application (REQ-SHP-006) ; seul change son environnement d'essai, le poste.
+        bb la avance la puis lance bb local ; bb prod lance le workflow Deploy sur la, qui avance main et envoie le site. Ce
+        workflow ne voit pas le poste : lancer bb prod dit que l'essai est fait. Un essai qui échoue n'en est pas un :
+        la commande échoue et dit comment le refaire (hephaistox/monorepo#37). Les mises à jour automatiques
+        arrivent sur la et attendent bb prod, correction de sécurité comprise, comme pour une application"
+    "Tant que le projet est un site statique, auto-build doit, une fois le travail arrivé sur la, lancer le site sur le
+     poste, et ne le mettre en ligne, par le déploiement de ce même commit, qu'à la commande de mise en production."
     priority must
 
   // avis : accord 2026-12-27 a9cd03778692

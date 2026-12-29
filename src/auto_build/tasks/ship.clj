@@ -2,7 +2,7 @@
   "The path of a commit, from the developer's computer to `main` and beyond, the same commands in every project:
 
   - `la`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
-    then moves the integration branch to that very commit; for a static site, it stops before and starts it on the computer;
+    then moves the integration branch to that very commit; a static site is then started on the computer;
   - `prod`: moves an application or a static site to production; with a version, tags a commit of `main` of a
     library, by the workflow « Release », or of a tool.
 
@@ -11,8 +11,8 @@
 
   A project gives its `path`, in its `bb.edn`:
 
-  - `:kind`: `:tool` and `:library` (a commit of main is a release candidate, then a version if asked), `:site` (tried on the
-    computer, then main, which puts online), `:application` (a pull request, then la, then main);
+  - `:kind`: `:tool` and `:library` (a commit of main is a release candidate, then a version if asked), `:application` (a pull
+    request, then la, then main) and `:site`, the same path, but its trial environment is the computer;
   - `:checks`: the workflows a commit must pass, by their name, « Commit validation » by default;
   - `:deploy`: the workflow putting online, by its name, for a site or an application;
   - `:la`: how to ask the trial environment of an application what it runs, `{:version [path key] :health path}`: `path`
@@ -43,10 +43,15 @@
   "How a check that does not hold a commit back ends."
   #{"success" "skipped" "neutral"})
 
+(def ^:private promoted?
+  "The kinds of project tried on `la`, then moved to `main`, which is production: a static site is an application whose
+  trial environment is the computer."
+  #{:application :site})
+
 (defn integration
-  "The branch the work of a project of this `kind` goes to."
+  "The branch a project of this `kind` integrates to: `la` when production is on `main`."
   [kind]
-  (if (= :application kind) "la" "main"))
+  (if (promoted? kind) "la" "main"))
 
 ;; ********************************************************************************
 ;; *** Shell
@@ -463,23 +468,6 @@
   [printers dir sha proposal]
   (close-proposal! printers dir sha (open-again! printers dir sha proposal)))
 
-(defn- validate!
-  "[[open-again!]], then waits for its checks: `target` does not move."
-  [printers
-   dir
-   sha
-   {:keys [branch checks]
-    :as proposal}]
-  (let [{:keys [outdated]} (open-again! printers dir sha proposal)]
-    (wait-checks! printers
-                  dir
-                  {:sha sha
-                   :branch branch
-                   :outdated outdated}
-                  checks
-                  (on-missing printers dir branch)))
-  true)
-
 (defn proposal-branch
   "The branch proposing the work of the branch `current` to `target`: named from the `message` for a work done on
   `target` itself, else `ship/<current>`, which tells the checks where it goes; `current` itself when it is such a branch
@@ -652,31 +640,22 @@
 (def pins-branch "The branch proposing the last versions alone." "ship/pins")
 
 (defn- try-site!
-  "[[validate!]] for the site in `w`, then starts it on the computer. When GitHub refuses `sha`, or when it can't be tried,
-  its branch is deleted: left there, it would pass for a commit tried, waiting for `bb prod`."
-  [{:keys [normalln subtitle]
-    :as printers}
-   w
-   sha
-   {:keys [branch pushed]
-    :as proposal}]
-  (try
-    (validate! printers w sha proposal)
-    (when (seq pushed) (wait-pins! printers w pushed))
-    (let [task (local-task w)]
-      (subtitle "On this computer: bb" task)
-      (when-not (and (install-npm! w) (run-bb w task))
-        (stop! "It could not be tried here, its commit is taken back: run the same command again")))
-    (catch clojure.lang.ExceptionInfo e (git w "push" "-q" "origin" "--delete" branch) (throw e)))
-  (normalln "Validated, not online yet: once tried and agreed, `bb prod`"))
+  "Starts the static site in `dir` on the computer, its trial environment: `la` has its commit already."
+  [{:keys [normalln subtitle]} dir]
+  (let [task (local-task dir)]
+    (subtitle "On this computer: bb" task)
+    (when-not (run-bb dir task)
+      (stop! "la has it, but it could not be tried here: try it by"
+             (str "`bb " task "`,")
+             "then, once agreed, `bb prod`")))
+  (normalln "la has it, not online yet: once tried and agreed, `bb prod`"))
 
 (defn follow!
   "Gives the project `dir` the last commit of its hephaistox dependencies, or the ones of `pushed`, and nothing else,
   along its `path`. All is done in a temporary copy of the branch it integrates to, as published: neither its files nor its
   branches are touched, a work in progress is not delivered. One commit holds the pins and the shared files; it is pushed
   on [[pins-branch]] without a test here, those of GitHub being awaited, unless `check?`, then the integration branch
-  moves to it. A static site stops before, as with [[ship!]]: `main` puts it online. Once checked, it is started on the
-  computer from that copy; `bb prod` then puts this commit online, see [[to-put-online]]. With `branch`, the commits of that branch go with it, see [[add-copy!]]. With `dry-run?`, the commits are
+  moves to it. A static site is then started on the computer from that copy, the clone not having this commit. With `branch`, the commits of that branch go with it, see [[add-copy!]]. With `dry-run?`, the commits are
   shown, nothing is pushed. The commit is written in the file `tell-pushed`, but when there is nothing to deliver. The
   copy is removed at the end, but kept after a failure."
   [{:keys [normalln subtitle]
@@ -707,16 +686,19 @@
              :else (let [proposal {:branch pins-branch
                                    :target target
                                    :checks checks
-                                   :pr? (= :application kind)
+                                   :pr? (promoted? kind)
                                    :await? (boolean (seq pushed))
                                    :pushed pushed
                                    :tell-pushed tell-pushed}]
                      (subtitle "Commit" (subs sha 0 7) "-" (git! w "log" "-1" "--format=%s"))
-                     (cond
-                       (= :site kind) (try-site! printers w sha proposal)
-                       (not (propose! printers w sha proposal))
+                     (when-not (propose! printers w sha proposal)
                        ;; made again, it would not be the commit the next projects pin
-                       (stop! target "moved meanwhile, run it again")))))
+                       (stop! target "moved meanwhile, run it again"))
+                     (when (= :site kind)
+                       (when-not (install-npm! w)
+                         (stop!
+                          "la has it, but its npm packages can't be installed here to try it"))
+                       (try-site! printers w)))))
          (remove-copy!)
          (catch clojure.lang.ExceptionInfo e
            (if (fs/exists? w) (normalln "Its copy is kept in" w) (remove-copy!))
@@ -836,68 +818,27 @@
     (wait-checks! printers dir {:sha sha} [deploy] (fn [checks _] checks))
     true))
 
-(defn- to-put-online
-  "The commit of the site in `dir` `bb prod` puts online: the last versions alone, on [[pins-branch]], when nothing here is to
-  be delivered, else the one here, just tried."
-  [dir]
-  (let [head (git! dir "rev-parse" "HEAD")
-        pins (str "origin/" pins-branch)]
-    (if (and (ancestor? dir head "origin/main")
-             (:ok? (git dir "rev-parse" "--verify" "-q" pins))
-             (not (ancestor? dir pins "origin/main")))
-      (git! dir "rev-parse" pins)
-      head)))
-
-(defn- proposed-on
-  "The remote branch of `dir` proposing the commit `sha`, `nil` when there is none."
-  [dir sha]
-  (->> (git! dir
-             "for-each-ref"
-             "--points-at" sha
-             "--format=%(refname:lstrip=3)" "refs/remotes/origin/ship/")
-       lines
-       first))
-
 (defn promote!
-  "Moves the project of this `path` to production: for a site, `main` moves to the commit tried on the
-  computer, validated on its branch, then its deployment is followed; for an application, the workflow `:deploy` is started, which checks la, moves main and tries production. A
-  commit already on main whose deployment failed is deployed again. The trial environment `:la` of an application is then
-  switched off."
+  "Moves the application or the static site of this `path` to production: the workflow `:deploy` is started on la, it
+  checks la, moves main and puts it online. A commit already on main whose deployment failed is deployed again. The trial
+  environment `:la`, that a static site does not have, is then switched off."
   [{:keys [normalln]
     :as printers}
    dir
    {:keys [kind checks deploy la]}]
+  (when-not (promoted? kind) (stop! "Nothing to promote without a version"))
   ;; a branch gone from GitHub proposes nothing any more
   (git! dir "fetch" "-q" "--prune" "origin")
-  (case kind
-    :application (let [sha (git! dir "rev-parse" "origin/la")]
-                   (if (= sha (git! dir "rev-parse" "origin/main"))
-                     (let [resumed? (resume-deploy! printers dir sha deploy)]
-                       (when-not resumed? (normalln "main is already on" (subs sha 0 7)))
-                       ;; the last time, la may have stayed on
-                       (when (and la (or resumed? (deployed? dir sha deploy)))
-                         (switch-off-la! printers dir la sha)))
-                     (do
-                       (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
-                       (dispatch! printers dir (workflow-file dir deploy) "la" {})
-                       (when la (switch-off-la! printers dir la sha)))))
-    :site (let [sha (to-put-online dir)
-                current (git! dir "branch" "--show-current")
-                on-main? (= sha (git! dir "rev-parse" "origin/main"))]
-            (when-not (and on-main? (resume-deploy! printers dir sha deploy))
-              (when-not on-main?
-                (let [branch (or (proposed-on dir sha)
-                                 (stop! "This commit is not validated: deliver it with `bb la`"))]
-                  (when-not (close-proposal! printers
-                                             dir
-                                             sha
-                                             {:branch branch
-                                              :target "main"
-                                              :checks checks})
-                    (stop! "Run `bb la` again: the site is to be tried on the new main")))
-                (back-on-target! printers dir current "main"))
-              (wait-checks! printers dir {:sha sha} [deploy] (on-missing printers dir "main"))))
-    (stop! "Nothing to promote without a version")))
+  (let [sha (git! dir "rev-parse" "origin/la")]
+    (if (= sha (git! dir "rev-parse" "origin/main"))
+      (let [resumed? (resume-deploy! printers dir sha deploy)]
+        (when-not resumed? (normalln "main is already on" (subs sha 0 7)))
+        ;; the last time, la may have stayed on
+        (when (and la (or resumed? (deployed? dir sha deploy)))
+          (switch-off-la! printers dir la sha)))
+      (do (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
+          (dispatch! printers dir (workflow-file dir deploy) "la" {})
+          (when la (switch-off-la! printers dir la sha))))))
 
 (defn- consumers-ready!
   "Ends the command unless every consumer of the library of this `release` has the commit `sha`, validated, on its main."
@@ -1004,31 +945,23 @@
                                         target
                                         (or message (git! dir "log" "-1" "--format=%s"))
                                         (and (not= current target) (open-pr? dir current target)))]
-            (if ((if (= :site kind) validate! propose!)
-                 printers
-                 dir
-                 sha
-                 {:branch branch
-                  :target target
-                  :checks checks
-                  :pr? (= :application kind)
-                  :await? (boolean (seq pushed))
-                  :tell-pushed tell-pushed})
+            (if (propose! printers
+                          dir
+                          sha
+                          {:branch branch
+                           :target target
+                           :checks checks
+                           :pr? (promoted? kind)
+                           :await? (boolean (seq pushed))
+                           :tell-pushed tell-pushed})
               (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
               (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
-    ;; the commit of a site waits on its branch: `main` puts online, only `promote!` moves it
-    (when-not (= :site kind) (back-on-target! printers dir current target))
+    (back-on-target! printers dir current target)
     (case kind
-      :site (if (= (git! dir "rev-parse" "HEAD") (git! dir "rev-parse" base))
-              (normalln "If its deployment failed, `bb prod` runs it again")
-              (do (normalln "Validated, not online yet: try it here, then, once agreed,"
-                            "`bb prod`")
-                  (let [task (local-task dir)]
-                    (subtitle "On this computer: bb" task)
-                    (when-not (run-bb dir task)
-                      (stop! "Validated, but it could not be tried here: try it by"
-                             (str "`bb " task "`,")
-                             "then, once agreed, `bb prod`")))))
+      :site (if (= (git! dir "rev-parse" base) (git! dir "rev-parse" "origin/main"))
+              (normalln
+               "Production has it already: if its deployment failed, `bb prod` runs it again")
+              (try-site! printers dir))
       :library
       (normalln
        "main has it, a release candidate: `bb propagate` in the monorepo has it tried, then `bb prod <version>` tags it")
@@ -1074,7 +1007,7 @@
   "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace), imposed to the
   projects depending on it with `--impose`, after its own hephaistox dependencies moved to their last commit with
   `--pins`. Stops at the first check that fails; run again, it goes on, a check that had
-  failed on this very commit being run again. With `--pins-only`, delivers the last versions alone, see [[follow!]]. Launching it is the agreement for all it does; a static site is started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
+  failed on this very commit being run again. With `--pins-only`, delivers the last versions alone, see [[follow!]]. Launching it is the agreement for all it does; a static site is then started on the computer. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
   [{:keys [normalln]
     :as printers}
@@ -1157,7 +1090,7 @@
    path]
   (let [{:keys [options arguments errors summary]}
         (build-cli-opts/parse-cli-args (concat build-cli-opts/help-options message-opt))
-        versioned? (not (#{:application :site} (:kind path)))
+        versioned? (not (promoted? (:kind path)))
         usage (if versioned? "bb prod <version> [-m \"<message>\"]" "bb prod")
         [version & more] arguments]
     (cond

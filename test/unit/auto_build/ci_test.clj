@@ -96,8 +96,9 @@
       "REQ-SOC-002 a check that GitHub holds, for a pull request opened by a workflow, is no result: it is started by hand"
       (is (str/includes? script "select(.conclusion != \"action_required\")")))
     (testing
-      "REQ-SOC-002 REQ-QUA-014 what follows a commit, documentation, deployment or long tests, is started by hand"
-      (is (str/includes? script "for w in documentation docs deploy_prod long_tests")))))
+      "REQ-SOC-002 REQ-QUA-014 what follows a commit, documentation or long tests, is started by hand, never a deployment"
+      (is (str/includes? script "for w in documentation docs long_tests"))
+      (is (not (str/includes? script "deploy"))))))
 
 (def ^:private workflows
   ["commit_validation.yml"

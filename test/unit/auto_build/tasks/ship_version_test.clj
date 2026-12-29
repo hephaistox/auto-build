@@ -94,23 +94,29 @@
         (is (empty? (pushes asked)) "the chain tags it, not the computer")))))
 
 (deftest promote-site-test
-  (let [promote #(told sut/promote
-                       {:kind :site
-                        :deploy "Deploy"}
-                       %
-                       (conj green (run-of "Deploy" "success")))]
-    (testing "REQ-SHP-011 a commit never validated is not put online"
-      (let [{:keys [exit asked printed]} (promote facts)]
+  (let [on-la (assoc-in facts [:refs "origin/la"] "aaaaaaa1")
+        promote (fn [runs]
+                  (let [dispatched (atom [])]
+                    (assoc (with-redefs [sut/dispatch! (fn [_ _ _ ref _]
+                                                         (swap! dispatched conj ref))]
+                             (told sut/promote
+                                   {:kind :site
+                                    :deploy "Deploy"}
+                                   on-la
+                                   runs))
+                           :dispatched
+                           @dispatched)))]
+    (testing "REQ-SHP-011 a commit of la GitHub refused is not put online"
+      (let [{:keys [exit dispatched]} (promote [(run-of sut/validation "failure")])]
         (is (= 1 exit))
-        (is (th/printed? printed :errorln "not validated"))
-        (is (empty? (pushes asked)))))
-    (testing "REQ-SHP-011 main moved since the trial: the site is to be tried again"
-      (let [{:keys [exit asked printed]}
-            (promote
-             (assoc facts :proposed ["ship/concert"] :not-ancestors #{["origin/main" "aaaaaaa1"]}))]
-        (is (= 1 exit))
-        (is (th/printed? printed :errorln "bb la"))
-        (is (empty? (pushes asked)))))))
+        (is (empty? dispatched))))
+    (testing
+      "REQ-SHP-011 else its deployment is started on la, as for an application: it moves main, not the computer"
+      (let [{:keys [exit asked dispatched]} (promote green)]
+        (is (= 0 exit))
+        (is (= ["la"] dispatched))
+        (is (empty? (pushes asked)))
+        (is (not-any? #{"curl" "clever"} (map first asked)) "no trial environment to look at")))))
 
 (deftest promote-again-test
   (testing "REQ-SHP-008 a commit on main whose deployment failed is deployed again, and followed"

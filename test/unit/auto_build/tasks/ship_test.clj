@@ -305,13 +305,20 @@
         (is (some #(= ["gh" "pr" "create" "--head" "ship/main" "--base" "la"] (take 7 %)) asked))
         (is (= ["aaaaaaa1:refs/heads/ship/main" "aaaaaaa1:refs/heads/la" "ship/main"]
                (pushes asked)))))
-    (testing "REQ-SHP-011 a site is validated, then started on the computer, main untouched"
+    (testing "REQ-SHP-011 a site goes on la as an application, then is started on the computer"
       (let [dir (th/temp-dir)
             _ (spit (str (fs/path dir "bb.edn")) "{:tasks {local nil}}")
-            {:keys [exit asked]}
-            (told sut/ship {:kind :site} (assoc facts :dir dir) green "-m" "M")]
+            {:keys [exit asked]} (told sut/ship
+                                       {:kind :site}
+                                       (-> facts
+                                           (assoc :dir dir)
+                                           (assoc-in [:refs "origin/la"] "ccccccc1"))
+                                       green
+                                       "-m"
+                                       "M")]
         (is (= 0 exit))
-        (is (= [proposal] (pushes asked)))
+        (is (= ["aaaaaaa1:refs/heads/ship/main" "aaaaaaa1:refs/heads/la" "ship/main"]
+               (pushes asked)))
         (is (= ["bb" "local"] (last asked)))))
     (testing "REQ-SHP-003 a dependency not on its main yet, main does not move, the branch stays"
       (let [{:keys [exit asked printed]}

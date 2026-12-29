@@ -123,8 +123,6 @@
    :refused #{}
    :diff ""
    :tags []
-   ;; the branches of the remote proposing the current commit
-   :proposed []
    ;; the address of la, the commits it says it runs, one answer after the other, `nil` when off, and the code of its health
    :la-url "https://app-01234567-89ab-cdef-0123-456789abcdef.cleverapps.io"
    :la-runs [nil]
@@ -142,7 +140,7 @@
 (defn- git-answer
   "What git answers to `args` along `facts`. A question it does not know fails the test, rather than being supposed
   answered."
-  [{:keys [current changes refs commits not-ancestors refused diff tags proposed]} [cmd & args]]
+  [{:keys [current changes refs commits not-ancestors refused diff tags]} [cmd & args]]
   (let [ok (fn [out]
              {:ok? true
               :out out
@@ -158,7 +156,6 @@
       "rev-list" (ok (str/join "\n" commits))
       "merge-base" (assoc (ok "") :ok? (not (contains? not-ancestors (vec (rest args)))))
       "log" (ok (if (= "-p" (first args)) diff "M"))
-      "for-each-ref" (ok (str/join "\n" proposed))
       "tag" (ok (if (= "-l" (first args)) (str/join "\n" (filter #{(second args)} tags)) ""))
       "push" (if (refused (last args))
                {:ok? false
@@ -177,7 +174,7 @@
         asked (atom [])
         statuses (atom 0)
         la-runs (atom (:la-runs facts))
-        branches (concat ["main" "la" "ship/m" (str "ship/" (:current facts))] (:proposed facts))]
+        branches ["main" "la" "ship/m" (str "ship/" (:current facts))]]
     (with-redefs [sut/pause-ms 0
                   sut/run-bb (fn [_ & args] (swap! asked conj (into ["bb"] args)) (:bp? facts))
                   sut/sh
