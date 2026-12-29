@@ -522,6 +522,15 @@
     :raison
     "Un commit arrivé sans contrôle sur la branche d'intégration est vérifié par la chaîne, et son échec se voit, ou GitHub l'a refusé"
     :lu "5781fa42600b"}
+   "REQ-DPT-019"
+   {:titre "Issue fermée par la livraison de son travail"
+    :statut :tenue
+    :preuve
+    "Règle écrite pour toute l'organisation dans les consignes du monorepo, suivie dans chaque projet ; main est la branche par défaut du dépôt, celle dont GitHub lit ce mot-clé"
+    :raison
+    "Le commit qui termine une issue la nomme par « Closes », et sa livraison sur la branche d'intégration la ferme"
+    :le "2026-12-29"
+    :lu "9b9999c12720"}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
