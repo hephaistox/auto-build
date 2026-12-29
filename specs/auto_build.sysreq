@@ -785,7 +785,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      sa raison, et chaque exigence sans objet avec la date de son classement et sa raison."
     priority must
 
-  // avis : accord 2026-12-27 3a8e8f5c3a0f
+  // avis : accord 2026-12-29 766865b3567a
   REQ-MNT-037 "Document de référence changé signalé" : event-driven
     depends-on REQ-MNT-016
     source "socle:REQ-LIV-010 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/socle_registry.clj:changed-documents"
@@ -1222,6 +1222,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      qu'une fois ces commits sur leur branche main."
     priority must
 
+  // avis : accord 2026-12-29 99d8102db1df
   REQ-SHP-018 "Dernières versions livrées seules" : optional
     depends-on REQ-SHP-003, REQ-SHP-013, REQ-SHP-017
     source "AC-013-17 ; monorepo#32 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:follow!, src/auto_build/tasks/ship.clj:copy-shared!"
@@ -1256,6 +1257,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      temporaire, et ne rien pousser s'il échoue."
     priority should
 
+  // avis : accord 2026-12-29 89b102dd4757
   REQ-SHP-021 "Dernières versions d'un site statique essayées sur le poste" : state-driven
     depends-on REQ-SHP-011, REQ-SHP-018
     source "AC-013-17 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:try-site!, src/auto_build/tasks/ship.clj:to-put-online"
@@ -1354,7 +1356,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      production, la relancer, la suivre jusqu'à sa fin et terminer avec le code 1 si elle échoue encore."
     priority must
 
-  // avis : accord 2026-12-27 6e99af1ad069
+  // avis : accord 2026-12-29 c5b3f1e9ab27
   REQ-SHP-011 "Site statique essayé sur le poste avant sa mise en ligne" : state-driven
     depends-on REQ-SHP-003
     source "AC-013-11 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:ship!, src/auto_build/tasks/ship.clj:promote!"

@@ -62,13 +62,13 @@
     :statut :tenue
     :preuve
     "integrate.sh n'avance un consommateur qu'après ses contrôles (test ci-test/dependencies-test) ; deploy refuse une version sans validation (test deploy-test/last-run-status-test)"
-    :le "2026-12-23"
+    :le "2026-12-29"
     :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "e194ea332590"}
+           :le "2026-12-29"
+           :lu "ed00246cacb3"}
     :raison
     "Un projet qui prend un nouveau commit de la bibliothèque ne le livre qu'une fois ses propres contrôles réussis"
-    :lu "563840e4dd12"}
+    :lu "cafaf64ad463"}
    "REQ-BIB-008"
    {:titre "Version publiée seulement quand rien ne la bloque dans le dépôt"
     :statut :tenue
@@ -188,7 +188,7 @@
     "release.yml, seul à lancer bb deploy sur main ; test deploy-test/version-refusals-test (REQ-PUB-010) : refus hors de la chaîne ; règle « Main » du dépôt, contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-28"
+           :le "2026-12-29"
            :lu "f15f57ec9581"}
     :raison
     "Bibliothèque ou outil : livrer, c'est amener sur main un commit vérifié, dont les autres projets dépendent dès lors, que ce soit écrit dans leur deps.edn ou non. GitHub y refuse un commit que « Commit validation » n'a pas vérifié"
@@ -198,13 +198,13 @@
     :statut :tenue
     :preuve
     "Test deploy-test/last-run-status-test : validation absente, en cours ou en échec, version refusée"
-    :le "2026-12-26"
+    :le "2026-12-29"
     :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "021321e784b1"}
+           :le "2026-12-29"
+           :lu "a00556d36453"}
     :raison
     "La chaîne ne livre qu'un commit dont tous les contrôles ont réussi ; si l'un d'eux échoue, manque ou n'est pas terminé, elle s'arrête"
-    :lu "d2f2a204e566"}
+    :lu "70ce4d7b9b8e"}
    "REQ-CHD-003"
    {:titre "Contenu livré contrôlé"
     :statut :tenue
@@ -421,7 +421,7 @@
     "Règle « Main » du dépôt : contrôles « clojure (ubuntu-24.04) » et « vulnerabilities » exigés, ni suppression ni réécriture, sans exception"
     :le "2026-12-26"
     :avis {:verdict :accord
-           :le "2026-12-28"
+           :le "2026-12-29"
            :lu "f0795abeb1a1"}
     :raison
     "Livré dès l'arrivée sur main : GitHub y refuse la suppression, la réécriture de l'historique et un commit que la chaîne n'a pas vérifié, administrateurs compris"
@@ -469,7 +469,7 @@
     "bb tidy échoue tant qu'une issue, une pull request, une exigence à classer ou un écart reste (tests repo-state-test/findings-test et socle-registry-test/findings-test) ; à lancer en fin de travail"
     :le "2026-12-28"
     :avis {:verdict :accord
-           :le "2026-12-28"
+           :le "2026-12-29"
            :lu "bf5de0b70008"}
     :raison
     "bb tidy, lancé en fin de travail, échoue tant qu'il reste une issue qui n'est pas en attente, une pull request, une règle à classer ou un écart"
@@ -641,14 +641,18 @@
    {:titre "Parcours de livraison commun"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb local, bb bp, bb gha, seule tâche de commit_validation.yml, bb la ({:kind :library} dans bb.edn), bb prod, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test"
-    :le "2026-12-24"
+    "Relecture du 2026-12-24, parcours « Bibliothèques » : bb local, bb bp, bb gha, seule tâche de commit_validation.yml, bb la ({:kind :library} dans bb.edn), bb prod, second accord, avec un numéro de version (REQ-SHP-001 à REQ-SHP-008, REQ-PUB-010 à REQ-PUB-012) ; GitHub refuse de réécrire main (règle « Main ») ; tests ship-test/ship-test, ship-version-test/promote-library-test et ci-test/commit-validation-test ; comparé de nouveau le 2026-12-29 aux règles de la page : mêmes commandes et mêmes contrôles sur GitHub"
+    :le "2026-12-29"
+    :lu "6dca66f26a08"
     :avis {:verdict :accord
-           :le "2026-12-28"
-           :lu "e7afade65e69"}
+           :le "2026-12-29"
+           :lu "7a5e9b480b18"}
+    :document
+    {:url
+     "https://raw.githubusercontent.com/hephaistox/monorepo/main/docs/codox/livraison-exigences.md"
+     :lu "e2ad40f217cb"}
     :raison
-    "Le projet suit les étapes que la page décrit pour sa nature, avec les commandes communes d'auto-build"
-    :lu "2f87c9377b7a"}
+    "Le projet suit les étapes que la page décrit pour sa nature, avec les commandes communes d'auto-build"}
    "REQ-MAJ-001"
    {:titre "Mise à jour des dépendances"
     :statut :tenue
