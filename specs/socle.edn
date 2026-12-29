@@ -303,9 +303,7 @@
    {:titre "Bibliothèques de l'organisation d'abord"
     :statut :sans-objet
     :le "2026-12-25"
-    :avis {:verdict :accord
-           :le "2026-12-28"
-           :lu "514f8fdf8721"}
+    :avis {:verdict :accord, :le "2026-12-29", :lu "514f8fdf8721"}
     :detail
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : il construit leurs bibliothèques, il n'a rien à y prendre"
     :raison
@@ -432,9 +430,7 @@
     :preuve
     "specs/socle.edn adopte socle_bibliotheque.sysreq : livrer est publier une version finale (release.yml), la branche d'intégration est main, l'étape d'essai la version candidate, un commit de main essayé par ses consommateurs (REQ-PUB-011, REQ-PUB-012)"
     :le "2026-12-26"
-    :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "5ae656e233bd"}
+    :avis {:verdict :accord, :le "2026-12-29", :lu "5ae656e233bd"}
     :raison
     "Bibliothèque ou outil : livrer, c'est amener un commit vérifié sur main, sa branche d'intégration ; il s'essaie sur sa branche"
     :lu "1cb4ed8643c8"}
@@ -530,7 +526,7 @@
     :raison
     "Le commit qui termine une issue la nomme par « Closes », et sa livraison sur la branche d'intégration la ferme"
     :le "2026-12-29"
-    :lu "9b9999c12720"}
+    :lu "9b9999c12720" :avis {:verdict :accord, :le "2026-12-29", :lu "944db0d48dbb"}}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
@@ -668,9 +664,7 @@
     :preuve
     "bb deps ; tests maintenance-test/upgrade-test et tool-versions-test/update-tool-versions-test"
     :le "2026-12-26"
-    :avis {:verdict :accord
-           :le "2026-12-28"
-           :lu "139a950915d7"}
+    :avis {:verdict :accord, :le "2026-12-29", :lu "139a950915d7"}
     :raison
     "La chaîne lance bb deps, qui passe chaque dépendance et chaque outil à sa dernière version admise, et les dépendances internes au dernier commit de leur main ; Dependabot fait de même pour npm et les étapes tierces"
     :lu "5a3e419f741d"}
