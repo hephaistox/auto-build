@@ -650,7 +650,7 @@
     :document
     {:url
      "https://raw.githubusercontent.com/hephaistox/monorepo/main/docs/codox/livraison-exigences.md"
-     :lu "e2ad40f217cb"}
+     :lu "93b97ffaaf7a"}
     :raison
     "Le projet suit les étapes que la page décrit pour sa nature, avec les commandes communes d'auto-build"}
    "REQ-MAJ-001"
