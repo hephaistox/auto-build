@@ -75,33 +75,40 @@
            (normalln e)
            (fail! "Nothing copied:" copy-filename "is not a valid edn")))))
 
+(defn copy-files!
+  "Copies in the project whose directory is `base`, \"\" for the current one or a path ending with a slash, the files
+  `content` lists, each from the project beside it. Every file is tried. Returns those not copied."
+  [{:keys [normalln errorln uri-str subtitle]} base content]
+  (doall
+   (for [[alias {:keys [files]}] content
+         :let [app-dir (str base
+                            "../"
+                            (-> alias
+                                str
+                                extract-project
+                                project-dir))
+               _ (subtitle "Copy from alias" alias "in dir" (uri-str app-dir))
+               _ (when-not (fs/directory? app-dir) (errorln "No directory" (uri-str app-dir)))]
+         file files
+         :let [src-filename (str app-dir "/" (if (string? file) file (first file)))
+               dst (str base (if (string? file) file (second file)))
+               copied? (and (fs/exists? src-filename) (copy-file src-filename dst))]
+         :when (if copied?
+                 (do (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst)) false)
+                 (do (errorln "Error when copying file" (uri-str src-filename) "into" (uri-str dst))
+                     true))]
+     src-filename)))
+
 (defn run
   "Task copying files as defined in `copy-filename`; an env file (`.github/tool-versions.env`) keeps the variables that
   only the project sets. Every file is tried, then the task fails when one is not copied. Returns an exit code when the
   options are wrong or the help is asked."
-  [{:keys [title normalln errorln uri-str subtitle]
+  [{:keys [title uri-str]
     :as printers}
    copy-filename]
   (if-let [exit-code (build-cli-opts/enter cli-opts (build-cli-opts/current-task))]
     exit-code
-    (let [content (read-copy-file printers copy-filename)
-          failed (atom [])]
+    (let [content (read-copy-file printers copy-filename)]
       (title "Read" (uri-str copy-filename))
-      (doseq [[alias {:keys [files]}] content]
-        (let [app-dir (str "../"
-                           (-> alias
-                               str
-                               extract-project
-                               project-dir))]
-          (subtitle "Copy from alias" alias "in dir" (uri-str app-dir))
-          (when-not (fs/directory? app-dir) (errorln "No directory" (uri-str app-dir)))
-          (doseq [file files]
-            (let [src-filename (str app-dir "/" (if (string? file) file (first file)))
-                  dst (if (string? file) file (second file))]
-              (if (and (fs/exists? src-filename) (copy-file src-filename dst))
-                (normalln "Copy file" (uri-str src-filename) "into" (uri-str dst))
-                (do (swap! failed conj src-filename)
-                    (errorln "Error when copying file" (uri-str src-filename)
-                             "into" (uri-str dst))))))))
-      (when-let [files (seq @failed)]
+      (when-let [files (seq (copy-files! printers "" content))]
         (fail! (count files) "file(s) not copied:" (str/join ", " files))))))

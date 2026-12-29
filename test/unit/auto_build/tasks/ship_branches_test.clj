@@ -64,6 +64,149 @@
         (is (= "s" (slurp (str (fs/path dir "shared.txt")))))
         (is (empty? (th/git dir "status" "--porcelain")))))))
 
+(defn- consumer
+  "A project taking the library `lib-core`, beside it, and a file of it, the library having a commit since, `:new`: `{:dir
+  :new}`. Its fast tests fail: they must not be run."
+  []
+  (let [root (th/temp-dir)
+        lib (str (fs/path root "lib_core"))
+        dir (str (fs/path root "app"))
+        commit! (fn [d files]
+                  (doseq [[f s] files] (spit (str (fs/path d f)) s))
+                  (th/git d "add" "-A")
+                  (th/git d "commit" "-q" "-m" "Fichiers")
+                  (first (th/git d "rev-parse" "HEAD")))]
+    (fs/copy-tree (th/git-repo) lib)
+    (fs/copy-tree (project [] "false") dir)
+    (let [old (commit! lib {"shared.txt" "old"})
+          new (commit! lib {"shared.txt" "new"})]
+      (commit! dir
+               {"deps.edn" (str ";; its library\n"
+                                (pr-str {:deps {'com.github.hephaistox/lib-core {:git/sha old}}}))
+                "ext_src.edn" (pr-str {'com.github.hephaistox/lib-core {:files ["shared.txt"]}})
+                "shared.txt" "old"})
+      (th/git dir "push" "-q" "origin" "main" "main:la")
+      {:dir dir
+       :new new})))
+
+(defn- local-state
+  "What `--pins-only` must leave as it is in `dir`: files, current branch, local branches, working copies."
+  [dir]
+  [(th/git dir "status" "--porcelain" "--branch" "--untracked-files=all")
+   (th/git dir "diff")
+   (th/git dir "for-each-ref" "--format=%(refname) %(objectname)" "refs/heads")
+   (count (th/git dir "worktree" "list"))])
+
+(defn- pins-only
+  [{:keys [dir new]} path runs & args]
+  (with-redefs [maintenance/latest-sha (constantly new)
+                maintenance/pins-in-delivery (constantly [])
+                maintenance/pins-off-main (constantly [])]
+    (apply ship dir path runs "--pins-only" args)))
+
+(deftest pins-only-test
+  (let [{:keys [dir new]
+         :as app}
+        (consumer)]
+    ;; a work in progress: a branch, a commit not delivered, a change and a new file
+    (spit (str (fs/path dir "work.txt")) "w")
+    (th/git dir "add" "-A")
+    (th/git dir "commit" "-q" "-m" "Travail pas livré")
+    (th/git dir "switch" "-q" "-c" "essai")
+    (spit (str (fs/path dir "deps.edn")) "{}")
+    (spit (str (fs/path dir "new.txt")) "n")
+    (let [before (local-state dir)
+          told (str (fs/path (th/temp-dir) "told"))]
+      (testing "REQ-SHP-018 --dry-run shows the commit, and pushes nothing"
+        (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--dry-run")]
+          (is (= 0 exit) @printed)
+          (is (th/printed? printed :normalln "Épinglages : lib-core"))
+          (is (= ["tasks" "init"] (rest (remote-log dir "main"))))
+          (is (= #{"main" "la"} (remote-branches dir)))))
+      (testing "REQ-SHP-018 a check of GitHub that fails leaves main as it is"
+        (let [{:keys [exit]} (pins-only app {:kind :tool} [(run-of sut/validation "failure")])]
+          (is (= 1 exit))
+          (is (= ["Fichiers" "tasks" "init"] (remote-log dir "main"))))
+        ;; its copy is kept to look into it
+        (is (= 2 (count (th/git dir "worktree" "list"))))
+        (let [w (second (re-find #"^(\S+)" (second (th/git dir "worktree" "list"))))]
+          (th/git dir "worktree" "remove" "--force" w)))
+      (testing
+        "REQ-SHP-018 one commit, the pins and the shared files, on what is published: neither the work here nor a test here"
+        (let [{:keys [exit printed]} (pins-only app
+                                                {:kind :tool}
+                                                green
+                                                "--pin" (str "com.github.hephaistox/lib-core=" new)
+                                                "--pushed" told)]
+          (is (= 0 exit) @printed)
+          (is (= [(str "Épinglages : lib-core " (subs new 0 7)) "Fichiers" "tasks" "init"]
+                 (remote-log dir "main")))
+          (is (= [(str ";; its library")
+                  (pr-str {:deps {'com.github.hephaistox/lib-core {:git/sha new}}})]
+                 (th/git dir "show" "origin/main:deps.edn"))
+              "Only the sha changes")
+          (is (= ["new"] (th/git dir "show" "origin/main:shared.txt")))
+          (is (= (slurp told) (first (th/git dir "rev-parse" "origin/main"))))
+          (is (= #{"main" "la"} (remote-branches dir)))))
+      (testing "REQ-SHP-018 up to date, nothing is pushed nor told"
+        (fs/delete told)
+        (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--pushed" told)]
+          (is (= 0 exit) @printed)
+          (is (th/printed? printed :normalln "Already up to date"))
+          (is (not (fs/exists? told)))))
+      (testing "REQ-SHP-018 an application: a pull request, then la"
+        (let [{:keys [exit printed gh]} (pins-only app {:kind :application} green)]
+          (is (= 0 exit) @printed)
+          (is (some #(= ["pr" "create"] (take 2 %)) gh))
+          (is (= 1 (count (filter #(str/starts-with? % "Épinglages") (remote-log dir "la")))))))
+      (testing "REQ-SHP-018 the files, the branches and the work in progress are untouched"
+        (is (= before (local-state dir)))))
+    (testing "REQ-SHP-018 --branch: main itself brings its commits, unless it diverged"
+      (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--branch" "main")]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "has diverged"))))))
+
+(deftest pins-only-branch-test
+  (let [{:keys [dir]
+         :as app}
+        (consumer)
+        adapt! (fn [file content]
+                 (th/git dir "switch" "-q" "adapt")
+                 (spit (str (fs/path dir file)) content)
+                 (th/git dir "add" "-A")
+                 (th/git dir "commit" "-q" "-m" "Adaptation")
+                 (th/git dir "switch" "-q" "main"))]
+    (th/git dir "branch" "adapt")
+    (adapt! "adapted.txt" "yes")
+    (testing "REQ-SHP-019 a branch that does not exist is told"
+      (is (= 1 (:exit (pins-only app {:kind :tool} green "--branch" "absente")))))
+    (testing "REQ-SHP-019 the adaptation goes with the pins, on a main that moved"
+      (commit-on-remote! dir "main" "other")
+      (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--branch" "adapt")]
+        (is (= 0 exit) @printed)
+        (is (= ["Adaptation" "other" "Fichiers"] (take 3 (rest (remote-log dir "main")))))))
+    (testing "REQ-SHP-019 a branch in conflict is not pushed"
+      (commit-on-remote! dir "main" "clash")
+      (adapt! "clash" "another content")
+      (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--branch" "adapt")]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "does not rebase"))
+        (is (= "clash" (first (remote-log dir "main"))))))))
+
+(deftest pins-only-check-test
+  (testing "REQ-SHP-020 with --check, the tests run here before the push, which waits for them"
+    (doseq [[command exit-expected] [["false" 1] ["true" 0]]]
+      (let [{:keys [dir]
+             :as app}
+            (consumer)
+            f (str (fs/path dir "bb.edn"))]
+        (spit f (pr-str (assoc-in (edn/read-string (slurp f)) [:tasks 'gha] (list 'shell command))))
+        (th/git dir "commit" "-q" "-am" "gha")
+        (th/git dir "push" "-q" "origin" "main")
+        (let [{:keys [exit printed]} (pins-only app {:kind :tool} green "--check")]
+          (is (= exit-expected exit) @printed)
+          (is (= (if (= 0 exit-expected) 5 4) (count (remote-log dir "main")))))))))
+
 (deftest branches-test
   (testing "REQ-SHP-006 an application: a pull request, then la, never main"
     (let [dir (project [])]

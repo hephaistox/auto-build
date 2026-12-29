@@ -6,7 +6,8 @@
   - `prod`: moves an application or a static site to production; with a version, tags a commit of `main` of a
     library, by the workflow « Release », or of a tool.
 
-  `bb propagate`, which pins a library in its consumers, is in the monorepo, the only one knowing them all.
+  `bb la --pins-only` gives a project the last commits of its dependencies, and nothing else, see [[follow!]]: that is what
+  `bb propagate` runs in each consumer of a library, in the monorepo, the only one knowing them all.
 
   A project gives its `path`, in its `bb.edn`:
 
@@ -24,7 +25,9 @@
   (:require
    [auto-build.os.cli-opts       :as build-cli-opts]
    [auto-build.os.exit-codes     :as build-exit-codes]
+   [auto-build.project.cfg-mgt   :refer [extract-project project-dir]]
    [auto-build.project.chantier  :as chantier]
+   [auto-build.tasks.copy        :as build-copy]
    [auto-build.tasks.deploy      :as build-deploy]
    [auto-build.tasks.maintenance :as maintenance]
    [auto-build.tasks.secrets     :as secrets]
@@ -483,16 +486,16 @@
                 (str (name lib) " " (subs sha 0 7)))]
     (if (seq moved) (str "Épinglages : " (str/join ", " moved)) "Fichiers partagés recopiés")))
 
-(defn take-pins!
-  "Puts the work of `dir` on `base`, pins its hephaistox dependencies on the last commit of their main, the ones of the
-  `bb.edn` just below it included, but not those of another repository, copies the files it shares with them, and commits what changed, if any. Those of
-  `pushed`, `{dep-alias sha}`, take that commit instead. The external dependencies do not move: that is `bb deps`."
+(defn- commit-pins!
+  "Pins the hephaistox dependencies of `dir` on the last commit of their main, the ones of the `bb.edn` just below it
+  included, but not those of another repository; those of `pushed`, `{dep-alias sha}`, take that commit instead. Then
+  `(copy! pins)` copies the files it shares with them, `pins` being `{dep-alias sha}`, false when it fails. What changed,
+  if any, is committed."
   [{:keys [subtitle]
     :as printers}
    dir
-   base
-   pushed]
-  (rebase! dir base)
+   pushed
+   copy!]
   (subtitle "Last versions of the hephaistox dependencies")
   (let [dirs (distinct (cons (str dir)
                              (->> (fs/glob dir "*/bb.edn")
@@ -508,11 +511,145 @@
         before (pins)]
     (when (some some? (mapv #(maintenance/update-pins printers % pushed) dirs))
       (stop! "The last versions can't be read, nothing is pushed: put aside what changed"))
-    (when (and (has-task? dir 'copy) (not (run-bb dir "copy")))
-      (stop! "`bb copy` fails, nothing is pushed: put aside what changed"))
+    (when-not (copy! (pins)) (stop! "`bb copy` fails, nothing is pushed: put aside what changed"))
     (when (seq (lines (git! dir "status" "--porcelain")))
       (git! dir "add" "-A")
       (git! dir "commit" "-q" "-m" (pins-message before (pins))))))
+
+(defn take-pins!
+  "Puts the work of `dir` on `base`, then its pins and its shared files are moved in a commit, see [[commit-pins!]]. The
+  external dependencies do not move: that is `bb deps`."
+  [printers dir base pushed]
+  (rebase! dir base)
+  (commit-pins! printers dir pushed (fn [_] (or (not (has-task? dir 'copy)) (run-bb dir "copy")))))
+
+;; ********************************************************************************
+;; *** The last versions only, from what is published
+;; ********************************************************************************
+
+(defn- put-commit!
+  "Puts in `to` the files of the commit `sha` of the dependency `dep-alias`: read in the clone beside the project `dir` when
+  it has that commit, which may not be pushed yet, else on its repository."
+  [dir dep-alias sha to]
+  (let [beside (fs/path dir
+                        ".."
+                        (-> dep-alias
+                            str
+                            extract-project
+                            project-dir))
+        archive (str to ".tar")
+        from (if (and (fs/exists? (fs/path beside ".git"))
+                      (:ok? (git beside "cat-file" "-e" (str sha "^{commit}"))))
+               beside
+               (let [fetched (str to ".git")]
+                 (git! dir "init" "-q" "--bare" fetched)
+                 (git! fetched "fetch" "-q" "--depth" "1" (maintenance/dep-url dep-alias nil) sha)
+                 fetched))]
+    (fs/create-dirs to)
+    (git! from "archive" "-o" archive sha)
+    (when-not (:ok? (sh to "tar" "-xf" archive)) (stop! "The files of" dep-alias "can't be read"))))
+
+(defn- copy-shared!
+  "Copies in `w`, a copy of the project `dir` alone in its directory, the files its `ext_src.edn` lists, from the commits
+  `pins` gives, `{dep-alias sha}`, or from the last one of main for a project it does not pin. Did it succeed?"
+  [printers dir w pins]
+  (let [f (fs/path w "ext_src.edn")]
+    (or (not (fs/exists? f))
+        (let [content (edn/read-string (slurp (str f)))]
+          (doseq [dep-alias (keys content)
+                  :let [sha (or (get pins dep-alias)
+                                (maintenance/latest-sha (maintenance/dep-url dep-alias nil) dir)
+                                (stop! "The last commit of" dep-alias "can't be read"))]]
+            (put-commit! dir
+                         dep-alias
+                         sha
+                         (str (fs/path (fs/parent w)
+                                       (-> dep-alias
+                                           str
+                                           extract-project
+                                           project-dir)))))
+          (empty? (build-copy/copy-files! printers (str w "/") content))))))
+
+(defn- add-copy!
+  "Adds the working copy `w` of `dir` at the head of `target` on its remote; with a `branch`, at that branch, local or else
+  remote, put on top of it. `target` itself, named as the `branch`, is taken as it is here, its commits not delivered
+  included."
+  [dir w target branch]
+  (let [base (str "origin/" target)
+        ref (when branch
+              (or (some #(when (:ok? (git dir "rev-parse" "--verify" "-q" (str % "^{commit}"))) %)
+                        [(str "refs/heads/" branch) (str "refs/remotes/origin/" branch)])
+                  (stop! "No branch" branch)))
+        late? (and (= branch target) (ancestor? dir ref base))]
+    (when (and (= branch target) (not late?) (not (ancestor? dir base ref)))
+      (stop! "The local" target "has diverged from" base))
+    (git! dir "worktree" "add" "-q" "--detach" w (if (and ref (not late?)) ref base))
+    (rebase! w base)))
+
+(defn- install-npm!
+  "Installs in `w` the npm packages its tests need, when it locks some: a new copy has none."
+  [w]
+  (or (not (fs/exists? (fs/path w "package-lock.json")))
+      (zero? (:exit (p/shell {:dir w
+                              :continue true}
+                             "npm" "ci"
+                             "--no-audit" "--no-fund")))))
+
+(def pins-branch "The branch proposing the last versions alone." "ship/pins")
+
+(defn follow!
+  "Gives the project `dir` the last commit of its hephaistox dependencies, or the ones of `pushed`, and nothing else,
+  along its `path`. All is done in a temporary copy of the branch it integrates to, as published: neither its files nor its
+  branches are touched, a work in progress is not delivered. One commit holds the pins and the shared files; it is pushed
+  on [[pins-branch]] without a test here, those of GitHub being awaited, unless `check?`, then the integration branch
+  moves to it. With `branch`, the commits of that branch go with it, see [[add-copy!]]. With `dry-run?`, the commits are
+  shown, nothing is pushed. The commit is written in the file `tell-pushed`, but when there is nothing to deliver. The
+  copy is removed at the end, but kept after a failure."
+  [{:keys [normalln subtitle]
+    :as printers}
+   dir
+   {:keys [kind checks]}
+   {:keys [branch pushed check? dry-run? tell-pushed]}]
+  (when (= :site kind)
+    (stop!
+     "Arriving on main puts a static site online: `bb la --keep --pins` starts it here first"))
+  (let [target (integration kind)
+        base (str "origin/" target)
+        dir (str (fs/canonicalize dir))
+        tmp (str (fs/create-temp-dir {:prefix "pins"}))
+        w (str (fs/path tmp (fs/file-name dir)))
+        remove-copy! (fn [] (git dir "worktree" "remove" "--force" w) (fs/delete-tree tmp))
+        ;; whoever delivers several projects stops this one when one it depends on fails
+        on-stop (Thread. ^Runnable remove-copy!)]
+    (.addShutdownHook (Runtime/getRuntime) on-stop)
+    (try (git! dir "fetch" "-q" "origin")
+         (add-copy! dir w target branch)
+         (commit-pins! printers w pushed #(copy-shared! printers dir w %))
+         (let [sha (git! w "rev-parse" "HEAD")]
+           (cond
+             (= sha (git! w "rev-parse" base)) (normalln "Already up to date")
+             dry-run? (do (normalln (git! w "log" "--stat" "--format=%h %s" (str base "..HEAD")))
+                          (when tell-pushed (spit tell-pushed sha))
+                          (normalln "Nothing is pushed"))
+             (and check? (not (and (install-npm! w) (run-bb w "gha"))))
+             (stop! "Its tests fail, nothing is pushed")
+             :else (do (subtitle "Commit" (subs sha 0 7) "-" (git! w "log" "-1" "--format=%s"))
+                       (when-not (propose! printers
+                                           w
+                                           sha
+                                           {:branch pins-branch
+                                            :target target
+                                            :checks checks
+                                            :pr? (= :application kind)
+                                            :await? (boolean (seq pushed))
+                                            :tell-pushed tell-pushed})
+                         ;; made again, it would not be the commit the next projects pin
+                         (stop! target "moved meanwhile, run it again")))))
+         (remove-copy!)
+         (catch clojure.lang.ExceptionInfo e
+           (if (fs/exists? w) (normalln "Its copy is kept in" w) (remove-copy!))
+           (throw e))
+         (finally (.removeShutdownHook (Runtime/getRuntime) on-stop)))))
 
 ;; ********************************************************************************
 ;; *** The trial environment of an application
@@ -849,7 +986,7 @@
   "Task `bb la -m <message>`: delivers the commits of `app-dir` along its `path` (see the namespace), imposed to the
   projects depending on it with `--impose`, after its own hephaistox dependencies moved to their last commit with
   `--pins`. Stops at the first check that fails; run again, it goes on, a check that had
-  failed on this very commit being run again. Launching it is the agreement for all it does; a static site is started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
+  failed on this very commit being run again. With `--pins-only`, delivers the last versions alone, see [[follow!]]. Launching it is the agreement for all it does; a static site is started on the computer, not put online. A second agreement, `bb prod`, puts in production or tags a version.
   Returns an exit code."
   [{:keys [normalln]
     :as printers}
@@ -877,15 +1014,37 @@
          [(fn [[_ sha]] (re-matches #"[0-9a-f]{40}" (str sha))) "a whole sha is asked, lib=sha"]
          :assoc-fn
          (fn [m k [lib sha]] (assoc-in m [k lib] sha))]
-        [nil "--pushed FILE" "Write in this file the commit pushed, as soon as it is"]]))
+        [nil "--pushed FILE" "Write in this file the commit pushed, as soon as it is"]
+        [nil
+         "--pins-only"
+         "Deliver the last commit of the hephaistox dependencies and the shared files, not the work here: from what is published, in a copy, tested by GitHub only"]
+        [nil "--branch NAME" "With --pins-only, deliver that branch too"]
+        [nil "--check" "With --pins-only, run bb gha here before the push"]
+        [nil "--dry-run" "With --pins-only, show the commits, push nothing"]]))
      usage
-     "bb la -m \"<message>\" [--keep] [--impose] [--pins [--pin <lib>=<sha>]] [--pushed <file>]"
-     {:keys [help message keep impose pins pin pushed]} options]
+     "bb la -m \"<message>\" [--keep] [--impose] [--pins [--pin <lib>=<sha>]] [--pushed <file>] | --pins-only [--pin <lib>=<sha>] [--branch <name>] [--check] [--dry-run] [--pushed <file>]"
+     {:keys [help message keep impose pins pin pushed pins-only branch check dry-run]} options]
     (cond
       help (do (normalln "Usage:" usage) (normalln summary) build-exit-codes/ok)
       errors (misuse printers usage (str/join ", " errors))
       (seq arguments)
       (misuse printers usage "A version is given to `bb prod`:" (str/join " " arguments))
+      (and pins-only (or message keep impose pins))
+      (misuse printers
+              usage
+              "--pins-only delivers no work: neither -m, --keep, --impose nor --pins")
+      (and (not pins-only) (or branch check dry-run))
+      (misuse printers usage "--branch, --check and --dry-run are given with --pins-only")
+      pins-only (run-task printers
+                          "Delivery of the last versions"
+                          #(follow! printers
+                                    app-dir
+                                    (with-defaults path)
+                                    {:branch branch
+                                     :pushed pin
+                                     :check? check
+                                     :dry-run? dry-run
+                                     :tell-pushed pushed}))
       (not (or message keep)) (misuse printers usage "Message is mandatory")
       (and pin (not pins)) (misuse printers usage "--pin is given with --pins")
       :else (run-task printers

@@ -93,6 +93,22 @@
         (is (= 1 exit))
         (is (empty? (pushes asked)))))))
 
+(deftest pins-only-options-test
+  (testing "REQ-SHP-018 it delivers no work, and its own options are not given without it"
+    (doseq [args [["--pins-only" "-m" "M"]
+                  ["--pins-only" "--keep"]
+                  ["--pins-only" "--pins"]
+                  ["-m" "M" "--branch" "b"]
+                  ["-m" "M" "--check"]
+                  ["-m" "M" "--dry-run"]]]
+      (let [{:keys [exit asked]} (apply told sut/ship {:kind :tool} ship-helpers/facts green args)]
+        (is (= 2 exit) args)
+        (is (empty? asked) args))))
+  (testing "REQ-SHP-018 a static site is refused: arriving on main puts it online"
+    (let [{:keys [exit asked]} (told sut/ship {:kind :site} ship-helpers/facts green "--pins-only")]
+      (is (= 1 exit))
+      (is (empty? asked)))))
+
 (deftest message-imposed-test
   (testing "REQ-SHP-012 it is a line of the last paragraph, where git reads it, once"
     (is (= "M\n\nImposed: yes" (sut/message-imposed "M")))

@@ -1212,6 +1212,40 @@ requirements "Livraison d'un travail" scoped-to Publication {
      qu'une fois ces commits sur leur branche main."
     priority must
 
+  REQ-SHP-018 "Dernières versions livrées seules" : optional
+    depends-on REQ-SHP-003, REQ-SHP-013, REQ-SHP-017
+    source "AC-013-17 ; monorepo#32 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:follow!, src/auto_build/tasks/ship.clj:copy-shared!"
+    :: "bb la --pins-only : ce que bb propagate lance dans chaque projet, le monorepo n'agissant chez eux que par leurs
+        commandes (monorepo:REQ-OTL-007). Le parcours est celui de la page de livraison du monorepo : un commit sur sa
+        propre branche, contrôlé par GitHub, sans test sur le poste. Tout se fait dans une copie temporaire, gardée après
+        un échec pour comprendre : le travail en cours n'est ni touché ni livré. Les fichiers partagés sont pris au
+        commit épinglé, pas dans le dossier voisin. Un site statique est refusé : arriver sur main le met en ligne
+        (REQ-SHP-011). --dry-run montre le commit sans rien pousser. L'environnement d'essai d'une application n'est pas
+        attendu"
+    "Où le développeur demande les dernières versions seules, auto-build doit, à partir de la branche publiée et sans
+     toucher aux fichiers ni aux branches du projet, réunir en un seul commit ses épinglages Hephaistox et ses fichiers
+     partagés, puis n'avancer la branche d'intégration sur ce commit qu'une fois ses contrôles GitHub réussis."
+    priority must
+
+  REQ-SHP-019 "Adaptation livrée avec les dernières versions" : optional
+    depends-on REQ-SHP-018
+    source "AC-013-17 ; monorepo#32 ; code : src/auto_build/tasks/ship.clj:add-copy!"
+    :: "bb la --pins-only --branch <nom> : une modification cassante et ses adaptations portent le même nom de branche
+        dans chaque dépôt. La branche d'intégration elle-même peut être donnée : ses commits pas encore livrés partent,
+        ce que fait le projet modifié"
+    "Où le développeur donne une branche avec les dernières versions seules, auto-build doit placer ses commits sur la
+     branche publiée avant les épinglages, ou ne rien pousser si elle manque, entre en conflit ou a divergé."
+    priority must
+
+  REQ-SHP-020 "Dernières versions testées sur le poste à la demande" : optional
+    depends-on REQ-SHP-018
+    source "AC-013-17 ; monorepo#23, monorepo#32 ; code : src/auto_build/tasks/ship.clj:follow!"
+    :: "bb la --pins-only --check. GitHub refait les mêmes contrôles avant que la branche bouge : ce test ne sert qu'à voir
+        une erreur avant l'envoi. La copie est neuve : les paquets npm verrouillés y sont d'abord installés"
+    "Où le développeur demande de tester les dernières versions seules, auto-build doit lancer bb gha dans la copie
+     temporaire, et ne rien pousser s'il échoue."
+    priority should
+
   REQ-SHP-014 "Livraison hors du chantier" : event-driven
     depends-on REQ-SHP-001, REQ-DEV-011
     source "AC-013-14 ; monorepo#30 ; code : src/auto_build/project/chantier.clj:outside, src/auto_build/tasks/ship.clj:run-bb"
