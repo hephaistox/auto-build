@@ -60,9 +60,8 @@
 ;; ********************************************************************************
 ;; bb.edn file manipulation
 ;;
-;; Note: `bb pins-local`/`bb pins-latest` rewrite `deps.edn` deps (discovered through the
-;; dependency graph). The `auto-build` tooling is declared only in each project's
-;; `bb.edn` and is not part of that graph, hence these dedicated helpers.
+;; Note: the `auto-build` tooling is declared only in each project's `bb.edn` and is not part of the graph of the
+;; `deps.edn`, hence these dedicated helpers.
 ;; ********************************************************************************
 
 (defn bb-edn-filename

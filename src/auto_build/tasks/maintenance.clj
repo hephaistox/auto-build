@@ -497,7 +497,7 @@
           auto-build.os.exit-codes/general-errors)))))
 
 (defn local-hephaistox-deps
-  "The hephaistox dependencies `app-dir` takes from a directory outside of it (`bb pins-local`): in its
+  "The hephaistox dependencies `app-dir` takes from a directory outside of it: in its
   `bb.edn`, and in the `deps.edn` of the project and of its sub-projects. Each is a map with `:file`,
   `:dep-alias` and `:local/root`."
   [printers app-dir]
@@ -536,7 +536,7 @@
                    (uri-str (:local/root l))
                    "in"
                    (uri-str file)
-                   "- run `bb pins-latest` from the monorepo"))
+                   "- pin it on a commit: `bb deps`"))
         auto-build.os.exit-codes/general-errors)
     (do (normalln "No local hephaistox dependency") nil)))
 

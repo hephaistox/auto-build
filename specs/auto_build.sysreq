@@ -687,7 +687,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     source "AC-022-01 ; socle:REQ-MAJ-001 ; décision d'Anthony Caumond du 2026-12-08 ; code : src/auto_build/tasks/maintenance.clj:upgrade"
     :: "Le projet tient lui-même toutes ses dépendances à jour, celles d'Automaton comprises : elles suivent la branche
         main de leur dépôt, pas une version publiée. Depuis le monorepo, bb propagate fait le même épinglage chez tous les
-        consommateurs d'un projet modifié (REQ-MNT-001) ; bb pins-local et bb pins-latest servent au développement entre dépôts.
+        consommateurs d'un projet modifié (REQ-MNT-001) ; le chantier sert au développement entre dépôts (REQ-DEV-017).
         Les actions GitHub sont confiées à Dependabot"
     "Quand un développeur lance la mise à jour des dépendances d'un projet, auto-build doit épingler chaque dépendance
      Hephaistox du bb.edn, du deps.edn et de ceux des sous-projets sur le dernier commit de la branche main de son
