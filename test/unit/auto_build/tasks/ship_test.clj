@@ -103,11 +103,7 @@
                   ["-m" "M" "--dry-run"]]]
       (let [{:keys [exit asked]} (apply told sut/ship {:kind :tool} ship-helpers/facts green args)]
         (is (= 2 exit) args)
-        (is (empty? asked) args))))
-  (testing "REQ-SHP-018 a static site is refused: arriving on main puts it online"
-    (let [{:keys [exit asked]} (told sut/ship {:kind :site} ship-helpers/facts green "--pins-only")]
-      (is (= 1 exit))
-      (is (empty? asked)))))
+        (is (empty? asked) args)))))
 
 (deftest message-imposed-test
   (testing "REQ-SHP-012 it is a line of the last paragraph, where git reads it, once"

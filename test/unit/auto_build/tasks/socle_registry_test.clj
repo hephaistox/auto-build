@@ -315,6 +315,30 @@
              printed
              :normalln
              "Proof to review: `REQ-DPT-1` « Vérifié » names `src/no.clj` - not found"))))
+    (testing "REQ-MNT-037 a document an entry rests on, changed since read, is told without failing"
+      (let [entry (fn [lu]
+                    {:adopte ["socle_depot.sysreq"]
+                     :exigences {"socle_depot.sysreq" {"REQ-DPT-1" {:statut :tenue
+                                                                    :preuve "specs/p.sysreq"
+                                                                    :le "2026-12-21"
+                                                                    :lu (fingerprint-of socle
+                                                                                        "REQ-DPT-1")
+                                                                    :document {:url "http://page"
+                                                                               :lu lu}}}}})
+            told (fn [text lu]
+                   (let [printed (atom [])]
+                     (with-redefs [sut/read-document (constantly text)]
+                       (is (nil? (sut/check (th/recording-printers printed)
+                                            (project (entry lu))
+                                            socle))))
+                     printed))]
+        (is (th/printed? (told "New rules" "former")
+                         :normalln
+                         (str "write its `:lu`: " (sut/fingerprint "New rules"))))
+        (is (th/printed? (told nil "former") :normalln "Can't read `http://page`"))
+        (is (not (th/printed? (told "New  rules" (sut/fingerprint "New rules"))
+                              :normalln
+                              "http://page")))))
     (testing "REQ-MNT-015 a registry whose socle can't be read is not checked, and fails"
       (let [printed (atom [])]
         (is (= 1

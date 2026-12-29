@@ -350,14 +350,26 @@
     (when tell-pushed (spit tell-pushed sha))
     (assoc proposal :outdated (rerun-failed! printers dir failed))))
 
+(defn- pins-in-delivery
+  "The dependencies of `dir` still on their delivery branch: those it pins, and those of `pushed`, `{dep-alias sha}`, it
+  only takes files from."
+  [printers dir pushed]
+  (distinct
+   (concat (maintenance/pins-in-delivery printers dir)
+           (for [[dep-alias sha] pushed
+                 :when (= :in-delivery
+                          (maintenance/delivery-state (maintenance/dep-url dep-alias nil) sha dir))]
+             dep-alias))))
+
 (defn- wait-pins!
-  "Waits until no dependency of `dir` is still on its delivery branch, at most an hour; one that left it without
-  reaching its main ends the command. Whoever delivers them together ends it when one of them fails."
+  "Waits until no dependency of `dir` is still on its delivery branch, see [[pins-in-delivery]], at most an hour; one that
+  left it without reaching its main ends the command. Whoever delivers them together ends it when one of them fails."
   [{:keys [normalln]
     :as printers}
-   dir]
+   dir
+   pushed]
   (loop [n 0]
-    (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
+    (when-let [pins (seq (pins-in-delivery printers dir pushed))]
       (when (zero? n)
         (normalln "Waiting for its dependencies to be on their main:" (str/join ", " pins)))
       (when (< n 240) (Thread/sleep pause-ms) (recur (inc n)))))
@@ -372,12 +384,12 @@
   "Waits for the `checks` of `sha` on `branch`, then moves `target` to that very commit. Returns `false`, `target`
   untouched, when it moved meanwhile; a push refused for another reason ends the command with the answer of GitHub, and so
   does a dependency pinned on a commit not on its main yet: its delivery may still fail. With `await?`, it is waited for
-  first. `outdated`, see [[wait-checks!]]."
+  first, and so are those of `pushed`. `outdated`, see [[wait-checks!]]."
   [{:keys [normalln]
     :as printers}
    dir
    sha
-   {:keys [branch target checks outdated await?]}]
+   {:keys [branch target checks outdated await? pushed]}]
   (wait-checks! printers
                 dir
                 {:sha sha
@@ -385,8 +397,8 @@
                  :outdated outdated}
                 checks
                 (on-missing printers dir branch))
-  (when await? (wait-pins! printers dir))
-  (when-let [pins (seq (maintenance/pins-in-delivery printers dir))]
+  (when await? (wait-pins! printers dir pushed))
+  (when-let [pins (seq (pins-in-delivery printers dir pushed))]
     (stop! target
            "is not moved, these dependencies are not on their main yet:"
            (str/join ", " pins)
@@ -551,13 +563,13 @@
 
 (defn- copy-shared!
   "Copies in `w`, a copy of the project `dir` alone in its directory, the files its `ext_src.edn` lists, from the commits
-  `pins` gives, `{dep-alias sha}`, or from the last one of main for a project it does not pin. Did it succeed?"
-  [printers dir w pins]
+  `shas` gives, `{dep-alias sha}`, or from the last one of main for the others. Did it succeed?"
+  [printers dir w shas]
   (let [f (fs/path w "ext_src.edn")]
     (or (not (fs/exists? f))
         (let [content (edn/read-string (slurp (str f)))]
           (doseq [dep-alias (keys content)
-                  :let [sha (or (get pins dep-alias)
+                  :let [sha (or (get shas dep-alias)
                                 (maintenance/latest-sha (maintenance/dep-url dep-alias nil) dir)
                                 (stop! "The last commit of" dep-alias "can't be read"))]]
             (put-commit! dir
@@ -597,12 +609,31 @@
 
 (def pins-branch "The branch proposing the last versions alone." "ship/pins")
 
+(defn- try-site!
+  "[[validate!]] for the site in `w`, then starts it on the computer. When GitHub refuses `sha`, its branch is deleted: left
+  there, it would pass for a commit waiting for `bb prod`."
+  [{:keys [normalln subtitle]
+    :as printers}
+   w
+   sha
+   {:keys [branch pushed]
+    :as proposal}]
+  (try
+    (validate! printers w sha proposal)
+    (when (seq pushed) (wait-pins! printers w pushed))
+    (catch clojure.lang.ExceptionInfo e (git w "push" "-q" "origin" "--delete" branch) (throw e)))
+  (let [task (local-task w)]
+    (subtitle "On this computer: bb" task)
+    (when-not (and (install-npm! w) (run-bb w task)) (stop! "It can't be tried here")))
+  (normalln "Validated, not online yet: once tried and agreed, `bb prod`"))
+
 (defn follow!
   "Gives the project `dir` the last commit of its hephaistox dependencies, or the ones of `pushed`, and nothing else,
   along its `path`. All is done in a temporary copy of the branch it integrates to, as published: neither its files nor its
   branches are touched, a work in progress is not delivered. One commit holds the pins and the shared files; it is pushed
   on [[pins-branch]] without a test here, those of GitHub being awaited, unless `check?`, then the integration branch
-  moves to it. With `branch`, the commits of that branch go with it, see [[add-copy!]]. With `dry-run?`, the commits are
+  moves to it. A static site stops before, as with [[ship!]]: `main` puts it online. Once checked, it is started on the
+  computer from that copy; `bb prod` then puts this commit online, see [[to-put-online]]. With `branch`, the commits of that branch go with it, see [[add-copy!]]. With `dry-run?`, the commits are
   shown, nothing is pushed. The commit is written in the file `tell-pushed`, but when there is nothing to deliver. The
   copy is removed at the end, but kept after a failure."
   [{:keys [normalln subtitle]
@@ -610,9 +641,6 @@
    dir
    {:keys [kind checks]}
    {:keys [branch pushed check? dry-run? tell-pushed]}]
-  (when (= :site kind)
-    (stop!
-     "Arriving on main puts a static site online: `bb la --keep --pins` starts it here first"))
   (let [target (integration kind)
         base (str "origin/" target)
         dir (str (fs/canonicalize dir))
@@ -624,7 +652,7 @@
     (.addShutdownHook (Runtime/getRuntime) on-stop)
     (try (git! dir "fetch" "-q" "origin")
          (add-copy! dir w target branch)
-         (commit-pins! printers w pushed #(copy-shared! printers dir w %))
+         (commit-pins! printers w pushed #(copy-shared! printers dir w (merge pushed %)))
          (let [sha (git! w "rev-parse" "HEAD")]
            (cond
              (= sha (git! w "rev-parse" base)) (normalln "Already up to date")
@@ -633,18 +661,19 @@
                           (normalln "Nothing is pushed"))
              (and check? (not (and (install-npm! w) (run-bb w "gha"))))
              (stop! "Its tests fail, nothing is pushed")
-             :else (do (subtitle "Commit" (subs sha 0 7) "-" (git! w "log" "-1" "--format=%s"))
-                       (when-not (propose! printers
-                                           w
-                                           sha
-                                           {:branch pins-branch
-                                            :target target
-                                            :checks checks
-                                            :pr? (= :application kind)
-                                            :await? (boolean (seq pushed))
-                                            :tell-pushed tell-pushed})
-                         ;; made again, it would not be the commit the next projects pin
-                         (stop! target "moved meanwhile, run it again")))))
+             :else (let [proposal {:branch pins-branch
+                                   :target target
+                                   :checks checks
+                                   :pr? (= :application kind)
+                                   :await? (boolean (seq pushed))
+                                   :pushed pushed
+                                   :tell-pushed tell-pushed}]
+                     (subtitle "Commit" (subs sha 0 7) "-" (git! w "log" "-1" "--format=%s"))
+                     (cond
+                       (= :site kind) (try-site! printers w sha proposal)
+                       (not (propose! printers w sha proposal))
+                       ;; made again, it would not be the commit the next projects pin
+                       (stop! target "moved meanwhile, run it again")))))
          (remove-copy!)
          (catch clojure.lang.ExceptionInfo e
            (if (fs/exists? w) (normalln "Its copy is kept in" w) (remove-copy!))
@@ -764,6 +793,18 @@
     (wait-checks! printers dir {:sha sha} [deploy] (fn [checks _] checks))
     true))
 
+(defn- to-put-online
+  "The commit of the site in `dir` `bb prod` puts online: the last versions alone, on [[pins-branch]], when nothing here is to
+  be delivered, else the one here, just tried."
+  [dir]
+  (let [head (git! dir "rev-parse" "HEAD")
+        pins (str "origin/" pins-branch)]
+    (if (and (ancestor? dir head "origin/main")
+             (:ok? (git dir "rev-parse" "--verify" "-q" pins))
+             (not (ancestor? dir pins "origin/main")))
+      (git! dir "rev-parse" pins)
+      head)))
+
 (defn- proposed-on
   "The remote branch of `dir` proposing the commit `sha`, `nil` when there is none."
   [dir sha]
@@ -783,7 +824,8 @@
     :as printers}
    dir
    {:keys [kind checks deploy la]}]
-  (git! dir "fetch" "-q" "origin")
+  ;; a branch gone from GitHub proposes nothing any more
+  (git! dir "fetch" "-q" "--prune" "origin")
   (case kind
     :application (let [sha (git! dir "rev-parse" "origin/la")]
                    (if (= sha (git! dir "rev-parse" "origin/main"))
@@ -796,7 +838,7 @@
                        (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
                        (dispatch! printers dir (workflow-file dir deploy) "la" {})
                        (when la (switch-off-la! printers dir la sha)))))
-    :site (let [sha (git! dir "rev-parse" "HEAD")
+    :site (let [sha (to-put-online dir)
                 current (git! dir "branch" "--show-current")
                 on-main? (= sha (git! dir "rev-parse" "origin/main"))]
             (when-not (and on-main? (resume-deploy! printers dir sha deploy))

@@ -13,6 +13,9 @@
   a test that does not exist (auto-build:REQ-MNT-033). The list of the requirements to
   classify gives for each the entry to write, with its fingerprint and the date of the day.
 
+  An entry may rest on a document that changes without its requirement, `:document {:url \"…\" :lu \"…\"}`: its `:lu` is
+  the fingerprint of the text compared with the project; a document changed since is told (auto-build:REQ-MNT-037).
+
   An entry also keeps the opinion given on it, `:avis {:verdict :accord :le \"2026-12-26\" :lu \"…\"}`, or `:refus` with
   its `:commentaire`. Its `:lu` is the [[digest]] of what was judged: an opinion on something changed since no longer
   holds (auto-build:REQ-MNT-034)."
@@ -378,6 +381,34 @@
                 "is now in" (uri-str file)
                 "- move its entry from under" (uri-str under))))
 
+(defn read-document
+  "The text at `url`, `nil` when it can't be read."
+  [url]
+  (let [{:keys [exit out]} (p/shell {:out :string
+                                     :err :string
+                                     :continue true}
+                                    "curl"
+                                    "-fsSL" "--retry"
+                                    "3" "--max-time"
+                                    "30" url)]
+    (when (zero? exit) out)))
+
+(defn changed-documents
+  "The `classified` entries whose `:document` is not the one read: `[id {:title :url :now}]`, `:now` its fingerprint, `nil`
+  when it can't be read."
+  [classified]
+  (vec (for [[id
+              {:keys [title]
+               {:keys [url lu]} :document}]
+             classified
+             :when url
+             :let [now (some-> (read-document url)
+                               fingerprint)]
+             :when (or (nil? now) (not= now lu))]
+         [id {:title title
+              :url url
+              :now now}])))
+
 (defn check
   "Checks the registry of `app-dir` against the `main` of the socle: tells the requirements changed since read or no
   longer applying, and the proofs naming what does not exist, without failing; returns an exit code when a requirement is not classified, a gap not followed by an
@@ -412,6 +443,17 @@
                            "names"
                            (str/join ", " (map uri-str missing))
                            "- not found; if it is in another project, name that project"))
+             (doseq [[id {:keys [title url now]}] (changed-documents classified)]
+               (if now
+                 (socle/warn printers
+                             "Document changed since read:"
+                             (uri-str id)
+                             (str "« " title " »")
+                             "rests on" (uri-str url)
+                             "- compare again, then write its `:lu`:" now)
+                 (socle/warn printers
+                             "Can't read" (uri-str url)
+                             "- not compared for" (uri-str id))))
              (doseq [f missing] (errorln (uri-str f) "is not a file of the socle"))
              (doseq [f without-includes]
                (errorln "The file" (uri-str f) "of the socle has no line `// Inclut : ...`"))
@@ -482,6 +524,10 @@
                                ["cited, not in the socle" (str id " in " (str/join ", " cited-in))])
                              (review-findings reviewed)
                              (socle-opinions (:classified reviewed))
+                             (for [[id {:keys [title url now]}] (changed-documents (:classified
+                                                                                    reviewed))]
+                               [(if now "document changed since read" "document not readable")
+                                (str id " « " title " »: " url)])
                              (for [[id {:keys [title missing]}]
                                    (dead-proofs app-dir dir (:classified reviewed))]
                                ["proof of a socle requirement naming what does not exist"

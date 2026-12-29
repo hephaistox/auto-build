@@ -193,6 +193,38 @@
         (is (th/printed? printed :errorln "does not rebase"))
         (is (= "clash" (first (remote-log dir "main"))))))))
 
+(deftest pins-only-site-test
+  (let [path {:kind :site
+              :deploy "Deploy"}
+        {:keys [dir new]
+         :as app}
+        (consumer)
+        f (str (fs/path dir "bb.edn"))
+        tried (str (fs/path (th/temp-dir) "tried"))
+        pending? #(contains? (remote-branches dir) sut/pins-branch)]
+    (spit f
+          (pr-str (assoc-in (edn/read-string (slurp f))
+                   [:tasks 'local]
+                   (list 'shell "cp" "deps.edn" tried))))
+    (th/git dir "commit" "-q" "-am" "local")
+    (th/git dir "push" "-q" "origin" "main")
+    (testing "REQ-SHP-021 a site GitHub refuses is not tried, and does not wait for bb prod"
+      (is (= 1 (:exit (pins-only app path [(run-of sut/validation "failure")]))))
+      (is (not (fs/exists? tried)))
+      (is (not (pending?))))
+    (testing "REQ-SHP-021 validated, it is started here with the last versions, main untouched"
+      (let [{:keys [exit printed]} (pins-only app path green)]
+        (is (= 0 exit) @printed)
+        (is (str/includes? (slurp tried) new))
+        (is (= "local" (first (remote-log dir "main"))))
+        (is (pending?))
+        (is (th/printed? printed :normalln "bb prod"))))
+    (testing "REQ-SHP-021 bb prod puts it online, the commit not being in the clone"
+      (with-redefs [maintenance/pins-in-delivery (constantly [])]
+        (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success")))))))
+      (is (str/starts-with? (first (remote-log dir "main")) "Épinglages"))
+      (is (not (pending?))))))
+
 (deftest pins-only-check-test
   (testing "REQ-SHP-020 with --check, the tests run here before the push, which waits for them"
     (doseq [[command exit-expected] [["false" 1] ["true" 0]]]

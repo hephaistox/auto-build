@@ -786,6 +786,16 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
     priority must
 
   // avis : accord 2026-12-27 3a8e8f5c3a0f
+  REQ-MNT-037 "Document de référence changé signalé" : event-driven
+    depends-on REQ-MNT-016
+    source "socle:REQ-LIV-010 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/socle_registry.clj:changed-documents"
+    :: "La page de livraison fait foi et change sans que l'exigence qui la cite change : une preuve faite sur l'ancienne
+        page passait pour bonne. L'entrée du registre porte :document {:url :lu}. Un avertissement, sans échec, comme pour
+        une règle changée depuis sa lecture ; bb tidy le compte"
+    "Quand le contrôle des dépendances est lancé, auto-build doit signaler chaque entrée du registre dont le document de
+     référence a changé depuis sa lecture, avec l'empreinte à y écrire une fois la comparaison refaite."
+    priority must
+
   REQ-MNT-017 "Exigences du socle à classer refusées" : unwanted
     depends-on REQ-MNT-016
     source "socle:AC-911-02 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/socle_registry.clj:check"
@@ -1219,8 +1229,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
         commandes (monorepo:REQ-OTL-007). Le parcours est celui de la page de livraison du monorepo : un commit sur sa
         propre branche, contrôlé par GitHub, sans test sur le poste. Tout se fait dans une copie temporaire, gardée après
         un échec pour comprendre : le travail en cours n'est ni touché ni livré. Les fichiers partagés sont pris au
-        commit épinglé, pas dans le dossier voisin. Un site statique est refusé : arriver sur main le met en ligne
-        (REQ-SHP-011). --dry-run montre le commit sans rien pousser. L'environnement d'essai d'une application n'est pas
+        commit épinglé, pas dans le dossier voisin. Un site statique :
+        REQ-SHP-021. --dry-run montre le commit sans rien pousser. L'environnement d'essai d'une application n'est pas
         attendu"
     "Où le développeur demande les dernières versions seules, auto-build doit, à partir de la branche publiée et sans
      toucher aux fichiers ni aux branches du projet, réunir en un seul commit ses épinglages Hephaistox et ses fichiers
@@ -1245,6 +1255,17 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Où le développeur demande de tester les dernières versions seules, auto-build doit lancer bb gha dans la copie
      temporaire, et ne rien pousser s'il échoue."
     priority should
+
+  REQ-SHP-021 "Dernières versions d'un site statique essayées sur le poste" : state-driven
+    depends-on REQ-SHP-011, REQ-SHP-018
+    source "AC-013-17 ; auto-build#109 ; décision d'Anthony Caumond du 2026-12-29 ; code : src/auto_build/tasks/ship.clj:try-site!, src/auto_build/tasks/ship.clj:to-put-online"
+    :: "Arriver sur main met un site en ligne : son environnement d'essai est le poste. Il est lancé depuis la copie
+        temporaire, le clone n'ayant pas ce commit ; bb prod le met ensuite en ligne si le clone n'a rien à livrer
+        lui-même. Un commit refusé par GitHub ne garde pas sa branche : elle passerait pour un commit à mettre en ligne"
+    "Tant que le projet est un site statique, auto-build doit, une fois ses dernières versions validées sur leur branche,
+     lancer le site sur le poste avec elles sans bouger main, et n'avancer main sur ce même commit qu'à la commande de
+     mise en production."
+    priority must
 
   REQ-SHP-014 "Livraison hors du chantier" : event-driven
     depends-on REQ-SHP-001, REQ-DEV-011
@@ -1340,8 +1361,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
     :: "Un site statique n'a pas d'environnement d'essai en ligne : c'est sur le poste qu'on l'essaie. Arriver sur main le
         met en ligne, le commit validé attend donc l'accord sur sa branche ship/. bb la lance bb local,
         bb prod avance main. Si main a bougé entre-temps, la version essayée n'est plus celle qui partirait :
-        elle est à livrer et à essayer de nouveau. Les mises à jour automatiques et la propagation d'une bibliothèque
-        arrivent toujours sur main une fois validées, sans essai"
+        elle est à livrer et à essayer de nouveau. Les mises à jour automatiques arrivent
+        sur main une fois validées, sans essai ; la propagation d'une bibliothèque passe par l'essai (REQ-SHP-021)"
     "Tant que le projet est un site statique, auto-build doit, une fois le commit livré validé sur sa branche, lancer le
      site sur le poste sans bouger main, et n'avancer main sur ce même commit qu'à la commande de mise en production."
     priority must
