@@ -212,6 +212,14 @@
       (is (= 1 (:exit (pins-only app path [(run-of sut/validation "failure")]))))
       (is (not (fs/exists? tried)))
       (is (not (pending?))))
+    (testing "REQ-SHP-021 one that can't be started here does not wait for bb prod either"
+      (fs/create-dirs tried)
+      (fs/create-dirs (fs/path tried "deps.edn"))
+      (let [{:keys [exit printed]} (pins-only app path green)]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "could not be tried here")))
+      (is (not (pending?)))
+      (fs/delete-tree tried))
     (testing "REQ-SHP-021 validated, it is started here with the last versions, main untouched"
       (let [{:keys [exit printed]} (pins-only app path green)]
         (is (= 0 exit) @printed)
@@ -298,7 +306,15 @@
     (testing "REQ-SHP-011 once agreed, main moves to the commit tried, and its branch is deleted"
       (is (= 0 (:exit (run-task sut/promote dir path (conj green (run-of "Deploy" "success"))))))
       (is (= ["Concert" "tasks" "init"] (remote-log dir "main")))
-      (is (= #{"main" "la"} (remote-branches dir))))))
+      (is (= #{"main" "la"} (remote-branches dir))))
+    (testing "REQ-SHP-011 one that could not be tried is not delivered, and how to try it is told"
+      (spit (str (fs/path dir "bb.edn"))
+            (pr-str {:tasks {'bp '(shell "true")
+                             'local '(shell "false")}}))
+      (th/git dir "commit" "-q" "-am" "broken")
+      (let [{:keys [exit printed]} (ship dir path green "--keep")]
+        (is (= 1 exit))
+        (is (th/printed? printed :errorln "try it by `bb local`"))))))
 
 (deftest secret-test
   (testing

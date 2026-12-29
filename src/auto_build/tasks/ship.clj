@@ -652,8 +652,8 @@
 (def pins-branch "The branch proposing the last versions alone." "ship/pins")
 
 (defn- try-site!
-  "[[validate!]] for the site in `w`, then starts it on the computer. When GitHub refuses `sha`, its branch is deleted: left
-  there, it would pass for a commit waiting for `bb prod`."
+  "[[validate!]] for the site in `w`, then starts it on the computer. When GitHub refuses `sha`, or when it can't be tried,
+  its branch is deleted: left there, it would pass for a commit tried, waiting for `bb prod`."
   [{:keys [normalln subtitle]
     :as printers}
    w
@@ -663,10 +663,11 @@
   (try
     (validate! printers w sha proposal)
     (when (seq pushed) (wait-pins! printers w pushed))
+    (let [task (local-task w)]
+      (subtitle "On this computer: bb" task)
+      (when-not (and (install-npm! w) (run-bb w task))
+        (stop! "It could not be tried here, its commit is taken back: run the same command again")))
     (catch clojure.lang.ExceptionInfo e (git w "push" "-q" "origin" "--delete" branch) (throw e)))
-  (let [task (local-task w)]
-    (subtitle "On this computer: bb" task)
-    (when-not (and (install-npm! w) (run-bb w task)) (stop! "It can't be tried here")))
   (normalln "Validated, not online yet: once tried and agreed, `bb prod`"))
 
 (defn follow!
@@ -1024,7 +1025,10 @@
                             "`bb prod`")
                   (let [task (local-task dir)]
                     (subtitle "On this computer: bb" task)
-                    (run-bb dir task))))
+                    (when-not (run-bb dir task)
+                      (stop! "Validated, but it could not be tried here: try it by"
+                             (str "`bb " task "`,")
+                             "then, once agreed, `bb prod`")))))
       :library
       (normalln
        "main has it, a release candidate: `bb propagate` in the monorepo has it tried, then `bb prod <version>` tags it")
