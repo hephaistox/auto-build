@@ -116,7 +116,7 @@
       (is (= ["b"] (keys (build-shadow/builds-of-target {} dir :browser-test))))))
   (testing
     "REQ-QUA-007 The node-test builds are compiled in release mode, then each is run with node"
-    (is (= ["npx" "shadow-cljs" "release" "t:u" "--config-merge" "'{:autorun false}'"]
+    (is (= ["npx" "shadow-cljs" "release" "t" "u" "--config-merge" "'{:autorun false}'"]
            (cljs-node-test/release-cmd ["t" "u"])))
     (let [dir (project {"out/t.js" "process.exit(0)"})
           cmds (atom [])]
@@ -149,7 +149,7 @@
                                               "."
                                               {:valid-args ["b" "c"]}
                                               nil))
-      (is (= [["npx" "shadow-cljs" "watch" "b:c"]] @cmds)))))
+      (is (= [["npx" "shadow-cljs" "watch" "b" "c"]] @cmds)))))
 
 (deftest bp-test
   (testing

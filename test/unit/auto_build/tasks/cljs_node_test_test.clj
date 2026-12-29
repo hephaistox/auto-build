@@ -6,7 +6,10 @@
 (deftest release-cmd-test
   (is (= ["npx" "shadow-cljs" "release" "ltest" "--config-merge" "'{:autorun false}'"]
          (sut/release-cmd ["ltest"]))
-      "Tests are not autorun: shadow-cljs would exit with 0 even if they fail"))
+      "Tests are not autorun: shadow-cljs would exit with 0 even if they fail")
+  (is (= ["npx" "shadow-cljs" "release" "ltest" "prop-test" "--config-merge" "'{:autorun false}'"]
+         (sut/release-cmd ["ltest" "prop-test"]))
+      "Several builds: one argument each"))
 
 (deftest run-cmd-test
   (is (= ["node" "tmp/ltest.js"]

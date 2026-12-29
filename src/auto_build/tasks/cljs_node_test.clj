@@ -17,7 +17,7 @@
   as shadow-cljs exits with 0 even when the tests it autoruns fail. The option is quoted for the command
   tokenizer and keeps its space, so that npx quotes it in turn for the shell it runs shadow-cljs in."
   [aliases]
-  ["npx" "shadow-cljs" "release" (str/join ":" aliases) "--config-merge" "'{:autorun false}'"])
+  (into ["npx" "shadow-cljs" "release"] (concat aliases ["--config-merge" "'{:autorun false}'"])))
 
 (defn run-cmd
   "Runs the compiled tests of a build: node exits with a non zero code when a test fails."

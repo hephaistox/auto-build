@@ -12,6 +12,11 @@
 ; *** Task code
 ; ********************************************************************************
 
+(defn watch-cmd
+  "Watches the test builds `aliases`, each one an argument of shadow-cljs."
+  [aliases]
+  (into ["npx" "shadow-cljs" "watch"] aliases))
+
 (defn cljs-browser-test*
   "Watches the browser test builds of `valid-args` with shadow-cljs, their tests being run in the browser."
   [{:keys [uri-str]
@@ -29,7 +34,7 @@
                             app-dir
                             ;; A watch never ends: its output is always shown, `-v` adds the command
                             (or verbose 1)
-                            (->> ["npx" "shadow-cljs" "watch" (str/join ":" aliases)]
+                            (->> (watch-cmd aliases)
                                  (build-chantier/shadow-cmd app-dir)
                                  build-chantier/tokenizable)
                             (str "Watch cljs test of aliases " text-aliases)
