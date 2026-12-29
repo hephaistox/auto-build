@@ -618,16 +618,41 @@
              (str/join "\n"))))
 
 (def ^:private pending-cli-opts
-  (concat build-cli-opts/help-options
-          build-cli-opts/verbose-options
-          [["-m" "--markdown" "Print the list as markdown, nothing else"]]))
+  (concat
+   build-cli-opts/help-options
+   build-cli-opts/verbose-options
+   [["-m" "--markdown" "Print the list as markdown, nothing else"]
+    ["-o" "--opinions FILE" "Write the opinions of a review, given by `bb decisions --apply`"]]))
+
+(defn- write-opinions!
+  "Writes in the project `app-dir` the opinions of the edn `file` (`auto-build.tasks.opinions`). Returns an exit code."
+  [{:keys [errorln uri-str]
+    :as printers}
+   app-dir
+   file]
+  (let [tmp (fs/create-temp-dir)]
+    (try (let [opinions (edn/read-string (slurp file))]
+           (if-let [dir (or (:socle opinions) (:dir (socle/clone! socle/socle-url tmp app-dir)))]
+             ;; it reads this namespace, and only this option needs it
+             ((requiring-resolve 'auto-build.tasks.opinions/write!) printers app-dir dir opinions)
+             (do (errorln "Can't read" (uri-str socle/socle-url)) build-exit-codes/general-errors)))
+         (catch java.io.FileNotFoundException _
+           (errorln "No file" (uri-str file))
+           build-exit-codes/general-errors)
+         (finally (fs/delete-tree tmp)))))
 
 (defn pending
-  "Task listing the requirements of the socle the project has to classify, with their text. Returns an exit code."
-  [{:keys [errorln normalln title uri-str]} app-dir current-task]
+  "Task listing the requirements of the socle the project has to classify, with their text; with
+  `--opinions <file>`, it writes the opinions of a review instead. Returns an exit code."
+  [{:keys [errorln normalln title uri-str]
+    :as printers}
+   app-dir
+   current-task]
   (let [cli-opts (build-cli-opts/parse-cli-args pending-cli-opts)
-        markdown? (get-in cli-opts [:options :markdown])]
+        {:keys [markdown opinions]} (:options cli-opts)
+        markdown? markdown]
     (or (build-cli-opts/enter cli-opts current-task)
+        (when opinions (write-opinions! printers app-dir opinions))
         (if-let [registry (read-registry app-dir)]
           (let [tmp (fs/create-temp-dir)]
             (try (if-let [{:keys [dir]} (socle/clone! socle/socle-url tmp app-dir)]

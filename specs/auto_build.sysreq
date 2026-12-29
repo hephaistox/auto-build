@@ -971,12 +971,23 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         qui dit qui l'a décidée, ou quand ; celle qui écarte une règle du socle est jugée avec cette règle, et les
         politiques de l'organisation (organisation.prd du socle) par les règles qui en découlent. Changer la preuve d'une
         exigence tenue qui donne sa raison ne périme pas l'avis. Une exigence du socle modifiée depuis sa lecture est
-        d'abord à relire (REQ-MNT-024). Les avis sont écrits par bb decisions --apply, dans le monorepo. Seule la
+        d'abord à relire (REQ-MNT-024). Les avis sont écrits par REQ-MNT-038. Seule la
         vérification du dépôt échoue : ni la livraison ni la chaîne n'attendent un avis"
     "Si une exigence du socle classée par le projet, ou un choix écrit dans ses specs, n'a pas d'avis, a changé depuis son
      avis ou est refusé, alors la vérification du dépôt doit l'afficher, un refus avec son commentaire, et terminer avec
      le code 1."
     priority should
+
+  REQ-MNT-038 "Avis d'une relecture écrits par le projet" : event-driven
+    depends-on REQ-MNT-034
+    source "monorepo:REQ-OTL-007 ; hephaistox/monorepo#32 ; code : src/auto_build/tasks/opinions.clj, src/auto_build/tasks/socle_registry.clj:pending"
+    :: "Le monorepo réunit les avis d'une relecture, mais n'écrit pas dans les projets : il donne un fichier à la commande
+        bb socle de chacun, qui sait où va un avis. Un avis donné sur un autre texte n'en est pas un ; les autres s'écrivent
+        quand même. Rien n'est commité : chaque projet se livre par sa chaîne"
+    "Quand on donne un fichier d'avis à la commande des exigences du socle, auto-build doit écrire chacun à côté de ce qu'il
+     juge, dans le registre ou au-dessus de la décision, sans rien changer d'autre, sauf si le texte a changé depuis la
+     lecture : il le laisse tel quel, le nomme et termine avec le code 1."
+    priority must
 
   REQ-MNT-023 "Dépendances livrées utilisées" : unwanted
     source "AC-022-09 ; socle:REQ-CHD-003, socle:REQ-LIV-003, socle:REQ-DPT-003 ; code : src/auto_build/tasks/deps_used.clj"

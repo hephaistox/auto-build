@@ -5,8 +5,8 @@
   `// avis : accord 2026-12-26 0123456789ab — comment`
 
   The hexadecimal is the fingerprint of the choice judged, opinions left out: once the choice changes, the opinion no
-  longer holds. `bb decisions`, in the monorepo, writes the opinions,
-  and reads the specs with the functions here: what it writes and what is checked have the same fingerprints."
+  longer holds. `bb decisions`, in the monorepo, reads the specs with the functions here, and `auto-build.tasks.opinions`
+  writes the opinions: what is judged, written and checked have the same fingerprints."
   (:require
    [auto-build.tasks.socle-registry :as registry]
    [babashka.fs                     :as fs]
@@ -132,23 +132,46 @@
                         :lu lu}
                  comment (assoc :commentaire comment))}))))
 
+(defn decisions
+  "The elements of the spec `file`, whose text is `text`, in order, with what tells one apart in a review:
+  `{:id :start :kind :name :title :n :text :fingerprint}` each. `:n` tells apart those of the same kind and name, and
+  `:id` stays the same when the text changes."
+  [file text]
+  (let [ext (fs/extension file)]
+    (first
+     (reduce (fn [[found seen]
+                  {:keys [start kind nom titre]
+                   :as heading}]
+               (let [block (element-text ext text heading)
+                     n (get seen [kind nom] 0)]
+                 [(conj found
+                        {:id (registry/fingerprint (pr-str [file kind nom n]))
+                         :start start
+                         :kind kind
+                         :name nom
+                         :title titre
+                         :n n
+                         :text block
+                         :fingerprint (registry/fingerprint block)})
+                  (update seen [kind nom] (fnil inc 0))]))
+             [[] {}]
+             (headings ext text)))))
+
 (defn read-choices
   "The choices of the spec `file`, whose text is `text`, in order: `{:file :name :title :fingerprint :opinion}` each. A
   requirement of `judged`, setting a rule of the socle aside, is judged with that rule: it is not one."
   [file text judged]
-  (let [ext (fs/extension file)]
-    (for [{:keys [start kind nom titre]
-           :as heading}
-          (headings ext text)
-          :let [block (element-text ext text heading)]
-          :when (and (choice? kind block) (not (contains? judged nom)))]
-      {:file file
-       :name nom
-       :title titre
-       :fingerprint (registry/fingerprint block)
-       :opinion (some-> (opinion-above text start)
-                        :avis
-                        (update :verdict keyword))})))
+  (for [{:keys [start kind name title fingerprint]
+         block :text}
+        (decisions file text)
+        :when (and (choice? kind block) (not (contains? judged name)))]
+    {:file file
+     :name name
+     :title title
+     :fingerprint fingerprint
+     :opinion (some-> (opinion-above text start)
+                      :avis
+                      (update :verdict keyword))}))
 
 (def policies
   "The policies of the organisation, in the socle: each is judged by the rules of the socle coming from it."
