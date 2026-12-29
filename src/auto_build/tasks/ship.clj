@@ -80,9 +80,51 @@
     (when-not ok? (stop! "git" (str/join " " args) "failed:" err))
     out))
 
+(defn quota-reset
+  "When the quota of GitHub is given back, in epoch seconds, from the headers of an `answer` of its API; `nil` when some of
+  it is left, or it is not told. `gh api rate_limit` does not do: it was seen telling a full quota while all was refused."
+  [answer]
+  (let [header #(some-> (re-find (re-pattern (str "(?im)^" % ":\\s*(\\d+)")) (str answer))
+                        second
+                        parse-long)]
+    (when (= 0 (header "x-ratelimit-remaining")) (header "x-ratelimit-reset"))))
+
+(defn- quota-wait-s
+  "How many seconds to wait for the quota of GitHub: its requests and its GraphQL questions have one each. A minute when
+  no time is told: GitHub also slows down who asks too fast."
+  [dir now-s]
+  (let [resets (keep #(quota-reset (:out (apply sh dir "gh" "api" "-i" %)))
+                     [["user"] ["graphql" "-f" "query={viewer{login}}"]])]
+    (if (seq resets)
+      ;; a bit later: the clocks may differ
+      (max 5 (+ 5 (- (apply max resets) now-s)))
+      60)))
+
+(defn wait-s! "Waits `n` seconds." [n] (Thread/sleep (* 1000 n)))
+
+(defn gh
+  "[[sh]] for `gh` and its `args`. When GitHub refuses because its quota is used up, a delivery under way does not fail: it
+  tells until when, waits, and asks again, 3 times at most. What was refused was not done."
+  [dir & args]
+  (loop [n 0]
+    (let [{:keys [ok? out err]
+           :as answer}
+          (apply sh dir "gh" args)]
+      (if (or ok? (= 3 n) (not (re-find #"(?i)rate limit" (str out "\n" err))))
+        answer
+        (let [now-s (quot (System/currentTimeMillis) 1000)
+              s (quota-wait-s dir now-s)]
+          (println (str "    The quota of GitHub is used up, waiting until "
+                        (.format (java.time.format.DateTimeFormatter/ofPattern "HH:mm:ss")
+                                 (.atZone (java.time.Instant/ofEpochSecond (+ now-s s))
+                                          (java.time.ZoneId/systemDefault)))))
+          (flush)
+          (wait-s! s)
+          (recur (inc n)))))))
+
 (defn- gh!
   [dir & args]
-  (let [{:keys [ok? out err]} (apply sh dir "gh" args)]
+  (let [{:keys [ok? out err]} (apply gh dir args)]
     (when-not ok? (stop! "gh" (str/join " " args) "failed:" err))
     out))
 
@@ -267,7 +309,7 @@
                      (do (Thread/sleep (quot pause-ms 3)) (recur (inc n))))))
           url (gh! dir "run" "view" (str id) "--json" "url" "-q" ".url")]
       (normalln "Following" url)
-      (when-not (:ok? (sh dir "gh" "run" "watch" (str id) "--exit-status" "--interval" "15"))
+      (when-not (:ok? (gh dir "run" "watch" (str id) "--exit-status" "--interval" "15"))
         (stop! workflow "failed:" url))
       (normalln workflow "succeeded"))))
 

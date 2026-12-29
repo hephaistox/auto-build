@@ -1389,6 +1389,16 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Si GitHub refuse d'avancer la branche principale sur un commit validé alors qu'elle n'a pas bougé, alors auto-build
      doit afficher la réponse de GitHub et terminer avec le code 1, sans valider de nouveau."
     priority should
+
+  REQ-SHP-022 "Quota de GitHub attendu pendant une livraison" : unwanted
+    depends-on REQ-SHP-003
+    source "AC-013-03 ; monorepo#38 ; code : src/auto_build/tasks/ship.clj:gh"
+    :: "GitHub compte ensemble les demandes de tous les programmes d'un compte : un autre peut épuiser le quota pendant une
+        livraison, qui échouait alors à moitié faite (2026-12-29). Il est rendu en une heure au plus, et une demande refusée
+        n'a rien fait : la refaire est sans risque. L'heure de retour se lit dans la réponse d'une vraie demande"
+    "Si GitHub refuse une demande de bb la ou de bb prod parce que son quota est épuisé, alors auto-build doit dire jusqu'à
+     quelle heure il attend, puis refaire la demande, trois fois au plus."
+    priority should
 }
 
 // -----------------------------------------------------------------------------

@@ -141,6 +141,61 @@
   (testing "REQ-SHP-003 a branch that has a pull request already keeps its name"
     (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
+(deftest quota-test
+  (let [headers (fn [left reset]
+                  (str "HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: "
+                       left
+                       "\r\nX-Ratelimit-Reset: "
+                       reset
+                       "\r\n\r\n{}"))
+        refused {:ok? false
+                 :out ""
+                 :err "HTTP 403: API rate limit exceeded for user ID 1"}
+        done {:ok? true
+              :out "[]"
+              :err ""}
+        ;; `gh` answering `answers` one after the other, the last one from then on, its quota back in 100 s
+        ask (fn [answers]
+              (let [left (atom answers)
+                    waits (atom [])
+                    calls (atom 0)
+                    reset (+ 100 (quot (System/currentTimeMillis) 1000))]
+                (with-redefs [sut/wait-s! #(swap! waits conj %)
+                              sut/sh (fn [_ _ & args]
+                                       (if (= ["api" "-i"] (take 2 args))
+                                         {:ok? false
+                                          :out (headers (if (= "user" (last args)) 0 12) reset)
+                                          :err ""}
+                                         (let [[a & more] @left]
+                                           (swap! calls inc)
+                                           (when more (reset! left more))
+                                           a)))]
+                  (let [answer (atom nil)
+                        text (with-out-str (reset! answer (sut/gh "." "run" "list")))]
+                    {:answer @answer
+                     :text text
+                     :waits @waits
+                     :calls @calls}))))]
+    (testing "REQ-SHP-022 the time is read in a true answer, when nothing is left"
+      (is (= 1798530379 (sut/quota-reset (headers 0 1798530379))))
+      (is (nil? (sut/quota-reset (headers 12 1798530379))))
+      (is (nil? (sut/quota-reset ""))))
+    (testing "REQ-SHP-022 the delivery waits for the quota, tells it, then goes on"
+      (let [{:keys [answer text waits calls]} (ask [refused done])]
+        (is (= done answer))
+        (is (= 2 calls))
+        (is (= 1 (count waits)))
+        (is (<= 100 (first waits) 106))
+        (is (str/includes? text "waiting until"))))
+    (testing "REQ-SHP-022 it does not wait for ever, nor for another refusal"
+      (let [{:keys [answer waits]} (ask [refused])]
+        (is (= refused answer))
+        (is (= 3 (count waits))))
+      (let [other {:ok? false
+                   :out ""
+                   :err "HTTP 404"}]
+        (is (= [other []] ((juxt :answer :waits) (ask [other]))))))))
+
 (deftest ship-test
   (let [la (fn [facts & args] (apply told sut/ship {:kind :tool} facts green args))
         proposal "aaaaaaa1:refs/heads/ship/m"
