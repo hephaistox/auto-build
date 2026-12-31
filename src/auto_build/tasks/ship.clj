@@ -29,6 +29,7 @@
    [auto-build.project.chantier  :as chantier]
    [auto-build.tasks.copy        :as build-copy]
    [auto-build.tasks.deploy      :as build-deploy]
+   [auto-build.tasks.issues      :as issues]
    [auto-build.tasks.maintenance :as maintenance]
    [auto-build.tasks.repo-state  :as repo-state]
    [auto-build.tasks.secrets     :as secrets]
@@ -127,6 +128,16 @@
           (flush)
           (wait-s! s)
           (recur (inc n)))))))
+
+(defn issues-work
+  "What the commits of `range` in `dir` say of issues, see [[issues/work]]."
+  [dir range]
+  (issues/work (partial sh dir "git") range))
+
+(defn update-issues!
+  "Shows on GitHub where the `issues` are, see [[issues/update!]]."
+  [printers dir issues]
+  (issues/update! printers (partial gh dir) issues))
 
 (defn- gh!
   [dir & args]
@@ -830,7 +841,8 @@
   (when-not (promoted? kind) (stop! "Nothing to promote without a version"))
   ;; a branch gone from GitHub proposes nothing any more
   (git! dir "fetch" "-q" "--prune" "origin")
-  (let [sha (git! dir "rev-parse" "origin/la")]
+  (let [sha (git! dir "rev-parse" "origin/la")
+        issues (issues-work dir "origin/main..origin/la")]
     (if (= sha (git! dir "rev-parse" "origin/main"))
       (let [resumed? (resume-deploy! printers dir sha deploy)]
         (when-not resumed? (normalln "main is already on" (subs sha 0 7)))
@@ -839,7 +851,8 @@
           (switch-off-la! printers dir la sha)))
       (do (wait-checks! printers dir {:sha sha} checks (on-missing printers dir "la"))
           (dispatch! printers dir (workflow-file dir deploy) "la" {})
-          (when la (switch-off-la! printers dir la sha))))))
+          (when la (switch-off-la! printers dir la sha))
+          (update-issues! printers dir issues)))))
 
 (defn- consumers-ready!
   "Ends the command unless every consumer of the library of this `release` has the commit `sha`, validated, on its main."
@@ -942,7 +955,9 @@
         base (str "origin/" target)
         current (git! dir "branch" "--show-current")
         ;; every commit the work had, before it is rebased and gathered
-        work (atom #{})]
+        work (atom #{})
+        ;; those its commits cite, before they are gathered in one
+        issues (atom {})]
     (when (str/blank? current) (stop! "Not on a branch"))
     (when (seq (lines (git! dir "status" "--porcelain")))
       (stop! "Some changes are not committed: commit them, or put them aside, then run it again"))
@@ -962,6 +977,7 @@
         (rebase! dir base)
         (when (empty? (lines (git! dir "rev-list" (str base "..HEAD"))))
           (stop! "No commit to deliver: the work is behind" base))
+        (swap! issues merge (issues-work dir (str base "..HEAD")))
         (subtitle "Fast tests: bb bp")
         (let [;; it only warns: read during the tests, not to wait for it
               checked (future (sh dir
@@ -972,6 +988,9 @@
           (warn-socle! printers @checked))
         (let [sha (gather! dir base message keep? impose?)]
           (subtitle "Commit" (subs sha 0 7) "-" (git! dir "log" "-1" "--format=%s"))
+          ;; `Closes` may only be in the message given
+          (swap! issues merge (issues-work dir (str base "..HEAD")))
+          (update-issues! printers dir @issues)
           (let [branch (proposal-branch current
                                         target
                                         (or message (git! dir "log" "-1" "--format=%s"))
@@ -988,6 +1007,8 @@
               (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
               (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
     (back-on-target! printers dir current target)
+    ;; those GitHub closed as the commit arrived
+    (update-issues! printers dir @issues)
     (case kind
       :site (if (= (git! dir "rev-parse" base) (git! dir "rev-parse" "origin/main"))
               (normalln

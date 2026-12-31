@@ -1421,6 +1421,19 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Si GitHub refuse une demande de bb la ou de bb prod parce que son quota est épuisé, alors auto-build doit dire jusqu'à
      quelle heure il attend, puis refaire la demande, trois fois au plus."
     priority should
+
+  REQ-SHP-024 "Issues démarrées et en livraison visibles" : event-driven
+    depends-on REQ-SHP-001
+    source "AC-013-19 ; auto-build#116 ; décision d'Anthony Caumond du 2026-12-31 ; code : src/auto_build/tasks/issues.clj"
+    :: "Dans les projets GitHub, rien ne disait quelle issue est démarrée, ni laquelle est traitée sans être livrée. Le label
+        et le statut disent la même chose : « en cours », puis « livraison en cours ». Une issue ne revient pas en arrière, et
+        celle mise de côté (« en attente », « gelé », « bloquant ») n'est pas démarrée parce qu'on la cite. Fait depuis le
+        poste, avec la connexion à GitHub qui s'y trouve déjà : le jeton d'un workflow ne change pas le projet d'une
+        organisation, et un de plus serait à garder. Un dépôt sans ces labels, un projet sans ces statuts, reste tel quel"
+    "Quand un travail est livré ou mis en production depuis le poste, auto-build doit donner à chaque issue que ses commits
+     citent entre parenthèses dans leur titre le label et le statut « en cours », ou « livraison en cours » s'ils la terminent, les retirer d'une issue
+     fermée, et afficher ce qui l'en a empêché sans terminer en échec."
+    priority should
 }
 
 // -----------------------------------------------------------------------------
