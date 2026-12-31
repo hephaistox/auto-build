@@ -1147,11 +1147,24 @@ requirements "Publication d'une version" scoped-to Publication {
         attend (owner/name, une application comme une bibliothèque), le monorepo compris, et :not-awaited, s'il y en a,
         les autres, chacun avec sa raison : un projet mis de côté, par exemple. Un dépôt privé est attendu comme les autres : tant que le jeton
         de la chaîne ne peut pas le lire, la version est refusée. Un consommateur est un dépôt de
-        l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne ne voit que les dépôts publics, le
-        développeur les voit tous avec bb tidy"
+        l'organisation dont un bb.edn ou un deps.edn épingle la bibliothèque ; la chaîne voit les dépôts privés avec un
+        jeton à part (REQ-PUB-014), le développeur les voit tous avec bb tidy"
     "Si un dépôt de l'organisation épingle la bibliothèque sans être déclaré, si un consommateur est déclaré deux fois,
      sous une forme illisible ou avec une autre branche que main, si un consommateur attendu ne peut pas être lu, ou si un consommateur non attendu n'a pas de raison, alors auto-build doit le signaler à
      la vérification du dépôt et refuser de publier une version en nommant la cause."
+    priority must
+
+  REQ-PUB-014 "Consommateurs privés lus avec un jeton en lecture seule" : event-driven
+    depends-on REQ-PUB-012, REQ-PUB-013
+    source "AC-012-11 ; AC-012-10 ; socle:REQ-CHD-016 ; code : .github/workflows/release.yml"
+    :: "Le jeton d'un workflow n'ouvre que son dépôt : un consommateur privé y paraissait illisible, et la version refusée
+        (publication de 2026.12.2, le 2026-12-31). CONSUMERS_TOKEN est un secret, le même pour toutes les bibliothèques : un
+        jeton GitHub limité à l'organisation, en lecture seule sur Contents, Actions, Issues et Pull requests. Sans lui,
+        le jeton du workflow est pris : une bibliothèque sans consommateur privé se publie quand même, une autre est
+        refusée (REQ-PUB-013). Un jeton expiré ne lit rien : la version est refusée aussi. Vérifiée par
+        ci-test/release-test ; les droits du jeton, réglés sur GitHub, à la relecture"
+    "Quand la chaîne publie une version, auto-build doit lire GitHub avec le secret CONSUMERS_TOKEN, ou avec le jeton du
+     workflow s'il n'existe pas, et pousser le tag avec le jeton du workflow."
     priority must
 }
 

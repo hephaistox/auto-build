@@ -77,8 +77,10 @@ jobs:
             sleep $((attempt * 30))
           done
       - name: Publish the version
+        # The token of the workflow opens this repository only: the private consumers are read with CONSUMERS_TOKEN, a
+        # read-only one (auto-build:REQ-PUB-014). The tag is pushed with the token of the workflow, kept by the checkout
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CONSUMERS_TOKEN || github.token }}
           TAG: ${{ inputs.tag }}
           MESSAGE: ${{ inputs.message }}
         run: |

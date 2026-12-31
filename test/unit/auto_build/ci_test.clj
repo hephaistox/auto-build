@@ -401,7 +401,12 @@
     (testing "REQ-PUB-010 nothing is tested again: the commit was on its way to main"
       (is (not-any? #(str/includes? wf %) ["vulnerabilities.yml" "bb deps-used"])))
     (testing "REQ-DOC-010 the documentation is online since the commit reached main"
-      (is (not (str/includes? wf "docs.yml"))))))
+      (is (not (str/includes? wf "docs.yml"))))
+    (testing
+      "REQ-PUB-014 the private consumers are read with a token of their own, that pushes nothing"
+      (is (includes-all? wf ["GH_TOKEN: ${{ secrets.CONSUMERS_TOKEN || github.token }}"]))
+      (is (= 1 (count (re-seq #"secrets\." wf))))
+      (is (not (re-find #"(?m)^\s+token:" wf))))))
 
 (deftest cooldown-workflows-test
   (testing "REQ-MNT-022 Dependabot and the weekly upgrade wait 7 days, a security fix does not"
