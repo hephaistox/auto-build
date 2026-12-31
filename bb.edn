@@ -56,7 +56,7 @@
                     exit)}
   deps
   {:doc
-   "Upgrade dependencies: hephaistox pins on their main, clojure ones and tools published since 7 days (at once with --security), shadow-cljs npm on its jar"
+   "Upgrade dependencies: hephaistox pins, clojure, tools published for 7 days (at once with --security)"
    :requires [[auto-build.tasks.maintenance :as maintenance]
               [auto-build.echo :refer [level1-header]]]
    :task (-> (maintenance/upgrade level1-header
@@ -77,7 +77,7 @@
                        exit)}
   docs
   {:doc
-   "Publish the documentation of a commit, the only one online; run by the Documentation workflow each time main moves"
+   "Publish the documentation of a commit; run by the workflow « Documentation » each time main moves"
    :requires [[auto-build.tasks.docs :as build-docs] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-docs/docs level1-header "." (current-task) "gh-pages" ":codox:for-clj-repl")
              exit)}
@@ -126,14 +126,13 @@
   test {:doc "Fast tests: the Clojure ones"
         :task (shell "bb bb-test")}
   test-long
-  {:doc
-   "Run the long tests, on a real git: on main and once a week, by the workflow « Long tests », holding nothing back"
+  {:doc "Run the long tests, on a real git: on main and once a week, by the workflow « Long tests »"
    :requires [[auto-build.tasks.bb-test :as build-bb-test] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-bb-test/bb-test level1-header "." (assoc test-dirs :long-only? true))
              exit)}
   tidy
   {:doc
-   "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green, the socle followed"
+   "Check the work is over: nothing uncommitted, unpushed, no stray branch, issue or PR, the chain green"
    :requires [[auto-build.tasks.tidy :as build-tidy] [auto-build.echo :refer [level1-header]]]
    :task (-> (build-tidy/tidy level1-header "." "main" ["gh-pages"] release-consumers)
              exit)}
