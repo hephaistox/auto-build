@@ -3,9 +3,11 @@
   GitHub. Read by `auto-build.tasks.tidy`, for a work to be over, and by `auto-build.tasks.deploy`, for a version
   to be published."
   (:require
+   [babashka.fs      :as fs]
    [babashka.process :as p]
    [cheshire.core    :as json]
-   [clojure.string   :as str]))
+   [clojure.string   :as str])
+  (:import (java.time Duration Instant)))
 
 (def ok-conclusions
   "A run that ended so is not a failure: a job left out by its condition is skipped."
@@ -119,7 +121,8 @@
                       "run"
                       "list" "--limit"
                       "100" "--json"
-                      "databaseId,workflowName,status,conclusion,createdAt" selection))
+                      "databaseId,workflowName,status,conclusion,createdAt,updatedAt,headBranch"
+                      selection))
         head (some-> (out-lines app-dir "git" "ls-remote" "origin" (str "refs/heads/" integration))
                      first
                      (str/split #"\t")
@@ -182,3 +185,72 @@
                (update :runs (partial remove #(= vulnerabilities-workflow (get % "workflowName"))))
                (update :issues (partial filter blocking?)))
            kept)))
+
+(defn followers
+  "The workflows that GitHub starts once another one is over, `workflow_run`, read in the `texts` of their files:
+  `{name #{the names of those they follow}}`."
+  [texts]
+  (let [plain #(str/replace (str/trim %) #"^['\"]|['\"]$" "")]
+    (into {}
+          (for
+            [text texts
+             :let
+             [name (second (re-find #"(?m)^name:[ \t]*(.+)$" text))
+              ;; on one line, `[A, B]`, or one by line, `- A`
+              [_ inline by-line]
+              (re-find
+               #"(?m)^\s+workflow_run:\s*\n\s+workflows:[ \t]*(?:\[([^\]]*)\]|((?:\s*\n\s+- .+)+))"
+               text)
+              followed (cond
+                         inline (str/split inline #",")
+                         by-line (map second (re-seq #"(?m)^\s+- (.+)$" by-line)))]
+             :when (and name (seq followed))]
+            [(plain name) (into #{} (map plain) followed)]))))
+
+(defn read-followers
+  "The [[followers]] of the workflows of `app-dir`."
+  [app-dir]
+  (followers (map (comp slurp str) (fs/glob app-dir ".github/workflows/*.{yml,yaml}"))))
+
+(def start-delay
+  "How long GitHub is given to start a workflow following another one: past it, it is not to come."
+  (Duration/ofMinutes 2))
+
+(defn to-start
+  "The workflows of `followers` about to start on `integration` at `now`, an instant: one they follow has just ended there
+  among the `runs`, and they did not start since. Nothing runs then, though all is not over."
+  [followers runs integration now]
+  (let [instant #(some-> %
+                         Instant/parse)
+        runs (filter #(= integration (get % "headBranch")) runs)
+        last-of (last-runs runs)]
+    (for [[follower followed] (sort-by key followers)
+          :let [ended (->> (vals (select-keys last-of followed))
+                           (filter #(= "completed" (get % "status")))
+                           (keep #(instant (get % "updatedAt")))
+                           sort
+                           last)
+                started (instant (get-in last-of [follower "createdAt"]))]
+          :when (and ended
+                     (or (nil? started) (.isBefore ^Instant started ended))
+                     (.isBefore ^Instant now (.plus ^Instant ended ^Duration start-delay)))]
+      follower)))
+
+(defn version-progress
+  "What a version of the repository of `remote-facts` waits for, `:running`, the names of the workflows not over or about
+  to start, and what refuses it, `:refused`, the other [[version-findings]]. A workflow that failed refuses it at once."
+  [{:keys [runs]
+    :as remote-facts}
+   kept
+   followers
+   integration
+   now]
+  (let [pending? #(not= "completed" (get % "status"))
+        counted #(contains? #{release-workflow vulnerabilities-workflow} %)
+        running (for [[wf run] (last-runs runs) :when (and (pending? run) (not (counted wf)))] wf)]
+    {:running (distinct (concat running (remove counted (to-start followers runs integration now))))
+     :refused (version-findings
+               (update remote-facts
+                       :runs
+                       #(when % (remove (comp (set running) (fn [r] (get r "workflowName"))) %)))
+               kept)}))

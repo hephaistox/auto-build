@@ -30,6 +30,7 @@
    [auto-build.tasks.copy        :as build-copy]
    [auto-build.tasks.deploy      :as build-deploy]
    [auto-build.tasks.maintenance :as maintenance]
+   [auto-build.tasks.repo-state  :as repo-state]
    [auto-build.tasks.secrets     :as secrets]
    [babashka.fs                  :as fs]
    [babashka.process             :as p]
@@ -858,10 +859,37 @@
   (let [{:keys [ok? err]} (git dir "push" "-q" "origin" (str "refs/tags/" version))]
     (when-not ok? (git dir "tag" "-d" version) (stop! "GitHub refuses the tag" version "-" err))))
 
+(defn wait-version!
+  "Waits, an hour at most, until nothing is running on GitHub on the branch `target` of `dir`, so that a version is not
+  refused for a workflow about to succeed: the documentation starts once the commit is validated. Ends the command at once
+  when something else keeps it back, nothing being started. `kept` are the branches of the project, `read-facts` reads
+  what [[repo-state/version-progress]] decides on."
+  ([printers dir target kept]
+   (wait-version! printers dir target kept #(repo-state/remote-facts dir target)))
+  ([{:keys [normalln]} dir target kept read-facts]
+   (let [followers (repo-state/read-followers dir)]
+     (loop [n 0
+            told nil]
+       (let [{:keys [running refused]} (repo-state/version-progress (read-facts)
+                                                                    (cons target kept)
+                                                                    followers
+                                                                    target
+                                                                    (java.time.Instant/now))]
+         (when (seq refused)
+           (stop! "Not published, nothing is started:"
+                  (str/join "; " (map (partial str/join ": ") refused))))
+         (when (seq running)
+           (when (< 240 n) (stop! "Not over after an hour:" (str/join ", " running)))
+           (when (not= told running)
+             (normalln "Waiting for GitHub on" target "-" (str/join ", " running)))
+           (Thread/sleep pause-ms)
+           (recur (inc n) running)))))))
+
 (defn promote-version!
   "Turns the current commit of the library or tool of this `path`, a release candidate since it is on main, into
   `version`. Nothing is tested again: the commit must be validated, and for a library, every awaited consumer must have
-  it on its main, validated. A library is published by the workflow « Release », the chain; a tool gets its tag."
+  it on its main, validated. A library is published by the workflow « Release », the chain, once nothing runs on main nor
+  keeps it back, see [[wait-version!]]; a tool gets its tag."
   [{:keys [normalln]
     :as printers}
    dir
@@ -875,17 +903,20 @@
       (stop! "The version" version "exists already: a published version never changes"))
     (when-not (ancestor? dir sha "origin/main")
       (stop! short-sha "is not on main: deliver it with `bb la`"))
+    ;; first: on main, the commit just delivered may be under validation again
+    (when (= :library kind)
+      (consumers-ready! release sha)
+      (wait-version! printers dir "main" (:kept release ["gh-pages"])))
     (let [{:keys [failed pending missing]} (checks-state [validation] (runs-of dir sha nil))]
       (when (seq (concat failed pending missing)) (stop! short-sha "is not validated on GitHub")))
     (if (= :library kind)
-      (do (consumers-ready! release sha)
-          (dispatch! printers
-                     dir
-                     "release.yml"
-                     "main"
-                     {:tag version
-                      :message message
-                      :commit sha}))
+      (dispatch! printers
+                 dir
+                 "release.yml"
+                 "main"
+                 {:tag version
+                  :message message
+                  :commit sha})
       (push-tag! dir sha version message))
     (normalln "Version" version "is on" short-sha)))
 
@@ -1066,7 +1097,11 @@
                                      :check? check
                                      :dry-run? dry-run
                                      :tell-pushed pushed}))
-      (not (or message keep)) (misuse printers usage "Message is mandatory")
+      (not (or message keep))
+      (misuse
+       printers
+       usage
+       "Message is mandatory: -m \"<message>\" gathers the commits in one, --keep delivers them as they are")
       (and pin (not pins)) (misuse printers usage "--pin is given with --pins")
       :else (run-task printers
                       "Delivery of the work"

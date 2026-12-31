@@ -135,3 +135,55 @@
         (is (= ["not readable on GitHub"]
                (map first (sut/version-findings (assoc remote k nil) kept)))
             k)))))
+
+(deftest followers-test
+  (testing "REQ-SHP-023 the workflows started after another one, read in their files"
+    (is
+     (=
+      {"Documentation" #{"Commit validation"}
+       "Merge" #{"A" "B c"}}
+      (sut/followers
+       ["name: Documentation\non:\n  workflow_run:\n    workflows: [Commit validation]\n    types: [completed]\n"
+        "name: 'Merge'\non:\n  workflow_run:\n    workflows:\n      - A\n      - \"B c\"\n    types: [completed]\n"
+        "name: Links\non:\n  push:\n    branches: [main]\n"])))
+    (is (contains? (get (sut/read-followers ".") "Documentation") "Commit validation"))))
+
+(deftest version-progress-test
+  (let [run (fn [workflow status conclusion created updated & [branch]]
+              {"workflowName" workflow
+               "status" status
+               "conclusion" conclusion
+               "createdAt" (str "2026-12-31T" created "Z")
+               "updatedAt" (str "2026-12-31T" updated "Z")
+               "headBranch" (or branch "main")})
+        validated (run "Commit validation" "completed" "success" "10:00:00" "10:03:00")
+        documented (run "Documentation" "completed" "success" "09:00:00" "09:01:00")
+        progress (fn [now & runs]
+                   (sut/version-progress
+                    (assoc (select-keys clean [:remote-branches :issues :labels :prs]) :runs runs)
+                    ["main" "gh-pages"]
+                    {"Documentation" #{"Commit validation"}}
+                    "main"
+                    (java.time.Instant/parse (str "2026-12-31T" now "Z"))))]
+    (testing "REQ-SHP-023 a workflow about to follow the one just over is waited for, not for ever"
+      (is (= ["Documentation"] (:running (progress "10:03:10" validated documented))))
+      (is (= ["Documentation"] (:running (progress "10:03:10" validated))))
+      (is (empty? (:running (progress "10:05:10" validated documented)))))
+    (testing "REQ-SHP-023 once it has started, its own run counts"
+      (let [now "10:03:10"
+            again #(run "Documentation" %1 %2 "10:03:05" "10:03:09")]
+        (is (= ["Documentation"] (:running (progress now validated (again "in_progress" nil)))))
+        (is (= {:running []
+                :refused []}
+               (progress now validated (again "completed" "success"))))
+        (is (= [["workflow not green" "Documentation failure"]]
+               (:refused (progress now validated (again "completed" "failure")))))))
+    (testing "REQ-SHP-023 a validation on a work branch is followed by nothing"
+      (is (empty? (:running
+                   (progress "10:03:10" (assoc validated "headBranch" "ship/m") documented)))))
+    (testing "REQ-PUB-011 a version running and the vulnerabilities looked for are not waited for"
+      (is (= {:running []
+              :refused []}
+             (progress "12:00:00"
+                       (run "Release" "in_progress" nil "11:00:00" "11:00:00")
+                       (run "Vulnerabilities" "in_progress" nil "11:00:00" "11:00:00")))))))

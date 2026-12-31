@@ -1,6 +1,7 @@
 (ns auto-build.tasks.ship-version-test
   (:require
    [auto-build.tasks.deploy       :as build-deploy]
+   [auto-build.tasks.repo-state   :as repo-state]
    [auto-build.tasks.ship         :as sut]
    [auto-build.tasks.ship-helpers :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
@@ -18,7 +19,12 @@
     (testing "REQ-SHP-005 an application and a site have no version"
       (doseq [kind [:application :site]] (is (= 2 (exit sut/promote kind "1.2.3")) kind)))
     (testing "REQ-SHP-007 the delivery takes no version: it ends with a release candidate"
-      (is (= 2 (exit sut/ship :library "1.2.3" "-m" "M"))))))
+      (is (= 2 (exit sut/ship :library "1.2.3" "-m" "M"))))
+    (testing "REQ-SHP-002 without a message, the option delivering the commits as they are is told"
+      (let [printed (atom [])]
+        (binding [*command-line-args* []]
+          (is (= 2 (sut/ship (th/recording-printers printed) "." {:kind :tool}))))
+        (is (th/printed? printed :errorln "--keep"))))))
 
 (deftest local-task-test
   (testing "REQ-SHP-011 the task starting a site is `local`, or `try` where it is not renamed yet"
@@ -60,10 +66,20 @@
           (is (empty? (pushes asked)) told-text))))))
 
 (deftest promote-library-test
-  (let [promote (fn [progress]
-                  (let [dispatched (atom [])]
+  (let [clean {:remote-branches ["main"]
+               :issues []
+               :labels [{"name" "bloquant"}]
+               :prs []
+               :runs []}
+        promote (fn [progress & [readings]]
+                  (let [dispatched (atom [])
+                        left (atom (or readings [clean]))]
                     (with-redefs [build-deploy/read-trial-progress
                                   (fn [_ asked] (is (= "aaaaaaa1" asked)) progress)
+                                  repo-state/remote-facts (fn [& _]
+                                                            (let [[facts & more] @left]
+                                                              (when more (reset! left more))
+                                                              facts))
                                   sut/dispatch! (fn [_ _ & args]
                                                   (swap! dispatched conj (vec args)))]
                       (assoc (told sut/promote {:kind :library} tried green "1.0.0" "-m" "M")
@@ -91,7 +107,38 @@
                   :message "M"
                   :commit "aaaaaaa1"}]]
                dispatched))
-        (is (empty? (pushes asked)) "the chain tags it, not the computer")))))
+        (is (empty? (pushes asked)) "the chain tags it, not the computer")))
+    (let [everywhere {:untried []
+                      :to-promote []}
+          doc (fn [status conclusion]
+                (assoc clean
+                       :runs
+                       [{"workflowName" "Documentation"
+                         "status" status
+                         "conclusion" conclusion
+                         "createdAt" "2026-12-31T10:00:00Z"}]))
+          running (doc "in_progress" nil)]
+      (testing "REQ-SHP-023 a workflow running on main is waited for, and named once"
+        (let [{:keys [exit dispatched printed]}
+              (promote everywhere [running running (doc "completed" "success")])]
+          (is (= 0 exit))
+          (is (= 1 (count dispatched)))
+          (is (th/printed? printed :normalln "Documentation"))))
+      (testing "REQ-SHP-023 what keeps the version back is told at once, nothing being started"
+        (doseq [[readings told-text]
+                [[[(doc "completed" "failure")] "Documentation failure"]
+                 [[running (doc "completed" "failure")] "Documentation failure"]
+                 [[(update running :remote-branches conj "feature")] "remote branch: feature"]
+                 [[(assoc clean
+                          :prs
+                          [{"number" 7
+                            "title" "Work"}])]
+                  "open pull request: #7 Work"]
+                 [[(assoc clean :runs nil)] "not readable on GitHub: workflow runs"]]]
+          (let [{:keys [exit dispatched printed]} (promote everywhere readings)]
+            (is (= 1 exit) told-text)
+            (is (empty? dispatched) told-text)
+            (is (th/printed? printed :errorln told-text) told-text)))))))
 
 (deftest promote-site-test
   (let [on-la (assoc-in facts [:refs "origin/la"] "aaaaaaa1")

@@ -1334,6 +1334,18 @@ requirements "Livraison d'un travail" scoped-to Publication {
      pour une bibliothèque, ou créer et pousser le tag pour un outil, et terminer avec le code 1 en cas d'échec."
     priority must
 
+  REQ-SHP-023 "Version demandée juste après la livraison" : event-driven
+    depends-on REQ-SHP-005, REQ-PUB-011
+    source "AC-013-18 ; auto-build#115 ; code : src/auto_build/tasks/ship.clj:wait-version!, src/auto_build/tasks/repo_state.clj:version-progress"
+    :: "Le commit livré est validé de nouveau sur main, puis « Documentation » démarre : demander la version à ce moment est
+        le cas normal, et Release la refusait (REQ-PUB-011). Entre les deux, rien n'est en cours : un workflow qui en suit
+        un autre (workflow_run) est attendu 2 minutes après la fin de celui-ci. Un workflow en échec n'est pas attendu.
+        Un outil n'a que son tag : rien n'est attendu"
+    "Quand un développeur demande une version d'une bibliothèque, auto-build doit attendre, une heure au plus et en les
+     nommant, les workflows en cours ou sur le point de démarrer sur main, publication et recherche de vulnérabilités
+     exceptées, et terminer avec le code 1 sans lancer Release dès qu'une autre cause de REQ-PUB-011 la retient."
+    priority must
+
   REQ-SHP-006 "Application livrée jusqu'à son environnement d'essai" : state-driven
     depends-on REQ-SHP-003
     source "AC-013-06 ; code : src/auto_build/tasks/ship.clj:propose!, src/auto_build/tasks/ship.clj:promote!"
