@@ -983,7 +983,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
   // avis : accord 2027-01-01 eb7adbc0dce0
   REQ-MNT-039 "Spec changée sans accord refusée" : unwanted
     depends-on REQ-MNT-034
-    source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"
+    source "AC-013-20 ; hephaistox/auto-build#122"
     :: "Un élément est ce qui se juge seul dans une relecture : une exigence, une contrainte, une fonctionnalité, une
         entité… Il est comparé à celui de la branche d'arrivée, main, ou la pour une application ou un site statique, par
         son empreinte, sans les avis ni les blancs : déplacé ou remis en forme, il n'a pas changé ; renommé, il est retiré
@@ -1234,7 +1234,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
   // avis : accord 2027-01-01 a4b04f6ba876
   REQ-SHP-025 "Accord sur un retrait gardé en livrant" : event-driven
     depends-on REQ-SHP-002, REQ-MNT-039
-    source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"
+    source "AC-013-20 ; hephaistox/auto-build#122"
     :: "Réunis en un seul, les commits de travail perdent leur message, et l'accord avec lui"
     "Quand auto-build réunit les commits d'un travail, il doit garder dans le message du commit chaque ligne
      « Retrait accepté » qu'ils portent."
