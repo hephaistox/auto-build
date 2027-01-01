@@ -1114,16 +1114,15 @@ requirements "Publication d'une version" scoped-to Publication {
   // avis : accord 2026-12-27 3489cd95f4bf
   REQ-PUB-011 "Version publiée seulement quand rien ne la bloque dans le dépôt" : unwanted
     depends-on REQ-PUB-010, REQ-MNT-024
-    source "AC-012-09 ; socle:REQ-BIB-008 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/repo_state.clj:version-findings"
+    source "AC-012-09 ; socle:REQ-BIB-008 ; décisions d'Anthony Caumond du 2026-12-25 et du 2027-01-01 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/repo_state.clj:version-findings"
     :: "Un commit de main est une version candidate, désignée par son identifiant, sans tag. Seul le dépôt
         distant est lu : la chaîne ne voit pas le poste du développeur. Ne sont comptés ni le workflow Release, en cours ou
         refusé auparavant, ni la recherche de vulnérabilités (REQ-PUB-010). Ce qui ne peut pas être lu n'est pas supposé
-        propre. Une issue sans le label « bloquant » décrit une évolution à venir : bb tidy la
-        signale (REQ-MNT-024), elle ne retient pas la version. Sans ce label dans le dépôt, aucune issue ne pourrait la
-        retenir. Les branches gardées sont données dans la tâche du bb.edn (kept), gh-pages par défaut"
-    "Si le dépôt distant a une branche autre que la branche d'intégration et les branches gardées, une issue
-     ouverte qui porte le label « bloquant », une pull request ouverte, ou un workflow, publication et recherche de
-     vulnérabilités exceptées, dont la dernière exécution sur la branche d'intégration n'a pas réussi, si le label
+        propre. La version est posée sur un commit précis : une branche, une issue ou une pull request
+        sans le label « bloquant » n'y change rien et ne la retient pas (REQ-PUB-015, auto-build#121). Sans ce label dans le
+        dépôt, rien ne pourrait la retenir"
+    "Si le dépôt distant a une issue ou une pull request ouverte qui porte le label « bloquant », ou un workflow,
+     publication et recherche de vulnérabilités exceptées, dont la dernière exécution sur la branche d'intégration n'a pas réussi, si le label
      « bloquant » n'existe pas dans le dépôt, ou si l'un d'eux ne peut pas être lu, alors auto-build doit refuser de
      publier une version en nommant chaque cause."
     priority must
@@ -1166,6 +1165,16 @@ requirements "Publication d'une version" scoped-to Publication {
     "Quand la chaîne publie une version, auto-build doit lire GitHub avec le secret CONSUMERS_TOKEN, ou avec le jeton du
      workflow s'il n'existe pas, et pousser le tag avec le jeton du workflow."
     priority must
+
+  REQ-PUB-015 "Travail en cours signalé sans retenir la version" : event-driven
+    depends-on REQ-PUB-011
+    source "AC-012-12 ; auto-build#121 ; décision d'Anthony Caumond du 2027-01-01 ; code : src/auto_build/tasks/repo_state.clj:version-notices"
+    :: "Un travail oublié se voit ainsi sans bloquer. Les issues sans le label ne sont pas rappelées ici, elles sont
+        nombreuses : bb tidy les donne (REQ-MNT-024). Les branches gardées sont données dans la tâche du bb.edn (kept),
+        gh-pages par défaut. Une lecture impossible est dite, sans retenir la version"
+    "Quand une version est demandée, auto-build doit nommer, sans la refuser, chaque branche du dépôt distant autre que la
+     branche d'intégration et les branches gardées, et chaque pull request ouverte sans le label « bloquant »."
+    priority should
 }
 
 requirements "Livraison d'un travail" scoped-to Publication {
@@ -1210,6 +1219,17 @@ requirements "Livraison d'un travail" scoped-to Publication {
      chaque contrôle GitHub du projet sur ce commit, en relançant ceux qui y avaient échoué avant la commande, puis
      avancer la branche principale jusqu'à ce même commit, sans la bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
     priority must
+
+  REQ-SHP-026 "Branche d'une livraison échouée supprimée par la suivante" : event-driven
+    depends-on REQ-SHP-003
+    source "AC-013-21 ; auto-build#121 ; code : src/auto_build/tasks/ship.clj:drop-stale-proposals!"
+    :: "La branche de livraison porte le nom du dernier commit : corriger un échec par un commit de plus en ouvre une autre,
+        et la première restait sur GitHub. Seules les branches ship/ sont concernées, et seulement si leur dernier commit
+        est déjà sur la branche principale ou faisait partie du travail livré, avant sa réunion en un seul commit : rien
+        n'est perdu. Une branche qui a bougé entre-temps est gardée"
+    "Quand un travail est arrivé sur la branche principale, auto-build doit supprimer du dépôt distant chaque branche de
+     livraison dont tout le contenu vient d'être livré ou l'était déjà."
+    priority should
 
   REQ-SHP-012 "Commit imposé en le livrant" : optional
     depends-on REQ-SHP-002
