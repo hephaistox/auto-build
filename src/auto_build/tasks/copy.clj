@@ -77,12 +77,13 @@
 
 (defn copy-files!
   "Copies in the project whose directory is `base`, \"\" for the current one or a path ending with a slash, the files
-  `content` lists, each from the project beside it. Every file is tried. Returns those not copied."
-  [{:keys [normalln errorln uri-str subtitle]} base content]
+  `content` lists, each from its project in the directory `from`, the one holding the current project by default. Every file is
+  tried. Returns those not copied."
+  [{:keys [normalln errorln uri-str subtitle]} base content & [from]]
   (doall
    (for [[alias {:keys [files]}] content
-         :let [app-dir (str base
-                            "../"
+         :let [app-dir (str (or from (str base ".."))
+                            "/"
                             (-> alias
                                 str
                                 extract-project

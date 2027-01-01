@@ -38,15 +38,14 @@
 
 (deftest pins-test
   (testing
-    "REQ-SHP-013 the pins and the shared files are one commit after the work, on a main that moved ; REQ-SHP-014 tried out of the chantier"
+    "REQ-SHP-013 the pins are one commit after the work, on a main that moved ; REQ-SHP-014 tried out of the chantier"
     (let [dir (project [] "sh -c '[ \"$AUTO_BUILD_CHANTIER\" = off ]'")
           f (str (fs/path dir "bb.edn"))
           old "0000000000"
           new "1111111111"]
       (spit f
             (pr-str (-> (edn/read-string (slurp f))
-                        (assoc :deps {'io.github.hephaistox/none {:git/sha old}})
-                        (assoc-in [:tasks 'copy] '(spit "shared.txt" "s")))))
+                        (assoc :deps {'io.github.hephaistox/none {:git/sha old}}))))
       ;; bb would fetch the dependency before any task: the pin is only read here
       (let [content (slurp f)]
         (fs/create-dirs (fs/path dir "outils"))
@@ -61,13 +60,12 @@
         (is (= 0 exit) @printed)
         (is (= ["Épinglages : none 1111111" "Fonction A" "other" "tasks" "init"]
                (remote-log dir "main")))
-        (is (= "s" (slurp (str (fs/path dir "shared.txt")))))
         (is (empty? (th/git dir "status" "--porcelain")))))))
 
 (defn- consumer
   "A project taking the library `lib-core`, beside it, and a file of it, the library having a commit since, `:new`: `{:dir
-  :new}`. Its fast tests fail: they must not be run."
-  []
+  :new}`. Its fast tests are the command `bp`; by default they fail: they must not be run."
+  [& [bp]]
   (let [root (th/temp-dir)
         lib (str (fs/path root "lib_core"))
         dir (str (fs/path root "app"))
@@ -77,7 +75,7 @@
                   (th/git d "commit" "-q" "-m" "Fichiers")
                   (first (th/git d "rev-parse" "HEAD")))]
     (fs/copy-tree (th/git-repo) lib)
-    (fs/copy-tree (project [] "false") dir)
+    (fs/copy-tree (project [] (or bp "false")) dir)
     (let [old (commit! lib {"shared.txt" "old"})
           new (commit! lib {"shared.txt" "new"})]
       (commit! dir
@@ -88,6 +86,30 @@
       (th/git dir "push" "-q" "origin" "main" "main:la")
       {:dir dir
        :new new})))
+
+(deftest shared-files-test
+  (testing
+    "REQ-SHP-013 the shared files come from the commit pinned, with the library beside or not"
+    (doseq [beside [:absent :changed]]
+      (let [{:keys [dir new]} (consumer "true")
+            lib (str (fs/path (fs/parent dir) "lib_core"))
+            remote (str (fs/path (th/temp-dir) "remote"))]
+        (fs/copy-tree lib remote)
+        (if (= :absent beside)
+          (fs/delete-tree lib)
+          (spit (str (fs/path lib "shared.txt")) "not committed"))
+        (spit (str (fs/path dir "work")) "w")
+        (th/git dir "add" "-A")
+        (th/git dir "commit" "-q" "-m" "Fonction A")
+        (let [{:keys [exit printed]} (with-redefs [maintenance/latest-sha (constantly new)
+                                                   maintenance/dep-url (constantly remote)
+                                                   maintenance/pins-in-delivery (constantly [])]
+                                       (ship dir {:kind :tool} green "--keep" "--pins"))]
+          (is (= 0 exit) @printed)
+          (is (= "new" (slurp (str (fs/path dir "shared.txt")))) beside)
+          (is (= (str "Épinglages : lib-core " (subs new 0 7)) (first (remote-log dir "main"))))
+          (is (empty? (th/git dir "status" "--porcelain")))
+          (is (= (= :changed beside) (fs/exists? lib)) "nothing is written beside the project"))))))
 
 (defn- local-state
   "What `--pins-only` must leave as it is in `dir`: files, current branch, local branches, working copies."

@@ -66,20 +66,18 @@
                                   (if below [f g] [f]))))))
         old "0000000000"
         new "1111111111"]
-    (testing
-      "REQ-SHP-013 the dependencies are moved, the files copied, and that is committed before the tests"
-      (let [{:keys [exit asked pinned]} (deliver (content old '{copy nil})
+    (testing "REQ-SHP-013 the dependencies are moved, and that is committed before the tests"
+      (let [{:keys [exit asked pinned]} (deliver (content old {})
                                                  (content old {})
                                                  {:latest new
                                                   :changes-after " M bb.edn"}
                                                  "--pins")]
         (is (= 0 exit))
         (is (= [new new] pinned) "in the bb.edn just below too")
-        (is
-         (= [["bb" "copy"] ["git" "commit" "-q" "-m" "Épinglages : auto-build 1111111"] ["bb" "bp"]]
-            (filter #(or (= "bb" (first %)) (= "commit" (second %)))
-                    (remove #{["bb" "deps-check"] ["git" "commit" "-q" "--amend" "--no-edit"]}
-                            asked))))))
+        (is (= [["git" "commit" "-q" "-m" "Épinglages : auto-build 1111111"] ["bb" "bp"]]
+               (filter #(or (= "bb" (first %)) (= "commit" (second %)))
+                       (remove #{["bb" "deps-check"] ["git" "commit" "-q" "--amend" "--no-edit"]}
+                               asked))))))
     (testing "REQ-SHP-013 a repository cloned just below keeps its pins"
       (let [dir (th/temp-dir)
             clone (fs/path dir "clone")]

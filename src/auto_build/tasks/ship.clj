@@ -580,21 +580,11 @@
         before (pins)]
     (when (some some? (mapv #(maintenance/update-pins printers % pushed) dirs))
       (stop! "The last versions can't be read, nothing is pushed: put aside what changed"))
-    (when-not (copy! (pins)) (stop! "`bb copy` fails, nothing is pushed: put aside what changed"))
+    (when-not (copy! (pins))
+      (stop! "The shared files can't be copied, nothing is pushed: put aside what changed"))
     (when (seq (lines (git! dir "status" "--porcelain")))
       (git! dir "add" "-A")
       (git! dir "commit" "-q" "-m" (pins-message before (pins))))))
-
-(defn take-pins!
-  "Puts the work of `dir` on `base`, then its pins and its shared files are moved in a commit, see [[commit-pins!]]. The
-  external dependencies do not move: that is `bb deps`."
-  [printers dir base pushed]
-  (rebase! dir base)
-  (commit-pins! printers dir pushed (fn [_] (or (not (has-task? dir 'copy)) (run-bb dir "copy")))))
-
-;; ********************************************************************************
-;; *** The last versions only, from what is published
-;; ********************************************************************************
 
 (defn- put-commit!
   "Puts in `to` the files of the commit `sha` of the dependency `dep-alias`: read in the clone beside the project `dir` when
@@ -619,25 +609,40 @@
     (when-not (:ok? (sh to "tar" "-xf" archive)) (stop! "The files of" dep-alias "can't be read"))))
 
 (defn- copy-shared!
-  "Copies in `w`, a copy of the project `dir` alone in its directory, the files its `ext_src.edn` lists, from the commits
-  `shas` gives, `{dep-alias sha}`, or from the last one of main for the others. Did it succeed?"
+  "Copies in `w`, the project `dir` or a copy of it, the files its `ext_src.edn` lists, from the commits `shas` gives,
+  `{dep-alias sha}`, or from the last one of main for the others. Nothing is read from the files beside it: a chantier may not
+  have these projects, or have them on other commits. Did it succeed?"
   [printers dir w shas]
   (let [f (fs/path w "ext_src.edn")]
     (or (not (fs/exists? f))
-        (let [content (edn/read-string (slurp (str f)))]
-          (doseq [dep-alias (keys content)
-                  :let [sha (or (get shas dep-alias)
-                                (maintenance/latest-sha (maintenance/dep-url dep-alias nil) dir)
-                                (stop! "The last commit of" dep-alias "can't be read"))]]
-            (put-commit! dir
-                         dep-alias
-                         sha
-                         (str (fs/path (fs/parent w)
-                                       (-> dep-alias
-                                           str
-                                           extract-project
-                                           project-dir)))))
-          (empty? (build-copy/copy-files! printers (str w "/") content))))))
+        (let [content (edn/read-string (slurp (str f)))
+              from (fs/create-temp-dir {:prefix "shared"})]
+          (try (doseq [dep-alias (keys content)
+                       :let [sha (or (get shas dep-alias)
+                                     (maintenance/latest-sha (maintenance/dep-url dep-alias nil)
+                                                             dir)
+                                     (stop! "The last commit of" dep-alias "can't be read"))]]
+                 (put-commit! dir
+                              dep-alias
+                              sha
+                              (str (fs/path from
+                                            (-> dep-alias
+                                                str
+                                                extract-project
+                                                project-dir)))))
+               (empty? (build-copy/copy-files! printers (str w "/") content (str from)))
+               (finally (fs/delete-tree from)))))))
+
+(defn take-pins!
+  "Puts the work of `dir` on `base`, then its pins and its shared files are moved in a commit, see [[commit-pins!]]. The
+  external dependencies do not move: that is `bb deps`."
+  [printers dir base pushed]
+  (rebase! dir base)
+  (commit-pins! printers dir pushed #(copy-shared! printers dir dir (merge pushed %))))
+
+;; ********************************************************************************
+;; *** The last versions only, from what is published
+;; ********************************************************************************
 
 (defn- add-copy!
   "Adds the working copy `w` of `dir` at the head of `target` on its remote; with a `branch`, at that branch, local or else
