@@ -971,12 +971,30 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
         qui dit qui l'a décidée, ou quand ; celle qui écarte une règle du socle est jugée avec cette règle, et les
         politiques de l'organisation (organisation.prd du socle) par les règles qui en découlent. Changer la preuve d'une
         exigence tenue qui donne sa raison ne périme pas l'avis. Une exigence du socle modifiée depuis sa lecture est
-        d'abord à relire (REQ-MNT-024). Les avis sont écrits par REQ-MNT-038. Seule la
-        vérification du dépôt échoue : ni la livraison ni la chaîne n'attendent un avis"
+        d'abord à relire (REQ-MNT-024). Les avis sont écrits par REQ-MNT-038. Ce qui est
+        déjà livré ne fait échouer que la vérification du dépôt ; ce qu'un travail change attend son avis pour être
+        livré (REQ-MNT-039)"
     "Si une exigence du socle classée par le projet, ou un choix écrit dans ses specs, n'a pas d'avis, a changé depuis son
      avis ou est refusé, alors la vérification du dépôt doit l'afficher, un refus avec son commentaire, et terminer avec
      le code 1."
     priority should
+
+  REQ-MNT-039 "Spec changée sans accord refusée" : unwanted
+    depends-on REQ-MNT-034
+    source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"
+    :: "Un élément est ce qui se juge seul dans une relecture : une exigence, une contrainte, une fonctionnalité, une
+        entité… Il est comparé à celui de la branche d'arrivée, main, ou la pour une application ou un site statique, par
+        son empreinte, sans les avis ni les blancs : déplacé ou remis en forme, il n'a pas changé ; renommé, il est retiré
+        et ajouté. Son accord est l'avis écrit au-dessus de lui (REQ-MNT-038) ; un refus, ou l'avis d'un autre texte, n'en
+        est pas un. Un élément retiré n'a plus de place dans la spec : son accord est une ligne du message d'un commit
+        du travail, « Retrait accepté : REQ-VUE-003 2027-01-01 0123456789ab », avec l'empreinte du texte retiré. Dans
+        le socle, ses propres fichiers sont contrôlés ; ailleurs, le socle ne l'est pas, il n'y est pas copié. Lancé
+        avant de pousser et par la validation d'un commit, pour ne pas attendre GitHub. Si la branche d'arrivée ne peut
+        être lue, rien ne dit ce qui change : c'est un échec, pas un accord"
+    "Si un travail ajoute, modifie ou retire un élément d'un fichier .prd, .sysreq, .arch ou .domain du projet sans un
+     accord sur ce texte exact, ou si la branche d'arrivée ne peut pas être lue, alors auto-build doit nommer chaque
+     élément concerné, avec son fichier et ce qui manque, et terminer avec le code 1."
+    priority must
 
   REQ-MNT-038 "Avis d'une relecture écrits par le projet" : event-driven
     depends-on REQ-MNT-034
@@ -1209,6 +1227,14 @@ requirements "Livraison d'un travail" scoped-to Publication {
     "Quand un travail est livré, auto-build doit le pousser sur une branche de livraison, attendre la réussite de
      chaque contrôle GitHub du projet sur ce commit, en relançant ceux qui y avaient échoué avant la commande, puis
      avancer la branche principale jusqu'à ce même commit, sans la bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
+    priority must
+
+  REQ-SHP-025 "Accord sur un retrait gardé en livrant" : event-driven
+    depends-on REQ-SHP-002, REQ-MNT-039
+    source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"
+    :: "Réunis en un seul, les commits de travail perdent leur message, et l'accord avec lui"
+    "Quand auto-build réunit les commits d'un travail, il doit garder dans le message du commit chaque ligne
+     « Retrait accepté » qu'ils portent."
     priority must
 
   REQ-SHP-012 "Commit imposé en le livrant" : optional
