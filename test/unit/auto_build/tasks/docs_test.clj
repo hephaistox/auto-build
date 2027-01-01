@@ -2,6 +2,7 @@
   (:require
    [auto-build.os.cmd       :as build-cmd]
    [auto-build.os.file      :as build-file]
+   [auto-build.tasks.deploy :as build-deploy]
    [auto-build.tasks.docs   :as sut]
    [auto-build.test-helpers :as th]
    [babashka.fs             :as fs]
@@ -127,7 +128,19 @@
          2
          (sut/docs (th/recording-printers printed) (th/temp-dir) {:name "docs"} "gh-pages" ":doc")))
        (is (th/printed? printed :errorln "Tag is mandatory"))
-       (is (th/printed? printed :errorln "Message is mandatory")))))
+       (is (th/printed? printed :errorln "Message is mandatory"))))
+   (testing "REQ-DOC-012 Out of the chain, nothing is generated, and the workflow to run is told"
+     (doseq [[ci? exit generated] [[false 1 0] [true 0 1]]]
+       (let [printed (atom [])
+             calls (atom 0)]
+         (with-redefs [sut/tag "v1"
+                       sut/message "m"
+                       build-deploy/in-ci? (constantly ci?)
+                       sut/docs* (fn [& _] (swap! calls inc) {:status :success})]
+           (is (= exit
+                  (sut/docs (th/recording-printers printed) "." {:name "docs"} "gh-pages" ":doc"))))
+         (is (= generated @calls))
+         (is (= (not ci?) (th/printed? printed :errorln "run the Documentation workflow")))))))
   (testing "REQ-DOC-002 A repo with uncommitted changes is not documented"
     (let [{:keys [status asked]} (told-docs {} {"status" [" M README.md"]})]
       (is (not= :success status))

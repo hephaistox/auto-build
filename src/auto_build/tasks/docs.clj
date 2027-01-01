@@ -9,6 +9,7 @@
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.os.file       :as build-file]
    [auto-build.os.filename   :as build-filename]
+   [auto-build.tasks.deploy  :as build-deploy]
    [babashka.fs              :as fs]
    [clojure.edn              :as edn]
    [clojure.string           :as str]))
@@ -274,7 +275,7 @@
 
 (defn docs
   "Publishes the documentation of the version given with `--tag` and `--message` on the branch `doc-branch`, in place of
-  the former one.
+  the former one. Refused out of the chain, nothing being generated: it is online for everyone.
 
   - `printers` is a map with `title` and `errorln`
   - `app-dir` where the application root
@@ -291,9 +292,14 @@
     exit-code
     (do (when (nil? tag) (errorln "Tag is mandatory"))
         (when (nil? message) (errorln "Message is mandatory"))
-        (if (every? some? [tag message])
-          (let [title-msg "Generate docs"]
-            (title title-msg)
-            (-> (docs* printers app-dir doc-branch doc-alias)
-                (build-cmd/status-to-exit-code printers title-msg)))
-          (do (build-cli-opts/print-help-message cli-opts current-task) build-exit-codes/misuse)))))
+        (cond
+          (not-every? some? [tag message])
+          (do (build-cli-opts/print-help-message cli-opts current-task) build-exit-codes/misuse)
+          (not (build-deploy/in-ci?))
+          (do (errorln
+               "The documentation is published by the chain only: run the Documentation workflow")
+              1)
+          :else (let [title-msg "Generate docs"]
+                  (title title-msg)
+                  (-> (docs* printers app-dir doc-branch doc-alias)
+                      (build-cmd/status-to-exit-code printers title-msg)))))))
