@@ -1534,7 +1534,7 @@ requirements "Documentation d'API" scoped-to Publication {
     depends-on REQ-DOC-002
     source "AC-013-03 ; code : src/auto_build/tasks/docs.clj:docs*"
     :: "codox, configuré dans un alias du deps.edn du projet"
-    "Quand un développeur lance la publication de la documentation, auto-build doit générer la documentation d'API de
+    "Quand la chaîne lance la publication de la documentation, auto-build doit générer la documentation d'API de
      la version demandée avec l'alias de documentation du projet, dans un répertoire temporaire."
     priority must
 
@@ -1562,7 +1562,7 @@ requirements "Documentation d'API" scoped-to Publication {
     depends-on REQ-DOC-003
     source "AC-013-05 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
     :: "Les modèles Specy remplacent les ADR et les pages de wiki : la documentation publiée est le seul endroit où les lire hors du dépôt"
-    "Quand un développeur lance la publication de la documentation d'un projet qui a des modèles Specy dans son
+    "Quand la chaîne lance la publication de la documentation d'un projet qui a des modèles Specy dans son
      répertoire specs, auto-build doit convertir chaque modèle en Markdown avec specy, dans l'ordre fiche produit, exigences, domaine, architecture, et
      l'ajouter comme page de la documentation, à côté des pages écrites à la main."
     priority must
@@ -1584,6 +1584,16 @@ requirements "Documentation d'API" scoped-to Publication {
         jour automatique, qui n'en déclenche aucun. Il est copié dans les projets par bb copy et installe specy à un commit fixé"
     "Quand un commit validé arrive sur la branche main d'un projet, la CI doit publier la documentation de ce commit sur la
      branche de documentation, à part de la validation, sans qu'aucune livraison ni propagation ne l'attende."
+    priority must
+
+  REQ-DOC-012 "Documentation publiée par la chaîne" : unwanted
+    depends-on REQ-DOC-010
+    source "AC-013-22 ; auto-build#119 ; socle:REQ-CHD-001"
+    :: "Le workflow Documentation est le seul à devoir lancer bb docs, mais rien n'empêchait de le lancer sur un poste, qui
+        poussait alors la branche de documentation avec un commit peut-être absent de main. Même refus que pour une
+        version (REQ-PUB-010)"
+    "Si la publication de la documentation n'est pas lancée par la chaîne CI, alors auto-build doit la refuser sans rien
+     générer, en indiquant de lancer le workflow Documentation, et terminer avec le code 1."
     priority must
 
   REQ-DOC-011 "API ClojureScript dans la documentation" : optional

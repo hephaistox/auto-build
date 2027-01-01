@@ -484,6 +484,7 @@ product "auto-build" {
           AC-013-04 "Le mainteneur garde sa branche de travail, même en cas d'échec"
           AC-013-05 "Les modèles Specy du projet sont publiés comme pages de la documentation"
           AC-013-07 "Un commit validé qui arrive sur main publie sa documentation, sans autre commande et sans que rien ne l'attende"
+          AC-013-22 "Seul le workflow Documentation de GitHub publie la documentation, jamais le poste"
           AC-013-08 "L'API ClojureScript d'un projet qui en a une est documentée à côté de son API Clojure"
         }
       }
