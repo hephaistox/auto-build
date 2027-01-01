@@ -39,7 +39,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
   externalSystem PublicationsDesOutils :: "Versions publiées des outils de la chaîne : releases GitHub (babashka, clj-kondo, zprint, fd, et l'archive de fd pour son SHA-256), download.clojure.org (CLI Clojure), api.adoptium.net (Java Temurin)" {
     provides VersionsPubliees
   }
-  externalSystem CleverCloud :: "Environnement d'essai d'une application : ses pages, qui disent son commit et sa santé, et son arrêt par clever, connecté sur le poste" {
+  externalSystem CleverCloud :: "Environnement d'essai d'une application : ses pages, qui disent son commit et sa santé, et son arrêt par la chaîne" {
     provides EnvironnementDEssai
   }
   system AutoBuild :: "Bibliothèque de tâches babashka pour la CI/CD des projets Hephaistox"
@@ -313,7 +313,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
     connect Commandes -> OutilsFront.CompilationDuFront over "Processus" sync
     connect Commandes -> Git.GestionDeVersion over "Processus" sync
     connect Commandes -> GitHub.ValidationDistante over "Processus" sync :: "gh run list ; git ls-remote pour le dernier commit de main"
-    connect Commandes -> CleverCloud.EnvironnementDEssai over "Processus" sync :: "curl sur l'environnement d'essai ; clever stop, par bb prod seulement"
+    connect Commandes -> CleverCloud.EnvironnementDEssai over "Processus" sync :: "curl sur l'environnement d'essai ; son arrêt, dans le workflow Deploy seulement"
     connect Taches.VersionsPubliees -> PublicationsDesOutils.VersionsPubliees over "HTTPS" sync :: "Mise à jour des versions des outils"
 
     // =========================================================================

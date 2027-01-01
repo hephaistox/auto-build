@@ -58,8 +58,8 @@ outils:
   web:          { version: "src/auto_build/code/web/package-lock.json : Biome, html-validate, shfmt", exigences: "REQ-QUA-015 à 019" }
   git:          { version: "non fixée" }
   gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
-  curl:         { version: "non fixée", usage: "commit et santé de l'environnement d'essai d'une application, dans bb la et bb prod", exigences: "REQ-SHP-015, REQ-SHP-016" }
-  clever:       { version: "non fixée", usage: "clever stop dans bb prod d'une application, connecté par clever login sur le poste", exigences: "REQ-SHP-016" }
+  curl:         { version: "non fixée", usage: "commit et santé de l'environnement d'essai d'une application, dans bb la et le workflow Deploy", exigences: "REQ-SHP-015, REQ-SHP-016" }
+  clever:       { version: "non fixée", usage: "arrêt de l'environnement d'essai dans le workflow Deploy d'une application, avec un secret limité à cet environnement", exigences: "REQ-SHP-016, REQ-SHP-027" }
   npm:          { version: "non fixée", usage: "npm install, npx shadow-cljs" }
   shadowCljs:   { version: "celle du projet consommateur" }
 

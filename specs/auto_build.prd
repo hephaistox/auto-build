@@ -454,7 +454,7 @@ product "auto-build" {
           AC-013-20 "Une spec ajoutée, modifiée ou retirée que je n'ai pas acceptée n'est pas livrée, et je vois laquelle"
           AC-013-15 "L'essai d'une application est annoncé quand l'environnement la sert le commit livré en bonne santé"
           AC-013-17 "Un projet peut recevoir les derniers commits de ses dépendances, seuls, sans toucher au travail en cours"
-          AC-013-16 "Une fois la production vérifiée, l'environnement la est éteint, sauf s'il a reçu un autre commit"
+          AC-013-16 "Une fois la production vérifiée, la chaîne éteint l'environnement la, même poste éteint, sauf s'il a reçu un autre commit"
           AC-013-07 "La livraison d'une bibliothèque s'arrête à la version candidate ; la version, un second accord, est refusée tant qu'un consommateur ne l'a pas en production"
           AC-013-08 "bb prod, relancée après une mise en ligne en échec, la reprend"
           AC-013-09 "Un secret reconnu dans les commits à livrer arrête la livraison avant tout envoi"

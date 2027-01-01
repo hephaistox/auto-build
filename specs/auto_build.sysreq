@@ -1366,14 +1366,27 @@ requirements "Livraison d'un travail" scoped-to Publication {
   // avis : accord 2026-12-28 302fb95d00ee
   REQ-SHP-016 "Environnement d'essai éteint une fois en production" : event-driven
     depends-on REQ-SHP-006, REQ-SHP-008
-    source "AC-013-16 ; auto-socle#47 ; socle:REQ-CHD-020 ; décision d'Anthony Caumond du 2026-12-28 ; code : src/auto_build/tasks/ship.clj:switch-off-la!"
-    :: "bb prod l'éteint depuis le poste, avec la connexion à Clever Cloud qui s'y trouve déjà : un jeton Clever ouvre
-        tout le compte, production comprise, il n'a pas sa place sur GitHub. L'application arrêtée est celle dont
-        l'adresse porte l'identifiant, et seulement si elle sert le commit mis en production. Un autre commit sur la peut
-        être en cours d'essai. La base n'est pas touchée. La production est déjà faite : un arrêt manqué est dit, sans
-        faire échouer la commande ; relancée, elle le reprend"
-    "Quand la mise en production d'une application a réussi, auto-build doit éteindre son environnement d'essai, sauf si
-     la a reçu un autre commit, et afficher ce qui l'en a empêché sans terminer en échec."
+    source "AC-013-16 ; auto-socle#47 ; auto-build#117 ; socle:REQ-CHD-020 ; décision d'Anthony Caumond du 2026-12-28"
+    :: "C'est la dernière étape du workflow Deploy, qui appelle auto-build : bb prod l'éteignait depuis le poste, et un
+        poste éteint entre-temps laissait la allumée. bb prod ne fait plus que lancer ce workflow et le suivre. L'application
+        arrêtée est celle dont l'adresse, celle de REQ-SHP-015, porte l'identifiant, et seulement si elle sert le commit mis
+        en production. Un autre commit sur la peut être en cours d'essai. La base n'est pas touchée. La production est déjà
+        faite : un arrêt manqué est dit, sans faire échouer le workflow ; relancé, il le reprend"
+    "Quand le workflow de mise en production d'une application a constaté que la production sert le commit livré en bonne
+     santé, auto-build doit, dans ce workflow, éteindre son environnement d'essai, sauf si la a reçu un autre commit, et
+     afficher ce qui l'en a empêché sans terminer en échec."
+    priority must
+
+  REQ-SHP-027 "Accès à l'hébergeur limité à l'environnement d'essai" : ubiquitous
+    depends-on REQ-SHP-016
+    source "AC-013-16 ; auto-build#117 ; socle:REQ-CHD-016"
+    :: "Un jeton Clever Cloud agit avec tous les droits du compte qui l'a créé, et aucun droit ne se limite à l'arrêt d'une
+        application. Un membre de l'organisation à qui un administrateur a donné une étiquette ne voit que les ressources
+        qui la portent, par l'API comme par clever : le jeton est celui d'un compte à part, au rôle Developer, dont
+        l'étiquette n'est posée que sur les environnements d'essai. Il reste plus large que l'arrêt : il peut aussi les
+        modifier. Ces réglages, tenus chez Clever Cloud, sont vérifiés à la relecture"
+    "Le secret avec lequel la chaîne éteint un environnement d'essai ne doit donner accès à aucune application de production
+     ni à sa base."
     priority must
 
   REQ-SHP-004 "Écarts au socle dits avant de pousser" : event-driven
