@@ -1121,7 +1121,7 @@ requirements "Publication d'une version" scoped-to Publication {
     "Quand le tag est créé, auto-build doit le pousser vers le dépôt distant origin."
     priority must
 
-  // avis : accord 2026-12-27 dcd4e1234888
+  // avis : accord 2027-01-01 f413eadcf6a1
   REQ-PUB-010 "Publication par la chaîne" : unwanted
     source "AC-012-08 ; socle:REQ-CHD-001 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, .github/workflows/release.yml"
     :: "Le workflow Release ne contrôle rien de nouveau : le commit l'a été en arrivant sur main, et il est déjà utilisé.
@@ -1132,7 +1132,7 @@ requirements "Publication d'une version" scoped-to Publication {
      indiquant de lancer le workflow Release."
     priority must
 
-  // avis : accord 2026-12-27 3489cd95f4bf
+  // avis : accord 2027-01-01 b456eef76e88
   REQ-PUB-011 "Version publiée seulement quand rien ne la bloque dans le dépôt" : unwanted
     depends-on REQ-PUB-010, REQ-MNT-024
     source "AC-012-09 ; socle:REQ-BIB-008 ; décisions d'Anthony Caumond du 2026-12-25 et du 2027-01-01 ; code : src/auto_build/tasks/deploy.clj:version-refusals, src/auto_build/tasks/repo_state.clj:version-findings"
@@ -1387,7 +1387,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      socle non traitées."
     priority should
 
-  // avis : accord 2026-12-27 37641b611ddc
+  // avis : accord 2027-01-01 38ef99314e02
   REQ-SHP-005 "Version demandée depuis le poste" : event-driven
     depends-on REQ-PUB-010
     source "AC-013-05 ; auto-build#118 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:promote-version!"
@@ -1399,6 +1399,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      terminer avec le code 1 en cas d'échec."
     priority must
 
+  // avis : accord 2027-01-01 77da781d071f
   REQ-SHP-023 "Version demandée juste après la livraison" : event-driven
     depends-on REQ-SHP-005, REQ-PUB-011
     source "AC-013-18 ; auto-build#115 ; code : src/auto_build/tasks/ship.clj:wait-version!, src/auto_build/tasks/repo_state.clj:version-progress"
@@ -1519,6 +1520,7 @@ requirements "Documentation d'API" scoped-to Publication {
     "Si le dépôt contient des modifications non commitées, alors auto-build doit refuser de générer la documentation."
     priority must
 
+  // avis : accord 2027-01-01 dc6b02fd7641
   REQ-DOC-003 "Génération de la documentation" : event-driven
     depends-on REQ-DOC-002
     source "AC-013-03 ; code : src/auto_build/tasks/docs.clj:docs*"
@@ -1546,7 +1548,7 @@ requirements "Documentation d'API" scoped-to Publication {
      copie de travail à la fin, même après un échec."
     priority must
 
-  // avis : accord 2026-12-27 c5bf64af17b0
+  // avis : accord 2027-01-01 092386c79224
   REQ-DOC-006 "Spécifications dans la documentation" : event-driven
     depends-on REQ-DOC-003
     source "AC-013-05 ; socle:REQ-LIV-005 ; décision d'Anthony Caumond du 2026-12-05 ; code : src/auto_build/tasks/docs.clj:specy-pages"
@@ -1575,6 +1577,7 @@ requirements "Documentation d'API" scoped-to Publication {
      branche de documentation, à part de la validation, sans qu'aucune livraison ni propagation ne l'attende."
     priority must
 
+  // avis : accord 2027-01-01 e89f81415a37
   REQ-DOC-012 "Documentation publiée par la chaîne" : unwanted
     depends-on REQ-DOC-010
     source "AC-013-22 ; auto-build#119 ; socle:REQ-CHD-001"

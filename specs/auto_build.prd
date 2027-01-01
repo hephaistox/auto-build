@@ -408,7 +408,7 @@ product "auto-build" {
   }
 
   // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy
-  // avis : accord 2027-01-01 e670ff293b62
+  // avis : accord 2027-01-01 4c4d6897a342
   feature FEAT-006 "Publication d'une version" {
     summary "Taguer une version sur la branche principale après vérifications, et la pousser"
     persona "Mainteneur d'une bibliothèque Hephaistox"
@@ -466,6 +466,7 @@ product "auto-build" {
   }
 
   // Source : README (« Build API documentation ») ; tasks/docs ; ADR-002 (« like codox »)
+  // avis : accord 2027-01-01 c792e48453ab
   feature FEAT-007 "Documentation d'API" {
     summary "Générer la documentation d'API avec codox et la publier sur GitHub Pages"
     persona "Mainteneur d'une bibliothèque Hephaistox"
