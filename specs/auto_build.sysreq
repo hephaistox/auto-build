@@ -980,7 +980,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      le code 1."
     priority should
 
-  // avis : accord 2027-01-01 eb7adbc0dce0
+  // avis : accord 2027-01-01 9255c2e90ca5
   REQ-MNT-039 "Spec changée sans accord refusée" : unwanted
     depends-on REQ-MNT-034
     source "AC-013-20 ; hephaistox/auto-build#122"
@@ -1231,7 +1231,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      avancer la branche principale jusqu'à ce même commit, sans la bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
     priority must
 
-  // avis : accord 2027-01-01 a4b04f6ba876
+  // avis : accord 2027-01-01 6cf141fbdbdc
   REQ-SHP-025 "Accord sur un retrait gardé en livrant" : event-driven
     depends-on REQ-SHP-002, REQ-MNT-039
     source "AC-013-20 ; hephaistox/auto-build#122"
