@@ -1,18 +1,21 @@
 (ns auto-build.tasks.gha-test
   (:require
-   [auto-build.tasks.gha    :as sut]
-   [auto-build.test-helpers :as th]
-   [babashka.fs             :as fs]
-   [clojure.test            :refer [deftest is testing]]))
+   [auto-build.tasks.gha            :as sut]
+   [auto-build.tasks.spec-agreement :as spec-agreement]
+   [auto-build.test-helpers         :as th]
+   [babashka.fs                     :as fs]
+   [clojure.test                    :refer [deftest is testing]]))
 
 (deftest gha-test
   (let [dir (th/temp-dir)
         readme (fs/file (fs/path dir "README.md"))
         _ (spit readme "test")
         _ (spit (fs/file (fs/path dir "other")) "other")
+        agreed (atom 0)
         run (fn [cmds opts & args]
               (let [printed (atom [])]
-                (with-redefs [sut/diff (fn [& _] (slurp readme))]
+                (with-redefs [sut/diff (fn [& _] (slurp readme))
+                              spec-agreement/check (constantly @agreed)]
                   (binding [*command-line-args* args]
                     [(sut/gha (th/recording-printers printed) dir cmds opts) printed]))))]
     (testing "REQ-QUA-013 each check is run, until the first one that fails"
@@ -37,6 +40,15 @@
           (is (= 0 (first (apply run parts {:format "touch f"} args))))
           (is (= expected (made)) args))
         (is (= 2 (first (run parts {:format "true"} "unknown"))))))
+    (testing
+      "REQ-MNT-039 specs changed without an agreement are refused, once, before anything else"
+      (reset! agreed 1)
+      (fs/delete-if-exists (fs/path dir "after"))
+      (let [parts [["tests" ["touch after"]] ["slow" ["true"]]]]
+        (is (= 1 (first (run parts {:format "true"}))))
+        (is (not (fs/exists? (fs/path dir "after"))))
+        (is (= 0 (first (run parts {:format "true"} "slow")))))
+      (reset! agreed 0))
     (testing "REQ-QUA-014 the long tests of a project are named, and not run, whatever the part"
       (doseq [[long-checks args] [[["touch long"] []]
                                   [[["accessibility" ["touch long"]]] []]

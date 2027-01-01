@@ -3,9 +3,10 @@
   the same checks run on the developer's computer, and a new one is added in the project's `bb.edn`, never in its
   workflow."
   (:require
-   [auto-build.os.exit-codes :as build-exit-codes]
-   [babashka.process         :as p]
-   [clojure.string           :as str]))
+   [auto-build.os.exit-codes        :as build-exit-codes]
+   [auto-build.tasks.spec-agreement :as spec-agreement]
+   [babashka.process                :as p]
+   [clojure.string                  :as str]))
 
 (defn diff
   "What git sees changed in `app-dir`, along the options `args` of its command."
@@ -61,10 +62,11 @@
       build-exit-codes/ok))
 
 (defn gha
-  "Runs the formatting check with `:format` (`bb format` by default, `nil` for none), then each command of `checks` in
+  "Refuses specs changed without an agreement (`auto-build.tasks.spec-agreement`), then runs the formatting check with
+  `:format` (`bb format` by default, `nil` for none), then each command of `checks` in
   `app-dir`, until the first one that fails. `checks` is the list of the commands, or `[part commands]` pairs:
   `bb gha <part>` runs this part only, so the chain runs the parts side by side, and `bb gha` all of them, one after
-  the other; the formatting is checked with the first part. The commands of `:long`, written as `checks`, are named and
+  the other; the specs and the formatting are checked with the first part. The commands of `:long`, written as `checks`, are named and
   not run: [[test-long]] does. Returns an exit code."
   ([printers app-dir checks] (gha printers app-dir checks {}))
   ([{:keys [title normalln]
@@ -76,7 +78,8 @@
      :or {format-cmd "bb format"}}]
    (let [parts (parts-of checks)]
      (if-let [asked (asked-parts printers "gha" parts)]
-       (let [format-cmd (when (= (first parts) (first asked)) format-cmd)
+       (let [first? (= (first parts) (first asked))
+             format-cmd (when first? format-cmd)
              cmds (mapcat second asked)]
          (title "Commit validation:"
                 (str/join ", "
@@ -85,9 +88,12 @@
          (when (seq long-checks)
            (normalln "Long tests, run apart by `bb test-long`:"
                      (str/join ", " (mapcat second (parts-of long-checks)))))
-         (if (and format-cmd (not (formatted? printers app-dir format-cmd)))
+         (cond
+           (and first? (not= build-exit-codes/ok (spec-agreement/check printers app-dir)))
            build-exit-codes/general-errors
-           (run-cmds printers app-dir cmds)))
+           (and format-cmd (not (formatted? printers app-dir format-cmd)))
+           build-exit-codes/general-errors
+           :else (run-cmds printers app-dir cmds)))
        build-exit-codes/misuse))))
 
 (defn test-long

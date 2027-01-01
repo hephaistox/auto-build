@@ -23,21 +23,22 @@
 
   Every commit passes every check, whatever the files it changes."
   (:require
-   [auto-build.os.cli-opts       :as build-cli-opts]
-   [auto-build.os.exit-codes     :as build-exit-codes]
-   [auto-build.project.cfg-mgt   :refer [extract-project project-dir]]
-   [auto-build.project.chantier  :as chantier]
-   [auto-build.tasks.copy        :as build-copy]
-   [auto-build.tasks.deploy      :as build-deploy]
-   [auto-build.tasks.issues      :as issues]
-   [auto-build.tasks.maintenance :as maintenance]
-   [auto-build.tasks.repo-state  :as repo-state]
-   [auto-build.tasks.secrets     :as secrets]
-   [babashka.fs                  :as fs]
-   [babashka.process             :as p]
-   [cheshire.core                :as json]
-   [clojure.edn                  :as edn]
-   [clojure.string               :as str]))
+   [auto-build.os.cli-opts          :as build-cli-opts]
+   [auto-build.os.exit-codes        :as build-exit-codes]
+   [auto-build.project.cfg-mgt      :refer [extract-project project-dir]]
+   [auto-build.project.chantier     :as chantier]
+   [auto-build.tasks.copy           :as build-copy]
+   [auto-build.tasks.deploy         :as build-deploy]
+   [auto-build.tasks.issues         :as issues]
+   [auto-build.tasks.maintenance    :as maintenance]
+   [auto-build.tasks.repo-state     :as repo-state]
+   [auto-build.tasks.secrets        :as secrets]
+   [auto-build.tasks.spec-agreement :as spec-agreement]
+   [babashka.fs                     :as fs]
+   [babashka.process                :as p]
+   [cheshire.core                   :as json]
+   [clojure.edn                     :as edn]
+   [clojure.string                  :as str]))
 
 (def validation "The workflow validating a commit, by its name." "Commit validation")
 
@@ -168,11 +169,25 @@
     (cond-> message
       (seq missing) (str (if trailers? "\n" "\n\n") (str/join "\n" missing)))))
 
+(defn- with-removals
+  "`message` with the lines `removals` it lacks, in a paragraph of their own: among the trailers, git would not read these."
+  [message removals]
+  (let [message (str/trimr message)
+        missing (remove (set (spec-agreement/removals message)) (distinct removals))
+        paragraphs (str/split message #"\n\s*\n")
+        trailers? (every? #(re-matches trailer-re %) (str/split-lines (last paragraphs)))
+        [body trailers] (if trailers? (split-at (dec (count paragraphs)) paragraphs) [paragraphs])]
+    (if (empty? missing)
+      message
+      (str/join "\n\n" (concat body [(str/join "\n" missing)] trailers)))))
+
 (defn message-with-authors
-  "`message`, with the co-authors of the gathered commits, whose messages are `former`, and the line imposing one of
-  them."
+  "`message`, with the co-authors of the gathered commits, whose messages are `former`, the line imposing one of them, and
+  the agreements on what they remove from the specs."
   [message former]
-  (with-trailers message (map str/trim (mapcat #(re-seq trailer-re %) former))))
+  (-> message
+      (with-removals (mapcat spec-agreement/removals former))
+      (with-trailers (map str/trim (mapcat #(re-seq trailer-re %) former)))))
 
 (defn message-imposed
   "`message`, telling its commit is imposed to the projects depending on this one: their `bb deps-check` refuses to go
@@ -662,6 +677,12 @@
              "then, once agreed, `bb prod`")))
   (normalln "la has it, not online yet: once tried and agreed, `bb prod`"))
 
+(defn- refuse-unagreed!
+  "Stops when the work of `dir` changes specs without an agreement on them, its commits being gathered under `message`."
+  [printers dir message]
+  (when-not (= build-exit-codes/ok (spec-agreement/check printers dir message))
+    (stop! "Its specs are not agreed, nothing is pushed")))
+
 (defn follow!
   "Gives the project `dir` the last commit of its hephaistox dependencies, or the ones of `pushed`, and nothing else,
   along its `path`. All is done in a temporary copy of the branch it integrates to, as published: neither its files nor its
@@ -695,7 +716,8 @@
                           (normalln "Nothing is pushed"))
              (and check? (not (and (install-npm! w) (run-bb w "gha"))))
              (stop! "Its tests fail, nothing is pushed")
-             :else (let [proposal {:branch pins-branch
+             :else (let [_ (refuse-unagreed! printers w nil)
+                         proposal {:branch pins-branch
                                    :target target
                                    :checks checks
                                    :pr? (promoted? kind)
@@ -978,6 +1000,8 @@
         (when (empty? (lines (git! dir "rev-list" (str base "..HEAD"))))
           (stop! "No commit to deliver: the work is behind" base))
         (swap! issues merge (issues-work dir (str base "..HEAD")))
+        ;; before the tests: nothing else is worth it until the specs are agreed
+        (refuse-unagreed! printers dir (when-not keep? message))
         (subtitle "Fast tests: bb bp")
         (let [;; it only warns: read during the tests, not to wait for it
               checked (future (sh dir

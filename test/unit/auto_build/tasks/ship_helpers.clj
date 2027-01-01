@@ -2,11 +2,12 @@
   "What the tests of `bb la` and `bb prod` share. What they decide is tested on [[told]] answers of git and GitHub, no
   process being started; that git does what they ask, once for each path, on a real [[project]]."
   (:require
-   [auto-build.tasks.ship   :as sut]
-   [auto-build.test-helpers :as th]
-   [babashka.fs             :as fs]
-   [cheshire.core           :as json]
-   [clojure.string          :as str]))
+   [auto-build.tasks.ship           :as sut]
+   [auto-build.tasks.spec-agreement :as spec-agreement]
+   [auto-build.test-helpers         :as th]
+   [babashka.fs                     :as fs]
+   [cheshire.core                   :as json]
+   [clojure.string                  :as str]))
 
 (defn run-of
   "A run of `workflow` as `gh run list` tells it, not over without `conclusion`."
@@ -133,6 +134,8 @@
             :err ""}
    ;; what `bb bp` and `bb deps-check` answer
    :bp? true
+   ;; are the specs agreed?
+   :agreed? true
    :deps-check {:ok? true
                 :out ""
                 :err ""}})
@@ -176,6 +179,7 @@
         la-runs (atom (:la-runs facts))
         branches ["main" "la" "ship/m" (str "ship/" (:current facts))]]
     (with-redefs [sut/pause-ms 0
+                  spec-agreement/check (fn [& _] (if (:agreed? facts) 0 1))
                   sut/run-bb (fn [_ & args] (swap! asked conj (into ["bb"] args)) (:bp? facts))
                   sut/sh
                   (fn [_ & args]

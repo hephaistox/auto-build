@@ -961,6 +961,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      projet, en nommant les consommateurs pas encore à jour, ou en disant de la relancer s'ils le sont tous, sans que cela change le code de sortie."
     priority should
 
+  // avis : accord 2027-01-01 99498bda47f4
   REQ-MNT-034 "Décisions sans accord valable" : unwanted
     depends-on REQ-MNT-016, REQ-MNT-024
     source "AC-023-01 ; socle:REQ-DPT-004 ; code : src/auto_build/tasks/spec_choices.clj, src/auto_build/tasks/socle_registry.clj:opinion-findings"
@@ -979,6 +980,7 @@ requirements "Maintenance des dépendances" scoped-to ConfigurationProjet {
      le code 1."
     priority should
 
+  // avis : accord 2027-01-01 eb7adbc0dce0
   REQ-MNT-039 "Spec changée sans accord refusée" : unwanted
     depends-on REQ-MNT-034
     source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"
@@ -1229,6 +1231,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      avancer la branche principale jusqu'à ce même commit, sans la bouger si un contrôle échoue ou si une dépendance Hephaistox épinglée n'est pas encore sur sa branche main."
     priority must
 
+  // avis : accord 2027-01-01 a4b04f6ba876
   REQ-SHP-025 "Accord sur un retrait gardé en livrant" : event-driven
     depends-on REQ-SHP-002, REQ-MNT-039
     source "AC-013-20 ; socle:REQ-DPT-020 ; hephaistox/auto-build#122"

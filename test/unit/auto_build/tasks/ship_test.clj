@@ -21,7 +21,15 @@
                                       "2\n\nCo-Authored-By: A <a@x>"])))
     (is (= "M" (sut/message-with-authors "M" ["1"]))))
   (testing "REQ-SHP-012 a gathered commit imposed keeps it so"
-    (is (= "M\n\nImposed: yes" (sut/message-with-authors "M" ["1\n\nImposed: yes"])))))
+    (is (= "M\n\nImposed: yes" (sut/message-with-authors "M" ["1\n\nImposed: yes"]))))
+  (testing "REQ-SHP-025 the agreements on a removal are kept, once, apart from the trailers"
+    (let [line "Retrait accepté : REQ-A-1 2027-01-01 0123456789ab"
+          former (str "1\n\n" line "\n\nImposed: yes")]
+      (is (= (str "M\n\n" line "\n\nImposed: yes")
+             (sut/message-with-authors "M" [former former])
+             (sut/message-with-authors "M\n\nImposed: yes" [former])
+             (str/replace (sut/message-with-authors former []) #"^1" "M"))
+          "whatever the message given"))))
 
 (deftest pins-message-test
   (testing "REQ-SHP-013 the pins moved are named, else the files copied"
@@ -240,6 +248,7 @@
               [["the fast tests fail" {:bp? false} "`bb bp` fails" true]
                ["changes not committed" {:changes " M README.md"} "not committed" false]
                ["not on a branch" {:current ""} "Not on a branch" false]
+               ["REQ-MNT-039 specs not agreed" {:agreed? false} "Its specs are not agreed" false]
                ["the work is behind" {:commits []} "behind origin/main" false]]]
         (let [{:keys [exit asked printed]} (la (merge ship-helpers/facts facts) "-m" "M")]
           (is (= 1 exit) why)

@@ -408,6 +408,7 @@ product "auto-build" {
   }
 
   // Source : README (« Build and deploy clojure as jar ») ; tasks/deploy
+  // avis : accord 2027-01-01 e670ff293b62
   feature FEAT-006 "Publication d'une version" {
     summary "Taguer une version sur la branche principale après vérifications, et la pousser"
     persona "Mainteneur d'une bibliothèque Hephaistox"
