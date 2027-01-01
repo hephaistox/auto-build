@@ -514,6 +514,24 @@
       (git dir "push" "-q" "origin" "--delete" current)
       (git dir "fetch" "-q" "--prune" "origin"))))
 
+(defn- drop-stale-proposals!
+  "Deletes on GitHub the branches `ship/` whose last commit is on `target`, just delivered, or among `shas`, those the work
+  had before it was gathered: a delivery that failed leaves its own, named from another commit. One that moved meanwhile
+  is kept."
+  [{:keys [normalln]} dir target shas]
+  (git dir "fetch" "-q" "--prune" "origin")
+  (doseq [l (lines (:out (git dir
+                              "for-each-ref"
+                              "--format=%(objectname) %(refname:lstrip=3)"
+                              "refs/remotes/origin/ship/")))
+          :let [[sha branch] (str/split l #" " 2)]
+          :when (or (contains? (set shas) sha) (ancestor? dir sha (str "origin/" target)))]
+    (when (:ok? (git dir
+                     "push"
+                     "-q" (str "--force-with-lease=refs/heads/" branch ":" sha)
+                     "origin" (str ":refs/heads/" branch)))
+      (normalln "Branch of a former delivery deleted, its work is on" (str target ":") branch))))
+
 (defn- back-on-target!
   "Brings the local `target` to the commit delivered, and leaves the feature branch `current`."
   [{:keys [normalln]} dir current target]
@@ -733,6 +751,7 @@
                      (when-not (propose! printers w sha proposal)
                        ;; made again, it would not be the commit the next projects pin
                        (stop! target "moved meanwhile, run it again"))
+                     (drop-stale-proposals! printers dir target [])
                      (when (= :site kind)
                        (when-not (install-npm! w)
                          (stop!
@@ -902,19 +921,20 @@
 (defn wait-version!
   "Waits, an hour at most, until nothing is running on GitHub on the branch `target` of `dir`, so that a version is not
   refused for a workflow about to succeed: the documentation starts once the commit is validated. Ends the command at once
-  when something else keeps it back, nothing being started. `kept` are the branches of the project, `read-facts` reads
-  what [[repo-state/version-progress]] decides on."
+  when something else keeps it back, nothing being started. The work in progress is told once, without keeping it back,
+  `kept` being the branches of the project. `read-facts` reads what [[repo-state/version-progress]] decides on."
   ([printers dir target kept]
    (wait-version! printers dir target kept #(repo-state/remote-facts dir target)))
   ([{:keys [normalln]} dir target kept read-facts]
    (let [followers (repo-state/read-followers dir)]
      (loop [n 0
             told nil]
-       (let [{:keys [running refused]} (repo-state/version-progress (read-facts)
-                                                                    (cons target kept)
-                                                                    followers
-                                                                    target
-                                                                    (java.time.Instant/now))]
+       (let [facts (read-facts)
+             {:keys [running refused]}
+             (repo-state/version-progress facts followers target (java.time.Instant/now))]
+         (when (zero? n)
+           (doseq [notice (repo-state/version-notices facts (cons target kept))]
+             (normalln "In progress, not in this version," (str/join ": " notice))))
          (when (seq refused)
            (stop! "Not published, nothing is started:"
                   (str/join "; " (map (partial str/join ": ") refused))))
@@ -1033,7 +1053,8 @@
                            :pr? (promoted? kind)
                            :await? (boolean (seq pushed))
                            :tell-pushed tell-pushed})
-              (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
+              (do (when (= branch (str "ship/" current)) (drop-pushed-work! dir current @work))
+                  (drop-stale-proposals! printers dir target @work))
               (if (< n 3) (recur (inc n)) (stop! target "moves too often")))))))
     (back-on-target! printers dir current target)
     ;; those GitHub closed as the commit arrived

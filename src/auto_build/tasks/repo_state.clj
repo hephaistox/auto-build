@@ -38,19 +38,21 @@
   the audit of a site."
   #{"gh-pages" "measures"})
 
-(def blocking-label "The label of an issue that keeps a version from being published." "bloquant")
+(def blocking-label
+  "The label of an issue or a pull request that keeps a version from being published."
+  "bloquant")
 
 (def waiting-label
   "The label of an issue waiting for someone or something out of the project: it does not keep a work from being over."
   "en attente")
 
 (defn- labelled?
-  "Does the issue, as `gh issue list --json labels` gives it, have the `label`?"
+  "Does the issue or the pull request, as `gh` gives it with `--json labels`, have the `label`?"
   [label {:strs [labels]}]
   (boolean (some #(= label (get % "name")) labels)))
 
 (defn blocking?
-  "Does the issue, as `gh issue list --json labels` gives it, have the `blocking-label`?"
+  "Does the issue or the pull request, as `gh` gives it with `--json labels`, have the `blocking-label`?"
   [issue]
   (labelled? blocking-label issue))
 
@@ -142,7 +144,8 @@
                     "--limit" "1000"
                     "--json" "number,title,labels,updatedAt")
    :labels (gh-json app-dir "label" "list" "--limit" "1000" "--json" "name")
-   :prs (gh-json app-dir "pr" "list" "--state" "open" "--json" "number,title")
+   :prs
+   (gh-json app-dir "pr" "list" "--state" "open" "--limit" "1000" "--json" "number,title,labels")
    :runs (integration-runs app-dir integration)})
 
 (defn facts
@@ -164,27 +167,37 @@
 
 (defn version-findings
   "What keeps the repository of `remote-facts` from giving a version, as `findings` tells it, the runs
-  publishing a version and those looking for vulnerabilities left out, and only the issues with the `blocking-label` told. The label missing
-  from the repository is told: no issue could keep a version back. A fact that
-  can't be read is told too: it is not known to be clean."
+  publishing a version and those looking for vulnerabilities left out, and only the issues and the pull requests with the
+  `blocking-label` told: a version is a precise commit, a work in progress changes nothing in it, see [[version-notices]].
+  The label missing from the repository is told: nothing could keep a version back. A fact that can't be read is told too:
+  it is not known to be clean."
   [{:keys [labels]
-    :as remote-facts}
-   kept]
-  (concat (for [[k label] [[:remote-branches "branches"]
-                           [:issues "issues"]
-                           [:labels "labels"]
-                           [:prs "pull requests"]
-                           [:runs "workflow runs"]]
-                :when (nil? (get remote-facts k))]
-            ["not readable on GitHub" label])
-          (when (and labels (not-any? #(= blocking-label (get % "name")) labels))
-            [["missing label" blocking-label]])
-          (findings
-           (-> remote-facts
-               without-release
-               (update :runs (partial remove #(= vulnerabilities-workflow (get % "workflowName"))))
-               (update :issues (partial filter blocking?)))
-           kept)))
+    :as remote-facts}]
+  (concat
+   (for [[k label]
+         [[:issues "issues"] [:labels "labels"] [:prs "pull requests"] [:runs "workflow runs"]]
+         :when (nil? (get remote-facts k))]
+     ["not readable on GitHub" label])
+   (when (and labels (not-any? #(= blocking-label (get % "name")) labels))
+     [["missing label" blocking-label]])
+   (findings (-> remote-facts
+                 without-release
+                 (update :runs
+                         (partial remove #(= vulnerabilities-workflow (get % "workflowName"))))
+                 (dissoc :remote-branches)
+                 (update :issues (partial filter blocking?))
+                 (update :prs (partial filter blocking?)))
+             [])))
+
+(defn version-notices
+  "The work in progress in the repository of `remote-facts`, told without keeping a version back, as `[kind detail]` pairs:
+  the remote branches but the `kept` ones, the one integrated on included, and the open pull requests without the
+  `blocking-label`. The branches that can't be read are told so."
+  [{:keys [remote-branches prs]} kept]
+  (concat (if (nil? remote-branches)
+            [["not readable on GitHub" "branches"]]
+            (for [b (remove (set kept) remote-branches)] ["remote branch" b]))
+          (findings {:prs (remove blocking? prs)} kept)))
 
 (defn followers
   "The workflows that GitHub starts once another one is over, `workflow_run`, read in the `texts` of their files:
@@ -241,7 +254,6 @@
   to start, and what refuses it, `:refused`, the other [[version-findings]]. A workflow that failed refuses it at once."
   [{:keys [runs]
     :as remote-facts}
-   kept
    followers
    integration
    now]
@@ -252,5 +264,5 @@
      :refused (version-findings
                (update remote-facts
                        :runs
-                       #(when % (remove (comp (set running) (fn [r] (get r "workflowName"))) %)))
-               kept)}))
+                       #(when %
+                          (remove (comp (set running) (fn [r] (get r "workflowName"))) %))))}))

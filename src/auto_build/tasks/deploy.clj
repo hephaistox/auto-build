@@ -334,14 +334,14 @@
   "Task tagging a version: the current commit, on the remote `target-branch-name`, with nothing uncommitted and validated
   by the last run of `commit_validation.yml`, gets the annotated tag given with `--tag` and `--message`, then pushed. A
   published version never changes: an existing tag fails the task. Run by the chain only, once nothing blocks it in the
-  repository on GitHub (`auto-build.tasks.repo-state/version-findings`), its branches being the target one and the
-  `kept` ones (gh-pages by default), and once each internal consumer of `consumers` (`owner/name`) pins this commit,
+  repository on GitHub (`auto-build.tasks.repo-state/version-findings`), the work in progress there being told only, on
+  other branches than the target one and the `kept` ones (gh-pages by default), and once each internal consumer of `consumers` (`owner/name`) pins this commit,
   under `coordinate`, on its validated `main`, the production one of an application, all being declared, those not
   waited for in `not-awaited` with the reason why (`declaration-gaps`).
   Returns an exit code."
   ([printers app-dir target-branch-name current-task]
    (deploy printers app-dir target-branch-name current-task {}))
-  ([{:keys [errorln title uri-str]
+  ([{:keys [errorln normalln title uri-str]
      :as printers}
     app-dir
     target-branch-name
@@ -355,15 +355,19 @@
        (title title-msg)
        (if (every? some? [tag message])
          (let [sha (head-commit app-dir)
+               ci? (in-ci?)
+               facts (delay (repo-state/remote-facts app-dir target-branch-name))
                refusals (version-refusals
                          sha
-                         (in-ci?)
-                         {:repo-findings #(repo-state/version-findings
-                                           (repo-state/remote-facts app-dir target-branch-name)
-                                           (cons target-branch-name kept))
+                         ci?
+                         {:repo-findings #(repo-state/version-findings @facts)
                           :declaration #(read-declaration-gaps app-dir release)
                           :consumer-states
                           #(map (fn [repo] (consumer-state repo (symbol coordinate))) consumers)})]
+           (when ci?
+             (doseq [[kind detail] (repo-state/version-notices @facts
+                                                               (cons target-branch-name kept))]
+               (normalln "In progress, not in this version," (str kind ": " detail))))
            (if (seq refusals)
              (do (doseq [r refusals] (errorln "Not published:" r)) build-exit-codes/general-errors)
              (-> (deploy* printers target-branch-name app-dir)

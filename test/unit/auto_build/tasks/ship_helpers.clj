@@ -124,6 +124,8 @@
    :refused #{}
    :diff ""
    :tags []
+   ;; the branches `ship/` on GitHub once the work is delivered, `{branch sha}`
+   :proposals {}
    ;; the address of la, the commits it says it runs, one answer after the other, `nil` when off, and the code of its health
    :la-url "https://app-01234567-89ab-cdef-0123-456789abcdef.cleverapps.io"
    :la-runs [nil]
@@ -143,7 +145,7 @@
 (defn- git-answer
   "What git answers to `args` along `facts`. A question it does not know fails the test, rather than being supposed
   answered."
-  [{:keys [current changes refs commits not-ancestors refused diff tags]} [cmd & args]]
+  [{:keys [current changes refs commits not-ancestors refused diff tags proposals]} [cmd & args]]
   (let [ok (fn [out]
              {:ok? true
               :out out
@@ -158,6 +160,7 @@
                      :err "unknown revision"})
       "rev-list" (ok (str/join "\n" commits))
       "merge-base" (assoc (ok "") :ok? (not (contains? not-ancestors (vec (rest args)))))
+      "for-each-ref" (ok (str/join "\n" (for [[branch sha] proposals] (str sha " " branch))))
       "log" (ok (if (= "-p" (first args)) diff "M"))
       "tag" (ok (if (= "-l" (first args)) (str/join "\n" (filter #{(second args)} tags)) ""))
       "push" (if (refused (last args))

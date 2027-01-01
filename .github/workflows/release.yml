@@ -4,7 +4,7 @@ name: Release
 # tab. Every commit of main is a release candidate, checked when it reached main and tried by the projects using it:
 # nothing is tested again. `bb deploy` puts the tag on this very commit, once
 # it is on main, validated, and the tag does not exist (socle:REQ-BIB-010, socle:REQ-BIB-011), nothing blocks it on
-# GitHub: no stray branch, issue labelled « bloquant » nor pull request, the workflows green (socle:REQ-BIB-008), and every
+# GitHub: no issue nor pull request labelled « bloquant », the workflows green (socle:REQ-BIB-008), and every
 # internal consumer pins it on its validated main, the production of an application included (socle:REQ-BIB-009,
 # socle:REQ-CHD-015). Its documentation is online already, published when the commit reached main (REQ-DOC-010).
 on:

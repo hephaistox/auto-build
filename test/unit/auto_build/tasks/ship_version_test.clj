@@ -6,6 +6,7 @@
    [auto-build.tasks.ship-helpers :refer [facts green pushes run-of told]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
+   [clojure.string                :as str]
    [clojure.test                  :refer [deftest is testing]]))
 
 (deftest usage-test
@@ -124,15 +125,29 @@
           (is (= 0 exit))
           (is (= 1 (count dispatched)))
           (is (th/printed? printed :normalln "Documentation"))))
+      (testing
+        "REQ-PUB-015 a branch or a pull request in progress is told once, the version being published"
+        (let [work #(assoc %
+                           :remote-branches ["main" "feature"]
+                           :prs [{"number" 7
+                                  "title" "Work"
+                                  "labels" []}])
+              {:keys [exit dispatched printed]}
+              (promote everywhere [(work running) (work (doc "completed" "success"))])
+              said #(count (filter (fn [[_ text]] (str/includes? text %)) @printed))]
+          (is (= 0 exit))
+          (is (= 1 (count dispatched)))
+          (is (= 1 (said "remote branch: feature")))
+          (is (= 1 (said "open pull request: #7 Work")))))
       (testing "REQ-SHP-023 what keeps the version back is told at once, nothing being started"
         (doseq [[readings told-text]
                 [[[(doc "completed" "failure")] "Documentation failure"]
                  [[running (doc "completed" "failure")] "Documentation failure"]
-                 [[(update running :remote-branches conj "feature")] "remote branch: feature"]
                  [[(assoc clean
                           :prs
                           [{"number" 7
-                            "title" "Work"}])]
+                            "title" "Work"
+                            "labels" [{"name" "bloquant"}]}])]
                   "open pull request: #7 Work"]
                  [[(assoc clean :runs nil)] "not readable on GitHub: workflow runs"]]]
           (let [{:keys [exit dispatched printed]} (promote everywhere readings)]

@@ -88,53 +88,69 @@
       (is (= [["open issue" "#3 T"] ["open issue" "#4 T"]]
              (sut/findings facts ["main" "gh-pages"])))
       (is (= [["open issue" "#3 T"]]
-             (sut/version-findings (select-keys facts [:remote-branches :issues :labels :prs :runs])
-                                   ["main" "gh-pages"]))))))
+             (sut/version-findings (select-keys facts
+                                                [:remote-branches :issues :labels :prs :runs])))))))
 
 (deftest version-findings-test
   (let [remote (select-keys clean [:remote-branches :issues :labels :prs :runs])
-        kept ["main" "gh-pages"]]
+        blocking {"labels" [{"name" "bug"} {"name" "bloquant"}]}]
     (testing
       "REQ-PUB-011 a clean remote repository gives a version, whatever its publication runs and the vulnerabilities published since"
-      (is (empty? (sut/version-findings remote kept)))
+      (is (empty? (sut/version-findings remote)))
       (doseq [workflow ["Release" "Vulnerabilities"]
               run [{"status" "in_progress"}
                    {"status" "completed"
                     "conclusion" "failure"}]]
-        (is (empty? (sut/version-findings
-                     (update remote
-                             :runs
-                             conj
-                             (assoc run "workflowName" workflow "createdAt" "2026-12-22T11:00:00Z"))
-                     kept)))))
-    (testing "REQ-PUB-011 what is left in progress on GitHub is told"
-      (is (= [["remote branch" "feature"] ["open issue" "#3 Bug"]]
-             (sut/version-findings (-> remote
-                                       (update :remote-branches conj "feature")
-                                       (assoc :issues
-                                              [{"number" 3
-                                                "title" "Bug"
-                                                "labels" [{"name" "bug"} {"name" "bloquant"}]}]))
-                                   kept))))
-    (testing "REQ-PUB-011 an open issue without the blocking label does not keep a version back"
-      (is (empty? (sut/version-findings (assoc remote
-                                               :issues
-                                               [{"number" 4
-                                                 "title" "Idea"
-                                                 "labels" []}
-                                                {"number" 5
-                                                 "title" "Later"
-                                                 "labels" [{"name" "enhancement"}]}])
-                                        kept))))
+        (is (empty? (sut/version-findings (update remote
+                                                  :runs
+                                                  conj
+                                                  (assoc run
+                                                         "workflowName" workflow
+                                                         "createdAt" "2026-12-22T11:00:00Z")))))))
+    (testing "REQ-PUB-011 an issue or a pull request with the blocking label is told"
+      (is (= [["open issue" "#3 Bug"] ["open pull request" "#7 Fix"]]
+             (sut/version-findings (assoc remote
+                                          :issues [(assoc blocking "number" 3 "title" "Bug")]
+                                          :prs [(assoc blocking "number" 7 "title" "Fix")])))))
     (testing
-      "REQ-PUB-011 without the blocking label in the repository, no issue could keep a version back"
+      "REQ-PUB-011 without that label, neither an issue, a pull request nor a branch keeps a version back"
+      (is (empty? (sut/version-findings (-> remote
+                                            (update :remote-branches conj "feature")
+                                            (assoc :issues [{"number" 4
+                                                             "title" "Idea"
+                                                             "labels" []}
+                                                            {"number" 5
+                                                             "title" "Later"
+                                                             "labels" [{"name" "enhancement"}]}]
+                                                   :prs [{"number" 8
+                                                          "title" "Work"
+                                                          "labels" []}]))))))
+    (testing
+      "REQ-PUB-011 without the blocking label in the repository, nothing could keep a version back"
       (is (= [["missing label" "bloquant"]]
-             (sut/version-findings (assoc remote :labels [{"name" "bug"}]) kept))))
+             (sut/version-findings (assoc remote :labels [{"name" "bug"}])))))
     (testing "REQ-PUB-011 a fact that can't be read is not taken as clean"
-      (doseq [k [:remote-branches :issues :labels :prs :runs]]
-        (is (= ["not readable on GitHub"]
-               (map first (sut/version-findings (assoc remote k nil) kept)))
+      (doseq [k [:issues :labels :prs :runs]]
+        (is (= ["not readable on GitHub"] (map first (sut/version-findings (assoc remote k nil))))
             k)))))
+
+(deftest version-notices-test
+  (let [remote {:remote-branches ["main" "gh-pages" "feature"]
+                :prs [{"number" 7
+                       "title" "Fix"
+                       "labels" [{"name" "bloquant"}]}
+                      {"number" 8
+                       "title" "Work"
+                       "labels" []}]}
+        notices #(sut/version-notices % ["main" "gh-pages"])]
+    (testing "REQ-PUB-015 the work in progress is told, but what keeps the version back already"
+      (is (= [["remote branch" "feature"] ["open pull request" "#8 Work"]] (notices remote))))
+    (testing "REQ-PUB-015 branches that can't be read are told so"
+      (is (= [["not readable on GitHub" "branches"] ["open pull request" "#8 Work"]]
+             (notices (assoc remote :remote-branches nil)))))
+    (testing "REQ-PUB-015 nothing in progress, nothing told"
+      (is (empty? (notices {:remote-branches ["main"]
+                            :prs []}))))))
 
 (deftest followers-test
   (testing "REQ-SHP-023 the workflows started after another one, read in their files"
@@ -161,7 +177,6 @@
         progress (fn [now & runs]
                    (sut/version-progress
                     (assoc (select-keys clean [:remote-branches :issues :labels :prs]) :runs runs)
-                    ["main" "gh-pages"]
                     {"Documentation" #{"Commit validation"}}
                     "main"
                     (java.time.Instant/parse (str "2026-12-31T" now "Z"))))]

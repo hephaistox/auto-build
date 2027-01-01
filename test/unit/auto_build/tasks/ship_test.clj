@@ -147,6 +147,23 @@
   (testing "REQ-SHP-003 a branch that has a pull request already keeps its name"
     (is (= "ecran" (sut/proposal-branch "ecran" "la" "Écran" true)))))
 
+(deftest drop-stale-proposals-test
+  (let [dropped (fn [more]
+                  (let [{:keys [exit asked]}
+                        (told sut/ship {:kind :tool} (merge facts more) green "-m" "M")]
+                    (is (= 0 exit))
+                    (filter #(str/starts-with? % ":refs/heads/ship/") (pushes asked))))]
+    (testing "REQ-SHP-026 a branch is deleted when its work was delivered now, or before"
+      (is (= [":refs/heads/ship/now" ":refs/heads/ship/before"]
+             (dropped {:proposals (array-map "ship/now" "aaaaaaa1"
+                                             "ship/before" "ccccccc1"
+                                             "ship/theirs" "ddddddd1")
+                       :not-ancestors #{["aaaaaaa1" "origin/main"] ["ddddddd1" "origin/main"]}}))))
+    (testing "REQ-SHP-026 one that moved meanwhile is kept, the delivery being done"
+      (is (= [":refs/heads/ship/before"]
+             (dropped {:proposals {"ship/before" "ccccccc1"}
+                       :refused #{":refs/heads/ship/before"}}))))))
+
 (deftest quota-test
   (let [headers (fn [left reset]
                   (str "HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: "

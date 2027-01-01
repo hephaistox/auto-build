@@ -36,6 +36,27 @@
           "REQ-SHP-004 the gaps with the socle are looked for during the fast tests, which wait for them here"
           (is (th/printed? printed :normalln "Gap: REQ-A-1")))))))
 
+(deftest stale-proposals-test
+  (let [dir (project ["wip"])
+        remote (th/remote-of dir)
+        failure [(run-of sut/validation "failure")]]
+    (is (= 1 (:exit (ship dir {:kind :tool} failure "-m" "Fonction A"))))
+    (is (contains? (remote-branches dir) "ship/fonction-a"))
+    ;; the work of someone else, and one that is on main already
+    (commit-on-remote! dir "main" "other")
+    (th/git remote "update-ref" "refs/heads/ship/arrived" "main")
+    (th/git remote "update-ref" "refs/heads/ship/theirs" "main")
+    (commit-on-remote! dir "ship/theirs" "theirs")
+    (spit (str (fs/path dir "fix")) "f")
+    (th/git dir "add" "-A")
+    (th/git dir "commit" "-q" "-m" "fix")
+    (testing
+      "REQ-SHP-026 delivered under another name, the work takes away the branch of the delivery that failed, and no other"
+      (let [{:keys [exit printed]} (ship dir {:kind :tool} green "-m" "Fonction A corrigée")]
+        (is (= 0 exit) @printed)
+        (is (= #{"main" "la" "ship/theirs"} (remote-branches dir)))
+        (is (th/printed? printed :normalln "ship/fonction-a"))))))
+
 (deftest pins-test
   (testing
     "REQ-SHP-013 the pins are one commit after the work, on a main that moved ; REQ-SHP-014 tried out of the chantier"
