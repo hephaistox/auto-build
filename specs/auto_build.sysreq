@@ -1187,6 +1187,7 @@ requirements "Publication d'une version" scoped-to Publication {
      workflow s'il n'existe pas, et pousser le tag avec le jeton du workflow."
     priority must
 
+  // avis : accord 2027-01-01 034ac417384b
   REQ-PUB-015 "Travail en cours signalé sans retenir la version" : event-driven
     depends-on REQ-PUB-011
     source "AC-012-12 ; auto-build#121 ; décision d'Anthony Caumond du 2027-01-01 ; code : src/auto_build/tasks/repo_state.clj:version-notices"
@@ -1250,6 +1251,7 @@ requirements "Livraison d'un travail" scoped-to Publication {
      « Retrait accepté » qu'ils portent."
     priority must
 
+  // avis : accord 2027-01-01 27aa8a863071
   REQ-SHP-026 "Branche d'une livraison échouée supprimée par la suivante" : event-driven
     depends-on REQ-SHP-003
     source "AC-013-21 ; auto-build#121 ; code : src/auto_build/tasks/ship.clj:drop-stale-proposals!"
