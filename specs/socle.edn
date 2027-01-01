@@ -74,13 +74,10 @@
     :statut :tenue
     :preuve
     "La version candidate est un commit de main, sans tag : ce qui la bloque retient la version (REQ-PUB-011) ; tests repo-state-test/version-findings-test et deploy-test/version-refusals-test ; label « bloquant » présent dans le dépôt"
-    :le "2026-12-26"
-    :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "57f5eee84448"}
     :raison
-    "La publication est refusée tant qu'il reste une branche en trop, une pull request, une issue « bloquant » ou un workflow en échec"
-    :lu "045032e0e573"}
+    "La publication est refusée tant qu'il reste une issue ou une pull request « bloquant », ou un workflow en échec"
+    :le "2027-01-01"
+    :lu "16434e6c20fe"}
    "REQ-BIB-009"
    {:titre "Version publiée seulement quand tous les consommateurs internes ont validé son commit"
     :statut :tenue
@@ -287,6 +284,15 @@
     "Le projet ne tourne sur aucune machine installée par l'organisation ; les versions des outils de sa chaîne relèvent de REQ-CHD-012"
     :le "2026-12-26"
     :lu "c6ee4939764d"}
+   "REQ-CHD-021"
+   {:titre "Livraison demandée par une commande, faite par la chaîne"
+    :statut :tenue
+    :preuve
+    "`bb prod` lance le workflow Release et le suit ; `bb deploy` et `bb docs` refusent de publier hors de la chaîne (auto-build:REQ-PUB-010, auto-build:REQ-DOC-012)"
+    :raison
+    "Déployer, publier une version et publier la documentation se font dans la chaîne ; une commande du poste ne fait que le demander et en suivre le résultat"
+    :le "2027-01-01"
+    :lu "878a3d637123"}
    "REQ-COD-001"
    {:titre "Code sans historique des modifications"
     :statut :tenue
