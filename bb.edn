@@ -102,7 +102,7 @@
          :task (shell "bb repl")}
   prod
   {:doc
-   "Release: `bb prod 1.2.3` tags the current commit of main, once every project using it runs it in production"
+   "Release: `bb prod 1.2.3` has the workflow Release tag the current commit of main, once every project using it runs it in production"
    :requires [[auto-build.tasks.ship :as ship] [auto-build.echo :refer [level1-header]]]
    :task (exit (ship/promote level1-header "." path))}
   repl {:doc "Clojure repl based on cider"

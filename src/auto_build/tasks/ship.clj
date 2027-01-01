@@ -4,7 +4,7 @@
   - `la`: runs the fast tests, gathers the work commits in one, pushes it, waits for the checks of GitHub,
     then moves the integration branch to that very commit; a static site is then started on the computer;
   - `prod`: moves an application or a static site to production; with a version, tags a commit of `main` of a
-    library, by the workflow « Release », or of a tool.
+    library or a tool, by the workflow « Release ».
 
   `bb la --pins-only` gives a project the last commits of its dependencies, and nothing else, see [[follow!]]: that is what
   `bb propagate` runs in each consumer of a library, in the monorepo, the only one knowing them all.
@@ -911,12 +911,9 @@
     (when (seq to-promote)
       (stop! "Tried, not in production yet:" (str/join ", " to-promote) "- run `bb prod` there"))))
 
-(defn- push-tag!
-  "Tags the commit `sha` as `version`, on the computer then on GitHub: on both, or on none."
-  [dir sha version message]
-  (git! dir "tag" "-a" version "-m" message sha)
-  (let [{:keys [ok? err]} (git dir "push" "-q" "origin" (str "refs/tags/" version))]
-    (when-not ok? (git dir "tag" "-d" version) (stop! "GitHub refuses the tag" version "-" err))))
+(def release-file
+  "The file of the workflow publishing a version, the same in every project."
+  "release.yml")
 
 (defn wait-version!
   "Waits, an hour at most, until nothing is running on GitHub on the branch `target` of `dir`, so that a version is not
@@ -948,8 +945,8 @@
 (defn promote-version!
   "Turns the current commit of the library or tool of this `path`, a release candidate since it is on main, into
   `version`. Nothing is tested again: the commit must be validated, and for a library, every awaited consumer must have
-  it on its main, validated. A library is published by the workflow « Release », the chain, once nothing runs on main nor
-  keeps it back, see [[wait-version!]]; a tool gets its tag."
+  it on its main, validated. It is published by the workflow « Release », the chain, once nothing runs on main nor keeps it
+  back, see [[wait-version!]]: no tag is put here."
   [{:keys [normalln]
     :as printers}
    dir
@@ -963,21 +960,22 @@
       (stop! "The version" version "exists already: a published version never changes"))
     (when-not (ancestor? dir sha "origin/main")
       (stop! short-sha "is not on main: deliver it with `bb la`"))
+    (when-not (fs/exists? (fs/path dir ".github" "workflows" release-file))
+      (stop! "No workflow Release, the only one to publish a version: copy"
+             (str ".github/workflows/" release-file)
+             "from auto-build, and give it a task `bb deploy`"))
+    (when (= :library kind) (consumers-ready! release sha))
     ;; first: on main, the commit just delivered may be under validation again
-    (when (= :library kind)
-      (consumers-ready! release sha)
-      (wait-version! printers dir "main" (:kept release ["gh-pages"])))
+    (wait-version! printers dir "main" (:kept release ["gh-pages"]))
     (let [{:keys [failed pending missing]} (checks-state [validation] (runs-of dir sha nil))]
       (when (seq (concat failed pending missing)) (stop! short-sha "is not validated on GitHub")))
-    (if (= :library kind)
-      (dispatch! printers
-                 dir
-                 "release.yml"
-                 "main"
-                 {:tag version
-                  :message message
-                  :commit sha})
-      (push-tag! dir sha version message))
+    (dispatch! printers
+               dir
+               release-file
+               "main"
+               {:tag version
+                :message message
+                :commit sha})
     (normalln "Version" version "is on" short-sha)))
 
 (defn- warn-socle!

@@ -10,7 +10,6 @@
                                           remote-branches
                                           remote-log
                                           run-of
-                                          run-task
                                           ship]]
    [auto-build.test-helpers       :as th]
    [babashka.fs                   :as fs]
@@ -387,24 +386,3 @@
         (is (th/printed? printed :errorln "not allowed here"))
         (is (not (th/printed? printed :normalln "moved meanwhile")))
         (is (contains? (remote-branches dir) "ship/a"))))))
-
-(deftest tag-test
-  (let [dir (th/git-repo true)
-        remote (th/remote-of dir)
-        [tried] (th/git dir "rev-parse" "HEAD")
-        promote #(:exit (run-task sut/promote dir {:kind :tool} green "1.0.0"))]
-    ;; its checks ran on the branch that proposed it
-    (th/git remote "update-ref" "refs/heads/ship/tried" tried)
-    (commit-on-remote! dir "main" "next")
-    (testing "REQ-SHP-005 a tag that GitHub refuses does not stay on the computer"
-      (let [hook (fs/path remote "hooks" "pre-receive")]
-        (fs/create-dirs (fs/parent hook))
-        (spit (str hook) "#!/bin/sh\nexit 1\n")
-        (fs/set-posix-file-permissions hook "rwxr-xr-x")
-        (is (= 1 (promote)))
-        (is (empty? (th/git dir "tag" "-l")))
-        (fs/delete hook)))
-    (testing "REQ-SHP-005 the tag of a tool is put on the commit tried, though main went further"
-      (is (= 0 (promote)))
-      (is (= [tried] (th/git remote "rev-parse" "1.0.0^{commit}")))
-      (is (= ["Version 1.0.0"] (th/git dir "tag" "-l" "--format=%(contents:subject)" "1.0.0"))))))

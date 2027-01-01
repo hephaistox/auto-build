@@ -38,41 +38,66 @@
   "What git says of a commit already on main."
   (assoc-in facts [:refs "origin/main"] "aaaaaaa1"))
 
+(def ^:private clean
+  "What GitHub says of a repository where nothing is in progress."
+  {:remote-branches ["main"]
+   :issues []
+   :labels [{"name" "bloquant"}]
+   :prs []
+   :runs []})
+
 (deftest promote-tool-test
-  (let [promote (partial told sut/promote {:kind :tool})
+  (let [promote
+        (fn [facts runs & [remote]]
+          (let [dispatched (atom [])]
+            (with-redefs [repo-state/remote-facts (constantly (or remote clean))
+                          build-deploy/read-trial-progress
+                          (fn [& _] (throw (ex-info "A tool waits for no consumer" {})))
+                          sut/dispatch! (fn [_ _ & args] (swap! dispatched conj (vec args)))]
+              (assoc (told sut/promote {:kind :tool} facts runs "1.0.0") :dispatched @dispatched))))
         tag? (fn [asked] (some #(= ["git" "tag" "-a"] (take 3 %)) asked))]
-    (testing "REQ-SHP-005 a tool gets its tag, nothing else being started"
-      (let [{:keys [exit asked]} (promote tried green "1.0.0")]
+    (testing "REQ-SHP-005 a tool is published by the workflow « Release », no tag being put here"
+      (let [{:keys [exit asked dispatched]} (promote tried green)]
         (is (= 0 exit))
-        (is (tag? asked))
-        (is (= ["refs/tags/1.0.0"] (pushes asked)))
-        (is (not-any? #(= "gh" (first %)) asked))))
-    (testing "REQ-SHP-005 a tag that GitHub refuses does not stay on the computer"
-      (let [{:keys [exit asked]}
-            (promote (assoc tried :refused #{"refs/tags/1.0.0"}) green "1.0.0")]
+        (is (= [["release.yml"
+                 "main"
+                 {:tag "1.0.0"
+                  :message "Version 1.0.0"
+                  :commit "aaaaaaa1"}]]
+               dispatched))
+        (is (not (tag? asked)))
+        (is (empty? (pushes asked)))))
+    (testing "REQ-SHP-005 a tool without that workflow is told what to copy"
+      (let [{:keys [exit dispatched printed]} (promote (assoc tried :dir (th/temp-dir)) green)]
         (is (= 1 exit))
-        (is (= ["git" "tag" "-d" "1.0.0"] (last asked)))))
+        (is (empty? dispatched))
+        (is (th/printed? printed :errorln "No workflow Release"))))
+    (testing "REQ-SHP-023 what keeps a tool back is told, nothing being started"
+      (let [{:keys [exit dispatched printed]} (promote tried
+                                                       green
+                                                       (assoc clean
+                                                              :issues
+                                                              [{"number" 3
+                                                                "title" "Bug"
+                                                                "labels" [{"name" "bloquant"}]}]))]
+        (is (= 1 exit))
+        (is (empty? dispatched))
+        (is (th/printed? printed :errorln "open issue: #3 Bug"))))
     (testing
-      "REQ-SHP-005 a commit not validated or not on main, or a number already taken, gets no tag"
+      "REQ-SHP-005 a commit not validated or not on main, or a number already taken, starts nothing"
       (doseq [[facts runs told-text]
               [[tried [] "is not validated"]
                [tried [(run-of sut/validation "failure")] "is not validated"]
                [tried [(run-of sut/validation nil)] "is not validated"]
                [(assoc tried :tags ["1.0.0"]) green "exists already"]
                [(assoc facts :not-ancestors #{["aaaaaaa1" "origin/main"]}) green "is not on main"]]]
-        (let [{:keys [exit asked printed]} (promote facts runs "1.0.0")]
+        (let [{:keys [exit dispatched printed]} (promote facts runs)]
           (is (= 1 exit) told-text)
           (is (th/printed? printed :errorln told-text))
-          (is (not (tag? asked)) told-text)
-          (is (empty? (pushes asked)) told-text))))))
+          (is (empty? dispatched) told-text))))))
 
 (deftest promote-library-test
-  (let [clean {:remote-branches ["main"]
-               :issues []
-               :labels [{"name" "bloquant"}]
-               :prs []
-               :runs []}
-        promote (fn [progress & [readings]]
+  (let [promote (fn [progress & [readings]]
                   (let [dispatched (atom [])
                         left (atom (or readings [clean]))]
                     (with-redefs [build-deploy/read-trial-progress
