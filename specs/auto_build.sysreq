@@ -1126,7 +1126,8 @@ requirements "Publication d'une version" scoped-to Publication {
     source "AC-012-08 ; socle:REQ-CHD-001 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/deploy.clj:version-refusals, .github/workflows/release.yml"
     :: "Le workflow Release ne contrôle rien de nouveau : le commit l'a été en arrivant sur main, et il est déjà utilisé.
         La documentation est en ligne depuis l'arrivée du commit sur main (REQ-DOC-010). Une faille publiée juste avant le tag vaut une faille publiée juste après, que le contrôle quotidien
-        trouve (REQ-MNT-021). Vaut pour une bibliothèque ; un outil reçoit seulement son tag (REQ-SHP-005)"
+        trouve (REQ-MNT-021). Vaut pour une bibliothèque et pour un outil, qui n'a pas
+        de consommateur à attendre (REQ-SHP-005)"
     "Si la publication d'une version n'est pas lancée par la chaîne CI, alors auto-build doit la refuser en
      indiquant de lancer le workflow Release."
     priority must
@@ -1385,15 +1386,15 @@ requirements "Livraison d'un travail" scoped-to Publication {
     priority should
 
   // avis : accord 2026-12-27 37641b611ddc
-  REQ-SHP-005 "Version créée depuis le poste" : event-driven
+  REQ-SHP-005 "Version demandée depuis le poste" : event-driven
     depends-on REQ-PUB-010
-    source "AC-013-05 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:promote-version!, src/auto_build/tasks/ship.clj:push-tag!"
+    source "AC-013-05 ; auto-build#118 ; décision d'Anthony Caumond du 2026-12-25 ; code : src/auto_build/tasks/ship.clj:promote-version!"
     :: "bb prod 1.2.3 [-m message], du même nom que pour une application ou un site. Le tag va sur le commit
-        courant, celui qu'on a essayé, même si main a avancé depuis. Une bibliothèque est publiée par la chaîne ; un outil
-        n'a que son tag, posé depuis le poste"
+        courant, celui qu'on a essayé, même si main a avancé depuis. Le poste ne pose aucun tag : la chaîne le fait,
+        pour un outil aussi (REQ-PUB-010). Un outil ne déclare pas de consommateurs : aucun n'est attendu"
     "Quand un développeur demande une version d'une bibliothèque ou d'un outil, auto-build doit refuser un numéro déjà
-     pris, un commit absent de main ou non validé, puis lancer sur ce commit le workflow Release et le suivre jusqu'à sa fin
-     pour une bibliothèque, ou créer et pousser le tag pour un outil, et terminer avec le code 1 en cas d'échec."
+     pris, un commit absent de main ou non validé, puis lancer sur ce commit le workflow Release, le suivre jusqu'à sa fin et
+     terminer avec le code 1 en cas d'échec."
     priority must
 
   REQ-SHP-023 "Version demandée juste après la livraison" : event-driven
@@ -1402,8 +1403,8 @@ requirements "Livraison d'un travail" scoped-to Publication {
     :: "Le commit livré est validé de nouveau sur main, puis « Documentation » démarre : demander la version à ce moment est
         le cas normal, et Release la refusait (REQ-PUB-011). Entre les deux, rien n'est en cours : un workflow qui en suit
         un autre (workflow_run) est attendu 2 minutes après la fin de celui-ci. Un workflow en échec n'est pas attendu.
-        Un outil n'a que son tag : rien n'est attendu"
-    "Quand un développeur demande une version d'une bibliothèque, auto-build doit attendre, une heure au plus et en les
+        Un outil passe par Release comme une bibliothèque (REQ-SHP-005)"
+    "Quand un développeur demande une version d'une bibliothèque ou d'un outil, auto-build doit attendre, une heure au plus et en les
      nommant, les workflows en cours ou sur le point de démarrer sur main, publication et recherche de vulnérabilités
      exceptées, et terminer avec le code 1 sans lancer Release dès qu'une autre cause de REQ-PUB-011 la retient."
     priority must
