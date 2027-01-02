@@ -811,6 +811,10 @@
          "in good health after 20 minutes: see its logs on Clever, or start it there if it was stopped, then run it again")
         :else (do (Thread/sleep pause-ms) (recur (inc n)))))))
 
+(def clever-app
+  "See `auto-build.os.clever/app`: `bb progress`, in the monorepo, reads it here."
+  clever/app)
+
 (defn- clever-stop
   "Stops the Clever application `id`, answers as [[sh]], when there is no `clever` too."
   [dir id]

@@ -337,9 +337,9 @@
    "REQ-COD-004"
    {:titre "Domaine métier indépendant de la technique"
     :statut :sans-objet
-    :le "2027-01-02"
     :raison
     "Le projet n'a pas de domaine métier : c'est un outil, dont les règles portent sur la chaîne elle-même, ses programmes et ses fichiers"
+    :le "2027-01-02"
     :lu "f4f412529a93"}
    "REQ-DPT-001"
    {:titre "Chaque changement vérifié"
