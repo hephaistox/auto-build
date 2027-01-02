@@ -194,8 +194,7 @@
   option for a local directory, and would hand the work to a server already started, with other dependencies."
   [app-dir [_ _ & args :as cmd]]
   (if-let [libs (used app-dir)]
-    (let [aliases (get-in (edn/read-string (slurp (build-shadow/shadow-cljs-edn-filename app-dir)))
-                          [:deps :aliases])
+    (let [aliases (get-in (:edn (build-shadow/read nil app-dir)) [:deps :aliases])
           option (str/join (cons "-A" aliases))]
       (-> ["clojure" option "-M" "-m" "shadow.cljs.devtools.cli"]
           (with-overrides libs)

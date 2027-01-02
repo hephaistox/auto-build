@@ -7,6 +7,11 @@
    [auto-build.os.filename :as build-filename]
    [clojure.edn            :as edn]))
 
+(defn value
+  "The value of the edn `text`, a tagged element, as `#shadow/env` in `shadow-cljs.edn`, being read as what it tags."
+  [text]
+  (edn/read-string {:default (fn [_tag v] v)} text))
+
 (defn read-edn
   [{:keys [errorln uri-str exception-msg]
     :as printers}
@@ -16,7 +21,7 @@
     (merge {:filedesc filedesc
             :status status}
            (when (= :success status)
-             (try {:edn (edn/read-string raw-content)}
+             (try {:edn (value raw-content)}
                   (catch Exception e
                     (when (fn? errorln)
                       (errorln "File"
