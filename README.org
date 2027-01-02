@@ -61,6 +61,27 @@ Declared in the path of the application, in its `bb.edn`, it runs only between `
 - The next push on `la` switches it on: `bb la`, the weekly updates, `bb propagate`. These last two leave it on until the next `bb prod`.
 - A commit already in production is no longer on `la`: start it on Clever to try it there again.
 
+* Servers, databases and browsers of a task
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+A task of a project starts them by ~auto-build.tasks.programs~: each clone has its own, and none is left after the command.
+#+begin_src clojure
+local {:requires [[auto-build.tasks.programs :as programs]]
+       :task (exit (programs/run! level1-header "."
+                                  {:name "site"
+                                   :ports {"SITE_PORT" 8080} ; the variable the program reads, and the usual port
+                                   :cmd ["java" "-jar" "target/site.jar"]}))}
+#+end_src
+
+- The port is the usual one when it is free, else the first free after it; the address is told. A ~SITE_PORT~ already in the shell replaces the usual one.
+- ~run!~ runs it in front, and gives its exit code. ~while-running~ runs it behind while a function needs it, once its first port answers: a database for a server, a server for its tests. Its output goes in ~:log~.
+- A script is a program too, ~:cmd ["bash" "tools/audit.sh"]~: what it starts is stopped with it. Every port a clone needs is in ~:ports~, and the script reads the variables.
+- ~:cmd~ can be a function of the ports given, for a program that takes its port on the command line, and so is ~:address~, for one that is not at ~http://localhost:<first port>~. ~:env~ gives other variables.
+- All is stopped when the command finishes, fails, or is interrupted (Ctrl-C, ~kill~, the terminal closed). After ~kill -9~, the next command of the same clone stops what was left. A program of another clone, or of a command that still runs, is not touched.
+- What runs is written in =~/.cache/auto-build/programs=.
+- The data of a database stay in the clone: it is the project that gives their directory.
+
 * Chantier mode
 :PROPERTIES:
 :CUSTOM_ID: chantier
