@@ -310,7 +310,7 @@
            :lu "11788b90b753"}
     :raison
     "Le code et ses commentaires disent ce qui est, jamais ce qui a changé : l'historique est dans git"
-    :lu "bc96822f00fb"}
+    :lu "edd2186c3636"}
    "REQ-COD-002"
    {:titre "Bibliothèques de l'organisation d'abord"
     :statut :sans-objet
