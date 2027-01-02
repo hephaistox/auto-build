@@ -3,6 +3,7 @@
    [auto-build.tasks.spec-agreement :as sut]
    [auto-build.test-helpers         :as th]
    [babashka.fs                     :as fs]
+   [cheshire.core                   :as json]
    [clojure.string                  :as str]
    [clojure.test                    :refer [deftest is testing]]))
 
@@ -145,6 +146,22 @@
         (let [[code text] (checked shallow)]
           (is (= 1 code))
           (is (str/includes? text "specs/c.sysreq - REQ-A-2")))))
+    (testing "REQ-MNT-039 pushed straight to the branch, the work is what the push brought"
+      (let [before (first (th/git dir "rev-parse" "origin/la"))
+            event (str (fs/path (th/temp-dir) "event.json"))
+            env {"GITHUB_EVENT_NAME" "push"
+                 "GITHUB_EVENT_PATH" event}
+            added (fn [ref before]
+                    (spit event
+                          (json/generate-string {:ref ref
+                                                 :before before}))
+                    (let [{:keys [before now messages]} (sut/read-work dir env)]
+                      (map :name (sut/findings before now messages))))]
+        (th/git dir "push" "-q" "origin" "HEAD:refs/heads/la")
+        (th/git dir "fetch" "-q" "origin")
+        (is (= ["REQ-A-2"] (added "refs/heads/la" before)))
+        (is (empty? (added "refs/heads/other" before)) "another branch is compared with la")
+        (is (empty? (added "refs/heads/la" (apply str (repeat 40 "0")))) "a branch just created")))
     (testing "REQ-MNT-039 without a branch to compare with, nothing is accepted"
       (let [[code text] (checked (th/temp-dir))]
         (is (= 1 code))

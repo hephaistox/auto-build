@@ -10,6 +10,7 @@
    [auto-build.os.git             :as git]
    [auto-build.tasks.spec-choices :as spec-choices]
    [babashka.fs                   :as fs]
+   [cheshire.core                 :as json]
    [clojure.string                :as str]))
 
 (def removal-re
@@ -113,33 +114,47 @@
   (first (filter #(git root "rev-parse" "-q" "--verify" (str % "^{commit}"))
                  ["origin/la" "origin/main"])))
 
+(defn- pushed-from
+  "The commit `branch` (`origin/la`) was at before the push GitHub Actions runs on, told by its event (`GITHUB_EVENT_PATH` of
+  `env`); `nil` outside such a push, on another branch, or when the repository `root` does not have it."
+  [root branch env]
+  (let [file (get env "GITHUB_EVENT_PATH")
+        {:strs [ref before]}
+        (when (and (= "push" (get env "GITHUB_EVENT_NAME")) file (fs/exists? file))
+          (try (json/parse-string (slurp file)) (catch Exception _ nil)))]
+    (when (and before (= ref (str/replace-first branch "origin/" "refs/heads/")))
+      (some-> (git root "rev-parse" "-q" "--verify" (str before "^{commit}"))
+              str/trim))))
+
 (defn- start-of
   "The commit the work of the repository `root` starts from on its [[arrival]], `nil` when it can't be read. The chain of some
-  projects only has the last commit: the others are then fetched."
-  [root]
+  projects only has the last commit: the others are then fetched. Once pushed there, the work is what this push brought."
+  [root env]
   (when (= "true"
            (some-> (git root "rev-parse" "--is-shallow-repository")
                    str/trim))
     (git root "fetch" "-q" "--unshallow" "origin" "+refs/heads/*:refs/remotes/origin/*"))
   (when-let [branch (arrival root)]
-    (some-> (git root "merge-base" "HEAD" branch)
-            str/trim)))
+    (or (pushed-from root branch env)
+        (some-> (git root "merge-base" "HEAD" branch)
+                str/trim))))
 
 (defn read-work
   "The specs of the project in `app-dir` before its work and now, and the messages of its commits: `{:before :now :messages}`;
-  `nil` when the branch it arrives on can't be read."
-  [app-dir]
-  (when-let [root (some-> (git app-dir "rev-parse" "--show-toplevel")
-                          str/trim)]
-    (when-let [start (start-of root)]
-      {:before (into {}
-                     (map (fn [f] [f (git root "show" (str start ":" f))]))
-                     (spec-files (git root "ls-tree" "-r" "--name-only" start)))
-       :now (into {}
-                  (comp (filter #(fs/exists? (fs/path root %)))
-                        (map (fn [f] [f (slurp (str (fs/path root f)))])))
-                  (spec-files (git root "ls-files" "--cached" "--others" "--exclude-standard")))
-       :messages [(git root "log" "--format=%B" (str start "..HEAD"))]})))
+  `nil` when the branch it arrives on can't be read. `env` defaults to the process environment."
+  ([app-dir] (read-work app-dir (System/getenv)))
+  ([app-dir env]
+   (when-let [root (some-> (git app-dir "rev-parse" "--show-toplevel")
+                           str/trim)]
+     (when-let [start (start-of root env)]
+       {:before (into {}
+                      (map (fn [f] [f (git root "show" (str start ":" f))]))
+                      (spec-files (git root "ls-tree" "-r" "--name-only" start)))
+        :now (into {}
+                   (comp (filter #(fs/exists? (fs/path root %)))
+                         (map (fn [f] [f (slurp (str (fs/path root f)))])))
+                   (spec-files (git root "ls-files" "--cached" "--others" "--exclude-standard")))
+        :messages [(git root "log" "--format=%B" (str start "..HEAD"))]}))))
 
 (defn check
   "Names each element of the specs of the project in `app-dir` its work adds, changes or removes without an agreement;
