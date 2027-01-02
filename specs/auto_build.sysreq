@@ -1623,6 +1623,18 @@ requirements "Environnement de développement" scoped-to Developpement {
      auto-build doit l'arrêter avant de lancer le nouveau, et n'en arrêter aucun autre."
     priority must
 
+  REQ-DEV-019 "Serveur d'un clone : port libre, arrêté avec la commande" : event-driven
+    source "AC-015-03 ; auto-build#124 ; socle:REQ-DPT-021, socle:REQ-DPT-022"
+    :: "Chaque projet lançait ses serveurs, ses bases de données et ses navigateurs à sa façon, sur un port fixe, et en laissait
+        après une interruption. Le port habituel du projet est gardé quand il est libre, pour que son adresse reste la même ;
+        sinon, c'est le premier libre après lui. Un arrêt brutal ne laisse rien faire à la commande : ce qu'elle a laissé est
+        arrêté au lancement suivant, dans le même clone. Un programme d'un autre clone, ou qu'une commande tient encore, n'est
+        pas touché"
+    "Quand la tâche d'un projet lance par auto-build un serveur, une base de données ou un navigateur, auto-build doit arrêter
+     celui que le même clone aurait laissé, donner un port libre au nouveau, en afficher l'adresse, et l'arrêter, avec les
+     programmes qu'il a lancés, dès que la commande finit, échoue ou est interrompue."
+    priority must
+
   REQ-DEV-002 "Exemple de configuration du REPL" : optional
     source "AC-015-02 ; code : src/auto_build/tasks/repl.clj:repl"
     :: "L'alias :repl vit dans la configuration personnelle ~/.clojure/deps.edn du développeur"
