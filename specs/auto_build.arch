@@ -221,7 +221,7 @@ architecture AutoBuildArchitecture :: "Construire, vérifier et publier les proj
           satisfies [REQ-CLI-001, REQ-CLI-002, REQ-CLI-003, REQ-CLI-004, REQ-CLI-005, REQ-CLI-006, REQ-CLI-007, REQ-CLI-008, REQ-CLI-009] {
         provides AnalyseDeLaLigneDeCommande
       }
-      component Commandes :: "os/cmd et data/fixed-size-queue : processus, flux bornés, enchaînement d'étapes, codes de sortie"
+      component Commandes :: "os/cmd et data/fixed-size-queue ; os/git, os/curl et os/clever, seuls à écrire les commandes de ces programmes : processus, flux bornés, enchaînement d'étapes, codes de sortie"
           satisfies [REQ-CMD-001, REQ-CMD-002, REQ-CMD-003, REQ-CMD-004, REQ-CMD-005, REQ-CMD-006, REQ-CMD-007, REQ-CMD-008, REQ-CMD-009,
                      REQ-CLI-010, REQ-CLI-011, REQ-NFR-004, REQ-NFR-005] {
         provides ExecutionDesEtapes

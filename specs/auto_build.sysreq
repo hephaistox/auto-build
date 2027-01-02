@@ -296,7 +296,7 @@ requirements "Qualité du code" scoped-to Qualite {
   // avis : accord 2026-12-27 ae88ddea29b8
   REQ-QUA-018 "Outils de formatage et de lint fournis par auto-build" : ubiquitous
     depends-on REQ-NFR-008
-    source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; socle:REQ-CHD-012 ; code : src/auto_build/code/web.clj:install!, src/auto_build/code/web, .github/dependabot.yml"
+    source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; socle:REQ-CHD-012 ; code : src/auto_build/code/web.clj:install!, resources/auto_build/code/web, .github/dependabot.yml"
     :: "Un seul endroit où les choisir et les mettre à jour : Dependabot, chaque semaine, et bb vulns pour leurs failles.
         Ils sont installés dans le cache de l'utilisateur au premier usage. shellcheck, qui n'est pas un paquet npm,
         est installé sur le poste et dans la chaîne, comme clj-kondo"
@@ -1570,8 +1570,7 @@ requirements "Documentation d'API" scoped-to Publication {
   REQ-DOC-010 "Documentation publiée à chaque changement de main" : event-driven
     depends-on REQ-DOC-004
     source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-26 ; code : .github/workflows/docs.yml, .github/scripts/integrate.sh"
-    :: "Remplace la publication avec le tag, décidée la veille : un projet sans première version n'avait aucune documentation.
-        Le workflow Documentation part quand Commit validation a réussi sur main ; integrate.sh le lance pour une mise à
+    :: "Publiée avec le tag d'une version, elle manquerait à un projet qui n'en a pas encore. Le workflow Documentation part quand Commit validation a réussi sur main ; integrate.sh le lance pour une mise à
         jour automatique, qui n'en déclenche aucun. Il est copié dans les projets par bb copy et installe specy à un commit fixé"
     "Quand un commit validé arrive sur la branche main d'un projet, la CI doit publier la documentation de ce commit sur la
      branche de documentation, à part de la validation, sans qu'aucune livraison ni propagation ne l'attende."

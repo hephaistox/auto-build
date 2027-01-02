@@ -5,7 +5,7 @@
    {:titre "Code indépendant de la technologie"
     :statut :tenue
     :preuve
-    "Test ci-test/babashka-test ; relecture du 2026-12-23 de src/ : chaque outil externe dans son espace de noms de tasks/"
+    "Relecture du 2027-01-02 de src/ : git, curl et la CLI Clever dans os/, chaque outil de contrôle dans son espace de noms ; test auto-build.os.git-test/one-place-test"
     :le "2026-12-23"
     :avis {:verdict :accord
            :le "2026-12-26"
@@ -45,7 +45,7 @@
            :le "2026-12-26"
            :lu "ce40a8b30a80"}
     :raison
-    "Un atome global (echo-param) garde le niveau du dernier titre affiché pour décaler le texte. Il ne vit que le temps du processus d'une tâche et n'agit que sur l'affichage. S'en passer obligerait chaque bb.edn de chaque projet à créer ses fonctions d'affichage à chaque tâche, (level1-header) au lieu de level1-header"
+    "Deux atomes globaux. echo-param garde le niveau du dernier titre affiché, pour décaler le texte ; told garde les messages du mode chantier déjà dits, pour ne les dire qu'une fois. Ils ne vivent que le temps du processus d'une tâche et n'agissent que sur l'affichage. S'en passer obligerait chaque bb.edn de chaque projet à créer et transmettre cet état à chaque tâche, (level1-header) au lieu de level1-header"
     :lu "a3fe9197038d"}
    "REQ-BIB-005"
    {:titre "Validation à la construction"
@@ -334,6 +334,13 @@
     "auto-build ne dépend d'aucun projet de l'organisation (REQ-SOC-003) : aucune de ses fonctions n'est à reprendre dans une bibliothèque"
     :raison "Aucune fonction écrite sur place ne relève d'une bibliothèque placée avant le projet"
     :lu "638070d39d9a"}
+   "REQ-COD-004"
+   {:titre "Domaine métier indépendant de la technique"
+    :statut :sans-objet
+    :le "2027-01-02"
+    :raison
+    "Le projet n'a pas de domaine métier : c'est un outil, dont les règles portent sur la chaîne elle-même, ses programmes et ses fichiers"
+    :lu "f4f412529a93"}
    "REQ-DPT-001"
    {:titre "Chaque changement vérifié"
     :statut :tenue
@@ -406,7 +413,7 @@
    {:titre "Même structure de dossiers dans chaque projet"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24 de l'arborescence : src/, test/unit/ rangé comme src/, test/resources/, specs/, docs/ ; seul script, .github/scripts/integrate.sh, dans le dossier imposé par GitHub"
+    "Relecture du 2027-01-02 de l'arborescence : src/, resources/ (réglages et paquets des outils web, livrés avec le code), test/unit/ rangé comme src/, test/resources/, specs/, docs/ ; seul script hors de là, .github/scripts/integrate.sh, dans le dossier imposé par GitHub"
     :le "2026-12-24"
     :avis {:verdict :accord
            :le "2026-12-28"
@@ -418,7 +425,7 @@
    {:titre "Badges en tête du README"
     :statut :tenue
     :preuve
-    "README.org, relu le 2026-12-23 : badges de commit_validation, deps_check, vulnerabilities, dependencies, release et des pages, puis wiki, discussions, documentation"
+    "README.org, relu le 2027-01-02 : badges de commit_validation, long_tests, deps_check, vulnerabilities, dependencies, release, docs et des pages, puis wiki, discussions, documentation"
     :le "2026-12-23"
     :avis {:verdict :accord
            :le "2026-12-26"
@@ -875,7 +882,7 @@
    {:titre "Tests par propriété pour ce qui vaut pour toute entrée"
     :statut :tenue
     :preuve
-    "Relecture du 2026-12-24 des specs : test/unit/auto_build/properties_test.clj vérifie sur des entrées générées les invariants du modèle, les exigences qui valent pour toute entrée, dont REQ-EXM-003 (properties-test/wildcard-property), et les allers-retours"
+    "Relecture du 2027-01-02 des specs : test/unit/auto_build/properties_test.clj vérifie sur des entrées générées les invariants du modèle, les exigences qui valent pour toute entrée, dont REQ-EXM-003, REQ-EXM-004, REQ-MNT-036, REQ-MNT-038 et REQ-MNT-039, et les allers-retours"
     :le "2026-12-24"
     :avis {:verdict :accord
            :le "2026-12-28"
