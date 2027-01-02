@@ -4,6 +4,7 @@
   workflow."
   (:require
    [auto-build.os.exit-codes        :as build-exit-codes]
+   [auto-build.os.git               :as git]
    [auto-build.tasks.spec-agreement :as spec-agreement]
    [babashka.process                :as p]
    [clojure.string                  :as str]))
@@ -11,12 +12,7 @@
 (defn diff
   "What git sees changed in `app-dir`, along the options `args` of its command."
   [app-dir & args]
-  (:out (apply p/shell
-               {:dir (str app-dir)
-                :out :string}
-               "git"
-               "diff"
-               args)))
+  (apply git/out app-dir "diff" args))
 
 (defn formatted?
   "Is the code of `app-dir` as `format-cmd` leaves it? The changes not committed yet are not a gap. The files it

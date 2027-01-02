@@ -15,7 +15,7 @@
    [clojure.string    :as str]))
 
 (def bundle-dir
-  "The npm packages and the rules, in the sources of auto-build."
+  "The npm packages and the rules, in the resources of auto-build."
   "auto_build/code/web")
 
 (def ^:private bundle-files

@@ -10,6 +10,7 @@
   (:require
    [auto-build.os.cmd               :as build-cmd]
    [auto-build.os.exit-codes]
+   [auto-build.os.git               :as git]
    [auto-build.project.deps         :as pd]
    [auto-build.tasks.cooldown       :as cooldown]
    [auto-build.tasks.socle          :as socle]
@@ -40,7 +41,7 @@
   "Returns the sha of the `main` branch of auto-build, `nil` if it can't be read."
   [app-dir]
   (let [{:keys [status out-stream]}
-        (build-cmd/as-string ["git" "ls-remote" auto-build-url "refs/heads/main"] app-dir)]
+        (build-cmd/as-string (git/cmd "ls-remote" auto-build-url "refs/heads/main") app-dir)]
     (when (= :success status) (parse-ls-remote out-stream))))
 
 (defn auto-build-pin
@@ -79,11 +80,7 @@
   no file. A commit is dated by its committer: `bb la` commits, or rebases, just before it delivers."
   [url sha app-dir]
   (let [tmp (fs/create-temp-dir)
-        git
-        (fn [dir & args]
-          (let [{:keys [status out-stream]}
-                (build-cmd/as-string (into ["git"] (map build-cmd/quote-arg) args) dir 100000 1000)]
-            (when (= :success status) (vec out-stream))))
+        git (fn [dir & args] (git/lines args dir 100000 1000))
         history (str (fs/path tmp "history"))]
     (try (when (and
                 ;; from the project: the address of a repository may be relative to it
@@ -303,7 +300,7 @@
 (defn latest-sha
   "The sha of the `main` branch of the repository at `url`, `nil` if it can't be read."
   [url app-dir]
-  (let [{:keys [status out-stream]} (build-cmd/as-string ["git" "ls-remote" url "refs/heads/main"]
+  (let [{:keys [status out-stream]} (build-cmd/as-string (git/cmd "ls-remote" url "refs/heads/main")
                                                          app-dir)]
     (when (= :success status) (parse-ls-remote out-stream))))
 
@@ -312,9 +309,9 @@
   a branch `ship/`, whose checks move `main` to this very commit once they succeed; `nil` otherwise. Both are read at
   once, as `main` moves just before the branch is deleted."
   [url sha app-dir]
-  (let [{:keys [status out-stream]} (build-cmd/as-string
-                                     ["git" "ls-remote" url "refs/heads/main" "'refs/heads/ship/*'"]
-                                     app-dir)
+  (let [{:keys [status out-stream]}
+        (build-cmd/as-string (git/cmd "ls-remote" url "refs/heads/main" "'refs/heads/ship/*'")
+                             app-dir)
         refs (when (= :success status)
                (keep #(let [[s ref] (str/split % #"\s+")] (when (= sha s) ref)) out-stream))]
     (cond
@@ -571,10 +568,10 @@
   ([app-dir env]
    (or (when-let [event (not-empty (get env "GITHUB_EVENT_PATH"))]
          (when (fs/exists? event) (event-default-branch (slurp event))))
-       (some->> (first-line app-dir ["git" "symbolic-ref" "--short" "refs/remotes/origin/HEAD"])
+       (some->> (first-line app-dir (git/cmd "symbolic-ref" "--short" "refs/remotes/origin/HEAD"))
                 (re-matches #"origin/(.+)")
                 second)
-       (some->> (first-line app-dir ["git" "ls-remote" "--symref" "origin" "HEAD"])
+       (some->> (first-line app-dir (git/cmd "ls-remote" "--symref" "origin" "HEAD"))
                 (re-find #"^ref: refs/heads/(\S+)")
                 second)
        enforced-branch)))
@@ -587,7 +584,7 @@
   ([app-dir env]
    (or (not-empty (get env "GITHUB_BASE_REF"))
        (when-let [branch (or (not-empty (get env "GITHUB_REF_NAME"))
-                             (first-line app-dir ["git" "rev-parse" "--abbrev-ref" "HEAD"]))]
+                             (first-line app-dir (git/cmd "rev-parse" "--abbrev-ref" "HEAD")))]
          (if (re-find proposal-re branch) (integration-branch app-dir env) branch)))))
 
 (defn in-ci? "Is it run by GitHub Actions?" [] (= "true" (System/getenv "GITHUB_ACTIONS")))

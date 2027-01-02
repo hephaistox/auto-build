@@ -238,12 +238,6 @@
   [asked]
   (filter #(= ["clever" "stop"] (take 2 %)) asked))
 
-(deftest clever-app-test
-  (testing "REQ-SHP-016 the application stopped is the one of the address, no other is guessed"
-    (is (= "app_01234567-89ab-cdef-0123-456789abcdef" (sut/clever-app (:la-url facts))))
-    (is (nil? (sut/clever-app "https://la.example.org")))
-    (is (nil? (sut/clever-app "https://app-1.cleverapps.io")))))
-
 (deftest switch-off-la-test
   (let [stop [["clever" "stop" "--app" "app_01234567-89ab-cdef-0123-456789abcdef"]]
         in-production (-> tried

@@ -7,6 +7,7 @@
   be read is told as not covered."
   (:require
    [auto-build.os.cmd :as build-cmd]
+   [auto-build.os.git :as git]
    [babashka.fs       :as fs]
    [clojure.string    :as str]))
 
@@ -116,7 +117,7 @@
 (defn- remote-tags
   [step]
   (let [{:keys [status out-stream]}
-        (build-cmd/as-string ["git" "ls-remote" "--tags" (str "https://github.com/" step)] ".")]
+        (build-cmd/as-string (git/cmd "ls-remote" "--tags" (str "https://github.com/" step)) ".")]
     (when (= :success status) (tag-commits out-stream))))
 
 (defn fixed-version

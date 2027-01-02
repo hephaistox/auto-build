@@ -3,10 +3,11 @@
   GitHub. Read by `auto-build.tasks.tidy`, for a work to be over, and by `auto-build.tasks.deploy`, for a version
   to be published."
   (:require
-   [babashka.fs      :as fs]
-   [babashka.process :as p]
-   [cheshire.core    :as json]
-   [clojure.string   :as str])
+   [auto-build.os.git :as git]
+   [babashka.fs       :as fs]
+   [babashka.process  :as p]
+   [cheshire.core     :as json]
+   [clojure.string    :as str])
   (:import (java.time Duration Instant)))
 
 (def ok-conclusions
@@ -125,7 +126,7 @@
                       "100" "--json"
                       "databaseId,workflowName,status,conclusion,createdAt,updatedAt,headBranch"
                       selection))
-        head (some-> (out-lines app-dir "git" "ls-remote" "origin" (str "refs/heads/" integration))
+        head (some-> (git/out-lines app-dir "ls-remote" "origin" (str "refs/heads/" integration))
                      first
                      (str/split #"\t")
                      first)
@@ -136,7 +137,7 @@
   "The facts of the repository `app-dir` read on `origin` and GitHub, its runs taken on `integration`. A fact that
   can't be read is `nil`, not empty."
   [app-dir integration]
-  {:remote-branches (some->> (out-lines app-dir "git" "ls-remote" "--heads" "origin")
+  {:remote-branches (some->> (git/out-lines app-dir "ls-remote" "--heads" "origin")
                              (map #(str/replace % #"^.*\trefs/heads/" "")))
    :issues (gh-json app-dir
                     "issue" "list"
@@ -152,12 +153,12 @@
   "The facts of the repository `app-dir` that `findings` reads, its runs taken on `integration`. Fetches `origin`
   first, so the commits not pushed are known."
   [app-dir integration]
-  (out-lines app-dir "git" "fetch" "-q" "--prune" "origin")
-  (merge {:status (out-lines app-dir "git" "status" "--porcelain")
-          :stashes (out-lines app-dir "git" "stash" "list")
-          :unpushed (out-lines app-dir "git" "log" "--branches" "--not" "--remotes" "--oneline")
+  (git/out-lines app-dir "fetch" "-q" "--prune" "origin")
+  (merge {:status (git/out-lines app-dir "status" "--porcelain")
+          :stashes (git/out-lines app-dir "stash" "list")
+          :unpushed (git/out-lines app-dir "log" "--branches" "--not" "--remotes" "--oneline")
           :local-branches
-          (out-lines app-dir "git" "for-each-ref" "--format=%(refname:short)" "refs/heads")}
+          (git/out-lines app-dir "for-each-ref" "--format=%(refname:short)" "refs/heads")}
          (remote-facts app-dir integration)))
 
 (defn without-release

@@ -2,6 +2,7 @@
   "Configuration management utilities"
   (:require
    [auto-build.os.cmd :refer [as-string]]
+   [auto-build.os.git :as git]
    [babashka.fs       :as fs]
    [clojure.string    :as str]))
 
@@ -23,10 +24,10 @@
                           (as-string dir)
                           :out-stream
                           first)]
-      {:git-status (:out-stream (as-string ["git" "status" "-s"] dir))
+      {:git-status (:out-stream (as-string (git/cmd "status" "-s") dir))
        :app-dir dir
-       :actual-branch (first-line ["git" "rev-parse" "--abbrev-ref" "HEAD"])
-       :actual-sha (first-line ["git" "rev-parse" "HEAD"])})))
+       :actual-branch (first-line (git/cmd "rev-parse" "--abbrev-ref" "HEAD"))
+       :actual-sha (first-line (git/cmd "rev-parse" "HEAD"))})))
 
 (defn git-data
   "Same as `git-subdir-data`, for `dir` the root of a git repo only: `nil` otherwise."
@@ -35,11 +36,11 @@
 
 (comment
   (git-data "auto_build")
-  (-> ["git" "status" "-s"]
+  (-> (git/cmd "status" "-s")
       (as-string "landing")
       :out-stream)
   (println "In dir" "landing"
-           "These are the status:" (-> ["git" "status" "-s"]
+           "These are the status:" (-> (git/cmd "status" "-s")
                                        (as-string "landing")
                                        :out-stream))
   ;

@@ -7,9 +7,9 @@
   laid out otherwise is not to be agreed again."
   (:require
    [auto-build.os.exit-codes      :as build-exit-codes]
+   [auto-build.os.git             :as git]
    [auto-build.tasks.spec-choices :as spec-choices]
    [babashka.fs                   :as fs]
-   [babashka.process              :as p]
    [clojure.string                :as str]))
 
 (def removal-re
@@ -98,14 +98,7 @@
 (defn- git
   "What git prints with `args` in `dir`, as it is; `nil` when it fails."
   [dir & args]
-  (let [{:keys [exit out]} (apply p/shell
-                                  {:dir (str dir)
-                                   :continue true
-                                   :out :string
-                                   :err :string}
-                                  "git" "-c"
-                                  "core.quotepath=false" args)]
-    (when (zero? exit) out)))
+  (apply git/out dir "-c" "core.quotepath=false" args))
 
 (defn- spec-files
   "The specs among `files`, where a review reads them: at the root of the project, or in `specs`."

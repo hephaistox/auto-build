@@ -1,7 +1,7 @@
 {:deps {}
  :mvn/repos {"central" {:url "https://maven-central.storage-download.googleapis.com/maven2/"}
              "maven-central" {:url "https://repo1.maven.org/maven2/"}}
- :paths ["src"]
+ :paths ["src" "resources"]
  :tasks
  {:init (do
           ;; Every internal consumer, applications included: a version waits for each of :consumers to pin its
@@ -26,7 +26,7 @@
              :test-dirs ["test/unit"]
              :resource-dirs ["test/resources"]})
           ;; What is formatted and linted besides the Clojure code
-          (def web {:paths [".github" "src"]})
+          (def web {:paths [".github" "resources"]})
           ;; The path of a commit, read by la and prod
           (def path
             {:kind :library

@@ -1,5 +1,6 @@
 (ns auto-build.tasks.tidy-test
   (:require
+   [auto-build.os.git               :as git]
    [auto-build.tasks.deploy         :as build-deploy]
    [auto-build.tasks.repo-state     :as repo-state]
    [auto-build.tasks.socle-registry :as socle-registry]
@@ -49,10 +50,8 @@
                                                                     "status" "completed"
                                                                     "conclusion" "failure"}]})
                               repo-state/out-lines
-                              (fn [_ cmd & _]
-                                (if (= "gh" cmd)
-                                  ["Not published: o/a does not pin it on its main"]
-                                  ["8dc8df599aea"]))
+                              (constantly ["Not published: o/a does not pin it on its main"])
+                              git/out-lines (constantly ["8dc8df599aea"])
                               build-deploy/read-declaration-gaps (constantly [])
                               build-deploy/consumer-state (constantly {})
                               build-deploy/consumer-refusals (constantly refusals)

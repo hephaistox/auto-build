@@ -10,6 +10,7 @@
   does not fail: a repository is valid whatever its consumers pin, only the version waits for them."
   (:require
    [auto-build.os.exit-codes        :as build-exit-codes]
+   [auto-build.os.git               :as git]
    [auto-build.tasks.deploy         :as build-deploy]
    [auto-build.tasks.repo-state     :as repo-state]
    [auto-build.tasks.socle-registry :as socle-registry]
@@ -39,8 +40,7 @@
                 (str/join
                  "\n"
                  (repo-state/out-lines app-dir "gh" "run" "view" (str databaseId) "--log-failed"))))
-      (when-let [sha (first
-                      (repo-state/out-lines app-dir "git" "rev-parse" (str "origin/" integration)))]
+      (when-let [sha (first (git/out-lines app-dir "rev-parse" (str "origin/" integration)))]
         {:sha sha
          :refusals (build-deploy/consumer-refusals
                     (mapv #(build-deploy/consumer-state % (symbol coordinate)) consumers)

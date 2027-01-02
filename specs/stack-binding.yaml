@@ -55,7 +55,7 @@ outils:
   cljKondo:     { version: "2026.12.07" }
   fd:           { version: "10.5.2 en CI (voir outilsCI)" }
   shellcheck:   { version: "0.12.0 en CI (voir outilsCI)", exigences: "REQ-QUA-016" }
-  web:          { version: "src/auto_build/code/web/package-lock.json : Biome, html-validate, shfmt", exigences: "REQ-QUA-015 à 019" }
+  web:          { version: "resources/auto_build/code/web/package-lock.json : Biome, html-validate, shfmt", exigences: "REQ-QUA-015 à 019" }
   git:          { version: "non fixée" }
   gh:           { version: "non fixée", usage: "gh run list dans la tâche deploy" }
   curl:         { version: "non fixée", usage: "commit et santé de l'environnement d'essai d'une application, dans bb la et bb prod", exigences: "REQ-SHP-015, REQ-SHP-016" }

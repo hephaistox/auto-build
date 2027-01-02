@@ -3,10 +3,10 @@
   giving their provenance and their licence: a list kept by hand falls behind without anyone seeing it. The list is
   checked for the names, not for what it says of them."
   (:require
-   [auto-build.os.exit-codes    :as build-exit-codes]
-   [auto-build.tasks.repo-state :as repo-state]
-   [babashka.fs                 :as fs]
-   [clojure.string              :as str]))
+   [auto-build.os.exit-codes :as build-exit-codes]
+   [auto-build.os.git        :as git]
+   [babashka.fs              :as fs]
+   [clojure.string           :as str]))
 
 (def media-re
   "The files that are resources, by their extension."
@@ -38,7 +38,7 @@
     {:keys [dirs lists]
      :or {lists ["README.org"]}}]
    (title "Resources listed with their licence")
-   (let [files (repo-state/out-lines app-dir "git" "-c" "core.quotePath=false" "ls-files")
+   (let [files (git/out-lines app-dir "-c" "core.quotePath=false" "ls-files")
          absent (remove #(fs/exists? (fs/path app-dir %)) lists)
          text (str/join "\n"
                         (map #(slurp (str (fs/path app-dir %)))

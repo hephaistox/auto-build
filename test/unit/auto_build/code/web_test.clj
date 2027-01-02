@@ -57,8 +57,8 @@
 
 (deftest install-test
   (testing "REQ-QUA-018 The tools are fixed by a lock, with the checksum of each package"
-    (let [{:strs [packages]} (json/parse-string (slurp
-                                                 "src/auto_build/code/web/package-lock.json"))]
+    (let [{:strs [packages]} (json/parse-string
+                              (slurp "resources/auto_build/code/web/package-lock.json"))]
       (is (< 10 (count packages)))
       (is (every? #(get % "integrity") (vals (dissoc packages ""))))
       (is (every? #(re-matches #"\d+\.\d+\.\d+" %)

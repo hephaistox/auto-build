@@ -8,15 +8,19 @@
    [auto-build.os.cli-opts           :as cli-opts]
    [auto-build.os.edn-utils          :as edn-utils]
    [auto-build.project.deps          :as deps]
+   [auto-build.tasks.contents        :as contents]
    [auto-build.tasks.cooldown        :as cooldown]
    [auto-build.tasks.copy            :as copy]
    [auto-build.tasks.deploy          :as deploy]
    [auto-build.tasks.deps-used       :as deps-used]
    [auto-build.tasks.examples        :as examples]
    [auto-build.tasks.maintenance     :as maintenance]
+   [auto-build.tasks.opinions        :as opinions]
    [auto-build.tasks.repo-state      :as repo-state]
    [auto-build.tasks.resources       :as resources]
    [auto-build.tasks.socle-registry  :as socle-registry]
+   [auto-build.tasks.spec-agreement  :as spec-agreement]
+   [auto-build.tasks.spec-choices    :as spec-choices]
    [auto-build.tasks.steps           :as steps]
    [auto-build.tasks.tool-versions   :as tool-versions]
    [auto-build.tasks.vulns           :as vulns]
@@ -149,6 +153,109 @@
   (testing "REQ-EXM-002 an output equal to the expected one shows no drift, whatever its lines"
     (is (passes? 100
                  (prop/for-all [lines (gen/vector word)] (nil? (examples/drift lines lines)))))))
+
+(deftest no-result-property
+  (testing
+    "REQ-EXM-004 a block no result follows is read without one, and accepts whatever it prints"
+    (is (passes? 100
+                 (prop/for-all [code word prose word printed (gen/vector word)]
+                               (let [[{:keys [expected]}] (examples/parse-blocks
+                                                           (str "#+begin_src clojure\n" code
+                                                                "\n#+end_src\n\n" prose))]
+                                 (and (empty? expected)
+                                      (nil? (examples/drift expected printed)))))))))
+
+(deftest contents-property
+  (testing "REQ-MNT-036 each development file and each file nothing cites is refused, and no other"
+    (is (passes? 100
+                 (prop/for-all
+                  [kinds (gen/vector (gen/elements [:cited :unused :development]) 0 8)]
+                  (let [named (map-indexed
+                               (fn [i kind]
+                                 [(str "d" i "/f" i (if (= :development kind) ".map" ".png")) kind])
+                               kinds)
+                        files (cons "index.html" (map first named))
+                        text (str/join " "
+                                       (for [[file kind] named :when (not= :unused kind)] file))]
+                    (= (sort (for [[file kind] named :when (not= :cited kind)] [kind file]))
+                       (sort (contents/refused files {"index.html" text} [])))))))))
+
+(defn- spec
+  "A spec of requirements, `texts` by number, `above` giving the comment above each, if any."
+  ([texts] (spec texts (constantly nil)))
+  ([texts above]
+   (str
+    "requirements \"R\" scoped-to C {\n"
+    (str/join
+     "\n"
+     (for [[i text] (sort texts)]
+       (str (above i) "  REQ-A-" i " \"T\" : ubiquitous\n    \"" text "\"\n    priority must\n")))
+    "}\n")))
+
+(defn- spec-fingerprints
+  [text]
+  (into {} (map (juxt :name :fingerprint)) (spec-choices/decisions "a.sysreq" text)))
+
+(def ^:private texts (gen/map (gen/choose 1 9) word))
+
+(deftest agreement-property
+  (testing
+    "REQ-MNT-039 each element added, changed or removed without an agreement on its text is named, and no other"
+    (is
+     (passes? 100
+              (prop/for-all
+               [before texts now texts agreed (gen/set (gen/choose 1 9))]
+               (let [prints (spec-fingerprints (spec now))
+                     gone (spec-fingerprints (spec before))
+                     above #(when (agreed %)
+                              (str "  // avis : accord 2027-01-01 " (prints (str "REQ-A-" %)) "\n"))
+                     messages [(str/join "\n"
+                                         (for [i agreed
+                                               :when (and (before i) (not (now i)))]
+                                           (str "Retrait accepté : REQ-A-" i
+                                                " 2027-01-01 " (gone (str "REQ-A-" i)))))]]
+                 (= (set (for [i (range 1 10)
+                               :when (and (not= (before i) (now i)) (not (agreed i)))]
+                           (str "REQ-A-" i)))
+                    (set (map :name
+                              (spec-agreement/findings {"a.sysreq" (spec before)}
+                                                       {"a.sysreq" (spec now above)}
+                                                       messages))))))))))
+
+(deftest opinions-property
+  (testing
+    "REQ-MNT-038 each opinion on a text unchanged is read again above it, the others are left out, nothing else changes"
+    (is
+     (passes? 100
+              (prop/for-all
+               [now
+                texts
+                stale
+                (gen/set (gen/choose 1 9))
+                verdict
+                (gen/elements [:accord :refus])
+                comment
+                word]
+               (let [text (spec now)
+                     by-id (for [{:keys [id name fingerprint]} (spec-choices/decisions "a.sysreq"
+                                                                                       text)]
+                             [id {:verdict verdict
+                                  :le "2027-01-01"
+                                  :lu (if (stale (parse-long (subs name 6))) "old" fingerprint)
+                                  :commentaire comment}])
+                     [written outcomes] (opinions/write-in-spec "a.sysreq" text by-id)]
+                 (and (= text (str/replace written #"(?m)^ *// avis : .*\n" ""))
+                      (every? (fn [{:keys [id start name fingerprint]}]
+                                (let [{:keys [avis]} (spec-choices/opinion-above written start)]
+                                  (if (stale (parse-long (subs name 6)))
+                                    (and (nil? avis) (= :changed (outcomes id)))
+                                    (and (= :written (outcomes id))
+                                         (= {:verdict (clojure.core/name verdict)
+                                             :le "2027-01-01"
+                                             :lu fingerprint
+                                             :commentaire comment}
+                                            avis)))))
+                              (spec-choices/decisions "a.sysreq" written)))))))))
 
 (deftest example-blocks-property
   (testing

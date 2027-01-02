@@ -17,6 +17,7 @@
   both are decisions, not upgrades."
   (:require
    [auto-build.os.cmd         :as build-cmd]
+   [auto-build.os.git         :as git]
    [auto-build.tasks.cooldown :as cooldown]
    [auto-build.tasks.steps    :as steps]
    [babashka.fs               :as fs]
@@ -411,9 +412,10 @@
 (defn- github-tags
   "The versions the tags of the GitHub repository `repo` give, without their `v`."
   [repo]
-  (let [{:keys [status out-stream]}
-        (build-cmd/as-string ["git" "ls-remote" "--tags" "--refs" (str "https://github.com/" repo)]
-                             ".")]
+  (let [{:keys [status out-stream]} (build-cmd/as-string (git/cmd "ls-remote" "--tags"
+                                                                  "--refs"
+                                                                  (str "https://github.com/" repo))
+                                                         ".")]
     (when (= :success status) (keep #(second (re-find #"refs/tags/v?(\S+)$" %)) out-stream))))
 
 (defn java-versions

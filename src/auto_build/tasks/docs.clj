@@ -9,6 +9,7 @@
    [auto-build.os.exit-codes :as build-exit-codes]
    [auto-build.os.file       :as build-file]
    [auto-build.os.filename   :as build-filename]
+   [auto-build.os.git        :as git]
    [auto-build.tasks.deploy  :as build-deploy]
    [babashka.fs              :as fs]
    [clojure.edn              :as edn]
@@ -176,7 +177,7 @@
       (analyze-res printers
                    app-dir
                    verbose
-                   ["git" "status" "-s"]
+                   (git/cmd "status" "-s")
                    "Is repo is clean?" "Repo is not clean, stop"
                    :git-status (fn [{:keys [out-stream status]
                                      :as res}]
@@ -214,14 +215,14 @@
       (execute-if-success printers
                           app-dir
                           verbose
-                          ["git" "fetch" "-q" "origin" doc-branch]
+                          (git/cmd "fetch" "-q" "origin" doc-branch)
                           (str "Read the branch " (uri-str doc-branch))
                           (str "Error when reading the branch " (uri-str doc-branch) " of origin")
                           :git-fetch)
       (execute-if-success printers
                           app-dir
                           verbose
-                          ["git" "worktree" "add" "-q" "--detach" pages-dir "FETCH_HEAD"]
+                          (git/cmd "worktree" "add" "-q" "--detach" pages-dir "FETCH_HEAD")
                           (str "Working copy of the branch " (uri-str doc-branch))
                           "Error when creating the working copy"
                           :git-worktree)
@@ -229,7 +230,7 @@
        printers
        pages-dir
        verbose
-       (into ["git" "rm" "-rq" "--ignore-unmatch" "--" "."] (map #(str ":!" %)) kept-files)
+       (into (git/cmd "rm" "-rq" "--ignore-unmatch" "--" ".") (map #(str ":!" %)) kept-files)
        "Remove the former documentation"
        "Error when removing the former documentation"
        :remove-previous)
@@ -243,21 +244,21 @@
       (execute-if-success printers
                           pages-dir
                           verbose
-                          ["git" "add" "-A"]
+                          (git/cmd "add" "-A")
                           "Add all modifications to index"
                           "Error when adding all modifications to index"
                           :git-add-to-index)
       (execute-if-success printers
                           pages-dir
                           verbose
-                          ["git" "commit" "-q" "-m" (build-cmd/quote-arg message) "--allow-empty"]
+                          (git/cmd "commit" "-q" "-m" (build-cmd/quote-arg message) "--allow-empty")
                           "Commit"
                           "Error during commit"
                           :git-commit)
       (execute-if-success printers
                           pages-dir
                           verbose
-                          ["git" "push" "-q" "origin" (str "HEAD:refs/heads/" doc-branch)]
+                          (git/cmd "push" "-q" "origin" (str "HEAD:refs/heads/" doc-branch))
                           "Push to github"
                           "Error during push"
                           :git-push)
@@ -268,7 +269,7 @@
            (execute-whateverstatus printers
                                    app-dir
                                    verbose
-                                   ["git" "worktree" "remove" "--force" pages-dir]
+                                   (git/cmd "worktree" "remove" "--force" pages-dir)
                                    "Remove the working copy"
                                    "Error when removing the working copy"
                                    :git-worktree-removed)))))))

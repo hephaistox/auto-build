@@ -3,8 +3,8 @@
   project cite them qualified, `socle:REQ-CHD-011`, with no copy of the socle in the project. The check reads the
   `main` of the socle: each id the specs cite must be defined there (auto-build:REQ-MNT-013)."
   (:require
-   [auto-build.os.cmd           :as build-cmd]
    [auto-build.os.exit-codes]
+   [auto-build.os.git           :as git]
    [auto-build.project.chantier :as build-chantier]
    [babashka.fs                 :as fs]
    [clojure.string              :as str]))
@@ -51,10 +51,9 @@
        set))
 
 (defn git-lines
+  "The lines git prints with `args` in `dir`, `nil` when it fails."
   [args dir]
-  (let [{:keys [status out-stream]}
-        (build-cmd/as-string (into ["git"] (map build-cmd/quote-arg) args) dir)]
-    (when (= :success status) (vec out-stream))))
+  (git/lines args dir))
 
 (defn clone!
   "Clones the socle at `url` in `tmp`; returns `{:dir :sha}`, `nil` if it can't be read. In a chantier holding the socle

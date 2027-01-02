@@ -482,7 +482,7 @@
          fixed-tools (mapcat #(tool-versions/occurrences (slurp %))
                       (tool-versions/version-files chain-dir))
          npm? (fs/exists? (fs/path app-dir "package-lock.json"))
-         web-dir (fs/path app-dir "src" build-web/bundle-dir)
+         web-dir (fs/path app-dir "resources" build-web/bundle-dir)
          web? (fs/exists? (fs/path web-dir "package-lock.json"))
          ;; npm and the Clojure CLI do not wait for each other
          npm-audits

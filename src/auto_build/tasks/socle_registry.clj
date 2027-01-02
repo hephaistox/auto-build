@@ -21,6 +21,7 @@
   holds (auto-build:REQ-MNT-034)."
   (:require
    [auto-build.os.cli-opts       :as build-cli-opts]
+   [auto-build.os.curl           :as curl]
    [auto-build.os.exit-codes     :as build-exit-codes]
    [auto-build.tasks.socle       :as socle]
    [auto-build.tasks.socle-proof :as socle-proof]
@@ -381,17 +382,7 @@
                 "is now in" (uri-str file)
                 "- move its entry from under" (uri-str under))))
 
-(defn read-document
-  "The text at `url`, `nil` when it can't be read."
-  [url]
-  (let [{:keys [exit out]} (p/shell {:out :string
-                                     :err :string
-                                     :continue true}
-                                    "curl"
-                                    "-fsSL" "--retry"
-                                    "3" "--max-time"
-                                    "30" url)]
-    (when (zero? exit) out)))
+(defn read-document "The text at `url`, `nil` when it can't be read." [url] (curl/document url))
 
 (defn changed-documents
   "The `classified` entries whose `:document` is not the one read: `[id {:title :url :now}]`, `:now` its fingerprint, `nil`

@@ -23,8 +23,11 @@
 
   Every commit passes every check, whatever the files it changes."
   (:require
+   [auto-build.os.clever            :as clever]
    [auto-build.os.cli-opts          :as build-cli-opts]
+   [auto-build.os.curl              :as curl]
    [auto-build.os.exit-codes        :as build-exit-codes]
+   [auto-build.os.git               :as git]
    [auto-build.project.cfg-mgt      :refer [extract-project project-dir]]
    [auto-build.project.chantier     :as chantier]
    [auto-build.tasks.copy           :as build-copy]
@@ -80,12 +83,12 @@
   [& texts]
   (throw (ex-info (str/join " " texts) {::stop true})))
 
-(defn- git [dir & args] (apply sh dir "git" args))
+(defn- git "[[sh]] for git and its `args`." [dir & args] (apply sh dir (apply git/cmd args)))
 
 (defn- git!
   [dir & args]
   (let [{:keys [ok? out err]} (apply git dir args)]
-    (when-not ok? (stop! "git" (str/join " " args) "failed:" err))
+    (when-not ok? (stop! (str/join " " (apply git/cmd args)) "failed:" err))
     out))
 
 (defn quota-reset
@@ -133,7 +136,7 @@
 (defn issues-work
   "What the commits of `range` in `dir` say of issues, see [[issues/work]]."
   [dir range]
-  (issues/work (partial sh dir "git") range))
+  (issues/work (partial git dir) range))
 
 (defn update-issues!
   "Shows on GitHub where the `issues` are, see [[issues/update!]]."
@@ -775,12 +778,9 @@
     (str/replace address #"/+$" "")))
 
 (defn- http-get
-  "`{:code :body}` of `url`, the code \"000\" when nothing answers."
+  "`{:code :body}` of `url`, see `auto-build.os.curl/answer`."
   [dir url]
-  (let [[_ body code] (re-matches #"(?s)(.*)\n(\d{3})"
-                                  (:out (sh dir "curl" "-s" "-m" "20" "-w" "\n%{http_code}" url)))]
-    {:code (or code "000")
-     :body body}))
+  (curl/answer (:out (apply sh dir (curl/answer-cmd url)))))
 
 (defn- la-runs?
   "Does the environment `la`, at `address`, run the commit `sha`?"
@@ -811,18 +811,10 @@
          "in good health after 20 minutes: see its logs on Clever, or start it there if it was stopped, then run it again")
         :else (do (Thread/sleep pause-ms) (recur (inc n)))))))
 
-(defn clever-app
-  "The id of the Clever application whose address is `address`, the one Clever gives it; `nil` for another address."
-  [address]
-  (some->> (re-matches #"https://app-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.cleverapps\.io"
-                       address)
-           second
-           (str "app_")))
-
 (defn- clever-stop
   "Stops the Clever application `id`, answers as [[sh]], when there is no `clever` too."
   [dir id]
-  (try (sh dir "clever" "stop" "--app" id)
+  (try (apply sh dir (clever/stop-cmd id))
        (catch java.io.IOException e
          {:ok? false
           :err (ex-message e)})))
@@ -833,7 +825,7 @@
   [{:keys [normalln errorln]} dir la sha]
   (try (git! dir "fetch" "-q" "origin")
        (let [address (la-address dir la)
-             id (clever-app address)]
+             id (clever/app address)]
          (cond
            (not= sha (git! dir "rev-parse" "origin/la")) (normalln
                                                           "la received another commit: it stays on")

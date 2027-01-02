@@ -4,6 +4,7 @@
    [auto-build.os.cmd           :as    build-cmd
                                 :refer [analyze-if-success analyze-res execute-if-success]]
    [auto-build.os.exit-codes    :as build-exit-codes]
+   [auto-build.os.git           :as git]
    [auto-build.tasks.repo-state :as repo-state]
    [babashka.process            :as p]
    [clojure.edn                 :as edn]
@@ -41,12 +42,8 @@
 (defn head-commit
   "The commit `app-dir` is on, `nil` when it can't be read."
   [app-dir]
-  (let [{:keys [exit out]} (p/shell {:dir app-dir
-                                     :out :string
-                                     :err :string
-                                     :continue true}
-                                    "git rev-parse HEAD")]
-    (when (zero? exit) (str/trim out))))
+  (some-> (git/out app-dir "rev-parse" "HEAD")
+          str/trim))
 
 (defn last-run-status
   "Status of the run described by `line`, a tab separated line of `gh run list`, `:no-run` when there is none."
@@ -278,7 +275,7 @@
       (analyze-res printers
                    app-dir
                    verbose
-                   ["git" "status" "-s"]
+                   (git/cmd "status" "-s")
                    "Is git status clean?" "Status should be clean"
                    :git-status (fn [{:keys [status out-stream]}]
                                  {:status (if (and (= status :success) (seq (first out-stream)))
@@ -287,7 +284,7 @@
       (execute-if-success printers
                           app-dir
                           verbose
-                          ["git" "fetch" "-q" "origin"]
+                          (git/cmd "fetch" "-q" "origin")
                           "Read the remote branches"
                           "The remote branches can't be read"
                           :git-fetch)
@@ -295,7 +292,7 @@
        printers
        app-dir
        verbose
-       ["git" "merge-base" "--is-ancestor" "HEAD" (str "origin/" target-branch-name)]
+       (git/cmd "merge-base" "--is-ancestor" "HEAD" (str "origin/" target-branch-name))
        (str "Is the commit on the remote " (uri-str target-branch-name) "?")
        (str "The commit to tag is not on the remote branch " (uri-str target-branch-name))
        :on-target)
@@ -313,7 +310,7 @@
        printers
        app-dir
        verbose
-       ["git" "tag" "-a" tag "-m" (build-cmd/quote-arg message)]
+       (git/cmd "tag" "-a" tag "-m" (build-cmd/quote-arg message))
        (str "Create tag " (uri-str tag) " locally")
        (str
         "Version "
@@ -325,7 +322,7 @@
        printers
        app-dir
        verbose
-       ["git" "push" "origin" (str "refs/tags/" tag)]
+       (git/cmd "push" "origin" (str "refs/tags/" tag))
        (str "Push tag " (uri-str tag))
        (str "Fail to push tag " (uri-str tag) " - a version published already never changes")
        :tag-push)))
