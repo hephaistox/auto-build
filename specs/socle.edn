@@ -589,6 +589,15 @@
     :raison
     "Une commande finie, interrompue ou en échec ne laisse tourner aucun programme qu'elle a lancé ; après un arrêt brutal, le lancement suivant arrête ce qui reste"
     :lu "f3875362f693"}
+   "REQ-DPT-023"
+   {:titre "Raison compréhensible seule"
+    :statut :tenue
+    :preuve
+    "Relecture du 2027-01-02 : les raisons écrites ou modifiées dans specs/socle.edn depuis l'arrivée de la règle ; les autres, déjà acceptées, ne sont pas à réécrire"
+    :raison
+    "Chaque raison écrite ou modifiée dans le registre est une phrase complète, avec des exemples concrets, qui dit ce que fait le projet et le relie à l'exigence : le mainteneur peut en juger sans ouvrir le code"
+    :le "2027-01-02"
+    :lu "766ac6f01586"}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
