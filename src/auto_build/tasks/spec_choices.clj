@@ -14,7 +14,7 @@
 
 (def ^:private containers
   "The elements judged by their heading only: what they hold is judged by itself."
-  #{"container"})
+  #{"architecture" "container" "context" "module" "organization" "subdomain" "system"})
 
 (def ^:private opinion-re
   #"(?m)^[ \t]*// avis : (accord|refus) (\d{4}-\d{2}-\d{2}) ([0-9a-f]{12})(?: — (.*))?\n")
@@ -53,54 +53,123 @@
             (and (zero? depth) (re-find #"^\n[ \t]*\n" (subs text i (min n (+ 200 i))))) i
             :else (recur (inc i) depth)))))))
 
-(defn headings
-  "Where the elements of a text of extension `ext` start: `{:start :kind :nom :titre}` each, in order."
+(defn- element-line-end
+  "The offset in `text` where the element starting at `start` ends, when it may have no brace and be followed at once by the
+  next one: after its closing brace, or at the end of its last line, those indented more than its first one being its own."
+  [text start]
+  (let [indent (- start (inc (or (str/last-index-of text "\n" start) -1)))
+        end (element-end text start false)
+        brace (element-end text start true)]
+    (loop [from start]
+      (let [eol (str/index-of text "\n" from)]
+        (cond
+          (or (nil? eol) (>= eol end)) end
+          ;; the brace is opened on this line: the element ends with it
+          (< start brace eol) end
+          (let [following (re-find #"^[ \t]*(?=\S)" (subs text (inc eol) end))]
+            (or (nil? following) (<= (count following) indent)))
+          eol
+          :else (recur (inc eol)))))))
+
+(defn- matches
+  "What `f` tells of each match of `re` in `text`, given its groups, with where the first one starts."
+  [text re f]
+  (let [m (re-matcher re text)]
+    (loop [found []]
+      (if (.find m)
+        (recur (conj found (assoc (f #(.group m (int %))) :start (.start m 1))))
+        found))))
+
+(defn- own-headings
+  "Where the elements judged by themselves wherever they are start, in a text of extension `ext`."
   [ext text]
-  (let [matches (fn [re f]
-                  (let [m (re-matcher re text)]
-                    (loop [found []]
-                      (if (.find m)
-                        (recur (conj found (assoc (f #(.group m (int %))) :start (.start m 1))))
-                        found))))]
+  (let [named (fn [g]
+                {:kind (g 2)
+                 :nom (g 3)
+                 :titre (g 3)})]
     (case ext
-      "sysreq" (matches #"(?m)^ +((REQ-[A-Z]+-\d+) \"([^\"]*)\")"
+      "sysreq" (matches text
+                        #"(?m)^ +((REQ-[A-Z]+-\d+) \"([^\"]*)\")"
                         (fn [g]
                           {:kind "requirement"
                            :nom (g 2)
                            :titre (g 3)}))
       "prd"
       (matches
+       text
        #"(?m)^ +((goal|feature|constraint|open-question|assumption|hypothesis|risk) (?:(FEAT-\d+) )?\"([^\"]*)\" \{)"
        (fn [g]
          {:kind (g 2)
           :nom (or (g 3) (g 4))
           :titre (one-line (g 4))}))
-      "arch" (matches #"(?m)^ +((externalSystem|container|component|environment) (\w+))"
-                      (fn [g]
-                        {:kind (g 2)
-                         :nom (g 3)
-                         :titre (g 3)}))
-      "domain" (sort-by :start
-                        (concat (matches #"(?m)^ +((entity|aggregate|invariant|reaction) (\w+))"
-                                         (fn [g]
-                                           {:kind (g 2)
-                                            :nom (g 3)
-                                            :titre (g 3)}))
-                                ;; a rule named in the `invariants` of an element
-                                (matches #"(?m)^ +((\w+) :: \"[^\"]*\" \{)"
-                                         (fn [g]
-                                           {:kind "invariant"
-                                            :nom (g 2)
-                                            :titre (g 2)}))))
+      "arch" (matches
+              text
+              #"(?m)^ *((architecture|system|externalSystem|container|component|environment) (\w+))"
+              named)
+      "domain"
+      (concat
+       (matches
+        text
+        #"(?m)^ *((organization|context|subdomain|module|entity|aggregate|invariant|reaction) (\w+))"
+        named)
+       ;; a rule named in the `invariants` of an element
+       (matches text
+                #"(?m)^ +((\w+) :: \"[^\"]*\" \{)"
+                (fn [g]
+                  {:kind "invariant"
+                   :nom (g 2)
+                   :titre (g 2)})))
       [])))
+
+(def ^:private other-headings-re
+  "By extension, where the elements judged by themselves only out of another one start: in an aggregate, a command is
+  judged with it."
+  {"prd"
+   #"(?m)^ +((persona|job|journey|release|evidence|problem|vision|scope|non-goals)\b(?: \"([^\"]*)\"[^\"\n]*\{| \{| (?=\")))"
+   "arch"
+   #"(?m)^ +((person|boundedContext|interface|struct|typedef|enum|union|exception|channel|import|connect|provides|requires|consumes) +([^\n{:=]+))"
+   "domain"
+   #"(?m)^ +((command|query|event|value|enum|type|repository|service|interface|map|exposes|requires|depends on|(?:error|temporal|external|domain|application|infrastructure|spi|api) \w+)(?: +(\w[^\n{:]*)| (?=\{)))"})
+
+(defn- spans
+  "Where each of the `headings` starts and ends."
+  [text headings]
+  (for [{:keys [start kind]} headings]
+    [start (element-end text start (contains? containers kind))]))
+
+(defn headings
+  "Where the elements of a text of extension `ext` start: `{:start :kind :nom :titre}` each, in order. Those of
+  [[other-headings-re]] have `:line? true`, and are left out when another element holds them."
+  [ext text]
+  (let [own (own-headings ext text)]
+    (->> (when-let [re (other-headings-re ext)]
+           (matches text
+                    re
+                    (fn [g]
+                      (let [nom (or (one-line (g 3)) (g 2))]
+                        {:kind (g 2)
+                         :nom nom
+                         :titre nom
+                         :line? true}))))
+         (reduce (fn [[found held]
+                      {:keys [start]
+                       :as heading}]
+                   (if (some (fn [[from to]] (< from start to)) held)
+                     [found held]
+                     [(conj found heading) (conj held [start (element-line-end text start)])]))
+                 [[] (vec (spans text own))])
+         first
+         (concat own)
+         (sort-by :start))))
 
 (defn element-text
   "The text of the element of a `heading`, in a `text` of extension `ext`, without the opinions in it: what is judged."
-  [ext text {:keys [start kind nom]}]
-  (-> (if (= "sysreq" ext)
-          ;; the text the registry of a project would read
-          (get-in (registry/requirements (str "  " (subs text start))) [nom :text])
-          (subs text start (element-end text start (contains? containers kind))))
+  [ext text {:keys [start kind nom line?]}]
+  (-> (cond
+        ;; the text the registry of a project would read
+        (= "sysreq" ext) (get-in (registry/requirements (str "  " (subs text start))) [nom :text])
+        line? (subs text start (element-line-end text start))
+        :else (subs text start (element-end text start (contains? containers kind))))
       (str/replace opinion-re "")
       str/trimr))
 

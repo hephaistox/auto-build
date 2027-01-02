@@ -67,6 +67,43 @@
              (map #(select-keys % [:fingerprint :opinion])
                   (sut/read-choices "p.prd" judged #{})))))))
 
+(deftest decisions-test
+  (let [texts (fn [file text] (map (juxt :kind :name :text) (sut/decisions file text)))]
+    (testing
+      "REQ-MNT-039 a product: a persona, a job or the vision is judged, not only what settles"
+      (is
+       (=
+        [["vision" "vision" "vision \"V\""]
+         ["persona" "Lecteur" "persona \"Lecteur\" {\n    role \"R\"\n  }"]
+         ["problem" "problem" "problem {\n    question \"Q\"\n  }"]]
+        (texts
+         "p.prd"
+         "product \"P\" {\n  vision \"V\"\n\n  persona \"Lecteur\" {\n    role \"R\"\n  }\n\n  problem {\n    question \"Q\"\n  }\n}\n"))))
+    (testing "REQ-MNT-039 an architecture: lines one under the other are judged one by one"
+      (is
+       (=
+        [["architecture" "A" "architecture A"]
+         ["typedef" "Url" "typedef Url = string"]
+         ["typedef" "Langue" "typedef Langue = string"]
+         ["connect"
+          "A -> B over \"HTTPS\" sync"
+          "connect A -> B over \"HTTPS\" sync\n    :: \"Why\""]
+         ["connect" "B -> A over \"HTTPS\" sync" "connect B -> A over \"HTTPS\" sync"]]
+        (texts
+         "a.arch"
+         "architecture A {\n  typedef Url = string\n  typedef Langue = string\n\n  connect A -> B over \"HTTPS\" sync\n    :: \"Why\"\n  connect B -> A over \"HTTPS\" sync\n}\n"))))
+    (testing
+      "REQ-MNT-039 a domain: a command is judged, with its aggregate when it is in one, a module by its name only"
+      (is
+       (=
+        [["module" "M" "module M"]
+         ["value" "V" "value V {\n    fields { a : int }\n  }"]
+         ["aggregate" "A" "aggregate A {\n    command C {\n    }\n  }"]
+         ["command" "D" "command D {\n  }"]]
+        (texts
+         "d.domain"
+         "module M {\n  value V {\n    fields { a : int }\n  }\n  aggregate A {\n    command C {\n    }\n  }\n  command D {\n  }\n}\n"))))))
+
 (deftest findings-test
   (let [dir (th/temp-dir)
         write! (fn [file text]
