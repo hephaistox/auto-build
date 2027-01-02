@@ -75,6 +75,24 @@
                                     rules
                                     [["REQ-A-1" (assoc avis :lu "old")] ["REQ-A-2" avis]]))))))
 
+(deftest several-texts-judged-test
+  (testing
+    "REQ-MNT-038 the opinion on the present text is written, whatever the order, those on other texts are left out"
+    (let [other (assoc avis :lu "000000000000" :verdict :refus)
+          alone (sut/write-in-registry registry-text rules [["REQ-A-1" avis]])]
+      (is (= {"REQ-A-1" :written} (second alone)))
+      (is (= alone
+             (sut/write-in-registry registry-text rules [["REQ-A-1" other] ["REQ-A-1" avis]])
+             (sut/write-in-registry registry-text rules [["REQ-A-1" avis] ["REQ-A-1" other]])))
+      (let [{:keys [id fingerprint]} (first (spec-choices/decisions "specs/p.prd" prd))
+            good [id (assoc avis :lu fingerprint)]
+            bad [id other]
+            alone (sut/write-in-spec "specs/p.prd" prd [good])]
+        (is (= {id :written} (second alone)))
+        (is (= alone
+               (sut/write-in-spec "specs/p.prd" prd [bad good])
+               (sut/write-in-spec "specs/p.prd" prd [good bad])))))))
+
 (deftest write-in-spec-test
   (let [[c f] (spec-choices/decisions "p.prd" prd)
         avis {:verdict :refus

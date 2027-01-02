@@ -293,7 +293,9 @@
     :preuve
     "`bb prod` lance le workflow Release et le suit ; `bb deploy` et `bb docs` refusent de publier hors de la chaîne (auto-build:REQ-PUB-010, auto-build:REQ-DOC-012)"
     :le "2027-01-01"
-    :avis {:verdict :accord, :le "2027-01-02", :lu "55fbcb94bf61"}
+    :avis {:verdict :accord
+           :le "2027-01-02"
+           :lu "55fbcb94bf61"}
     :raison
     "Déployer, publier une version et publier la documentation se font dans la chaîne ; une commande du poste ne fait que le demander et en suivre le résultat"
     :lu "878a3d637123"}

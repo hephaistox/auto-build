@@ -9,7 +9,8 @@
     `auto-build.tasks.spec-choices/decisions` gives;
   - `:socle` the directory of the socle that was read, its published one by default.
 
-  An opinion on something changed since it was read is not written. Nothing is committed."
+  An opinion on something changed since it was read is not written. The same decision may come several times, once by text judged, the
+  published one and the one of a chantier: the opinion on the present text is written. Nothing is committed."
   (:require
    [auto-build.os.exit-codes        :as build-exit-codes]
    [auto-build.tasks.socle-registry :as registry]
@@ -23,27 +24,27 @@
   "The registry `text` with the opinions `by-id` in its entries, and what became of each: `:written`, `:same`, or
   `:changed` when the entry is no longer the one judged, then left alone. `rules` are the requirements of the socle."
   [text rules by-id]
-  (reduce (fn [[text outcomes] [id avis]]
-            (let [[file entry] (some (fn [[file entries]] (when-let [e (get entries id)] [file e]))
-                                     (:exigences (edn/read-string text)))
-                  outcome (cond
-                            (or (nil? entry)
-                                (not= (:lu avis)
-                                      (registry/digest (:fingerprint (get rules id)) entry)))
-                            :changed
-                            (= avis (:avis entry)) :same
-                            :else :written)]
-              [(if (= :written outcome)
-                 (-> (z/of-string text)
-                     (z/get :exigences)
-                     (z/get file)
-                     (z/get id)
-                     (z/assoc :avis avis)
-                     z/root-string)
-                 text)
-               (assoc outcomes id outcome)]))
-          [text {}]
-          by-id))
+  (reduce
+   (fn [[text outcomes] [id avis]]
+     (let [[file entry] (some (fn [[file entries]] (when-let [e (get entries id)] [file e]))
+                              (:exigences (edn/read-string text)))
+           outcome (cond
+                     (or (nil? entry)
+                         (not= (:lu avis) (registry/digest (:fingerprint (get rules id)) entry)))
+                     :changed
+                     (= avis (:avis entry)) :same
+                     :else :written)]
+       [(if (= :written outcome)
+          (-> (z/of-string text)
+              (z/get :exigences)
+              (z/get file)
+              (z/get id)
+              (z/assoc :avis avis)
+              z/root-string)
+          text)
+        (if (= :changed outcome) (merge {id outcome} outcomes) (assoc outcomes id outcome))]))
+   [text {}]
+   by-id))
 
 (defn- one-line [s] (str/trim (str/replace s #"\s+" " ")))
 
@@ -56,7 +57,7 @@
     (reduce (fn [[text outcomes] [id {:keys [verdict le lu commentaire]}]]
               (let [{:keys [start fingerprint]} (get found id)]
                 (if (or (nil? start) (not= lu fingerprint))
-                  [text (assoc outcomes id :changed)]
+                  [text (merge {id :changed} outcomes)]
                   (let [{:keys [from to]} (spec-choices/opinion-above text start)
                         line-start (inc (or (str/last-index-of text "\n" (dec start)) -1))
                         written (str (subs text 0 (or from line-start))
