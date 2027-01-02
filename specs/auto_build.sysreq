@@ -1605,6 +1605,7 @@ requirements "Documentation d'API" scoped-to Publication {
 requirements "Environnement de développement" scoped-to Developpement {
   prd-source "auto_build.prd"
 
+  // avis : accord 2027-01-02 3ace1c70ad70
   REQ-DEV-001 "REPL Clojure standardisé" : event-driven
     source "AC-015-01 ; code : src/auto_build/tasks/repl.clj:repl*"
     :: "Même REPL nREPL / CIDER dans tous les projets. Avec un port fixe, deux clones ne pouvaient pas avoir le leur en même
@@ -1613,6 +1614,7 @@ requirements "Environnement de développement" scoped-to Developpement {
      par le projet et l'alias :repl, sur un port libre, écrit dans .nrepl-port, et terminer avec le code de sortie du REPL."
     priority must
 
+  // avis : accord 2027-01-02 53a2da08ec90
   REQ-DEV-018 "REPL oublié arrêté" : unwanted
     depends-on REQ-DEV-001
     source "AC-015-03 ; auto-build#124 ; socle:REQ-DPT-022"

@@ -493,6 +493,7 @@ product "auto-build" {
   }
 
   // Source : README (« Standardize repl ») ; ADR-002 (« repl ») ; tasks/repl
+  // avis : accord 2027-01-02 df04d5b01082
   feature FEAT-009 "REPL standardisé" {
     summary "Lancer le même REPL nREPL / CIDER dans tous les projets"
     persona "Mainteneur d'une bibliothèque Hephaistox"
