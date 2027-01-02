@@ -504,8 +504,9 @@ product "auto-build" {
     stories {
       US-015 "En tant que mainteneur, je veux lancer le REPL de mon projet d'une commande, sur un port connu de mon éditeur." {
         acceptance-criteria {
-          AC-015-01 "Le REPL démarre avec les alias et le port déclarés par le projet"
+          AC-015-01 "Le REPL démarre avec les alias déclarés par le projet, sur un port libre que mon éditeur trouve seul"
           AC-015-02 "Une option affiche la configuration personnelle à ajouter pour disposer de l'alias :repl"
+          AC-015-03 "Plusieurs clones ont chacun leur REPL en même temps, et un REPL oublié ne gêne pas le suivant"
         }
       }
     }

@@ -1607,9 +1607,19 @@ requirements "Environnement de développement" scoped-to Developpement {
 
   REQ-DEV-001 "REPL Clojure standardisé" : event-driven
     source "AC-015-01 ; code : src/auto_build/tasks/repl.clj:repl*"
-    :: "Même REPL nREPL / CIDER dans tous les projets, sur un port connu de l'éditeur"
+    :: "Même REPL nREPL / CIDER dans tous les projets. Avec un port fixe, deux clones ne pouvaient pas avoir le leur en même
+        temps (socle:REQ-DPT-021). L'éditeur lit le port dans .nrepl-port, à la racine du clone"
     "Quand un développeur lance le REPL, auto-build doit afficher puis lancer un REPL Clojure avec les alias déclarés
-     par le projet et l'alias :repl, sur le port déclaré par le projet, et terminer avec le code de sortie du REPL."
+     par le projet et l'alias :repl, sur un port libre, écrit dans .nrepl-port, et terminer avec le code de sortie du REPL."
+    priority must
+
+  REQ-DEV-018 "REPL oublié arrêté" : unwanted
+    depends-on REQ-DEV-001
+    source "AC-015-03 ; auto-build#124 ; socle:REQ-DPT-022"
+    :: "Après un arrêt brutal, le terminal fermé par exemple, le REPL reste et garde sa mémoire. Celui d'un autre clone, ou celui
+        qu'une commande tient encore, sert à quelqu'un : il n'est pas touché"
+    "Si, au lancement du REPL, un REPL du même clone tourne encore alors que la commande qui l'a lancé est finie, alors
+     auto-build doit l'arrêter avant de lancer le nouveau, et n'en arrêter aucun autre."
     priority must
 
   REQ-DEV-002 "Exemple de configuration du REPL" : optional
