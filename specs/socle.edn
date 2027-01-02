@@ -41,9 +41,7 @@
     :statut :derogation
     :par "REQ-SOR-003"
     :le "2026-12-23"
-    :avis {:verdict :accord
-           :le "2026-12-26"
-           :lu "ce40a8b30a80"}
+    :avis {:verdict :accord, :le "2027-01-02", :lu "2acd4223bc9f"}
     :raison
     "Deux atomes globaux. echo-param garde le niveau du dernier titre affiché, pour décaler le texte ; told garde les messages du mode chantier déjà dits, pour ne les dire qu'une fois. Ils ne vivent que le temps du processus d'une tâche et n'agissent que sur l'affichage. S'en passer obligerait chaque bb.edn de chaque projet à créer et transmettre cet état à chaque tâche, (level1-header) au lieu de level1-header"
     :lu "a3fe9197038d"}
@@ -153,9 +151,7 @@
    "REQ-BIB-015" {:titre "Hasard rejouable"
                   :statut :sans-objet
                   :le "2026-12-24"
-                  :avis {:verdict :accord
-                         :le "2026-12-26"
-                         :lu "e7cdd5e20a0c"}
+                  :avis {:verdict :accord, :le "2027-01-02", :lu "e7cdd5e20a0c"}
                   :detail "Aucun calcul d'auto-build ne tire au hasard"
                   :raison "Aucun calcul de la bibliothèque ne tire au hasard"
                   :lu "a8c08baae95e"}
@@ -340,7 +336,7 @@
     :raison
     "Le projet n'a pas de domaine métier : c'est un outil, dont les règles portent sur la chaîne elle-même, ses programmes et ses fichiers"
     :le "2027-01-02"
-    :lu "f4f412529a93"}
+    :lu "f4f412529a93" :avis {:verdict :accord, :le "2027-01-02", :lu "7dbadbc7789c"}}
    "REQ-DPT-001"
    {:titre "Chaque changement vérifié"
     :statut :tenue
@@ -571,9 +567,7 @@
     :preuve
     "Le REPL est le seul serveur lancé, et sans port donné nREPL en prend un libre (src/auto_build/tasks/repl.clj) : dev-test/repl-test ; relecture du 2027-01-02 : deux clones ont eu leur REPL en même temps, sur deux ports"
     :le "2027-01-02"
-    :avis {:verdict :accord
-           :le "2027-01-01"
-           :lu "d1b878b0d582"}
+    :avis {:verdict :accord, :le "2027-01-02", :lu "519ac1ce3e2f"}
     :raison
     "Chaque clone a ses propres serveurs et bases de données : données gardées dans le clone et refaites depuis le dépôt, ports qu'aucun autre clone n'occupe"
     :lu "391ceae17506"}
@@ -583,9 +577,7 @@
     :preuve
     "Une interruption arrête les programmes lancés (src/auto_build/os/cmd.clj) ; un REPL laissé par un arrêt brutal est arrêté au lancement suivant, et lui seul : dev-test/repl-test ; relecture du 2027-01-02 : essayé sur un vrai REPL"
     :le "2027-01-02"
-    :avis {:verdict :accord
-           :le "2027-01-01"
-           :lu "47e72ff8271b"}
+    :avis {:verdict :accord, :le "2027-01-02", :lu "16d8f4864a76"}
     :raison
     "Une commande finie, interrompue ou en échec ne laisse tourner aucun programme qu'elle a lancé ; après un arrêt brutal, le lancement suivant arrête ce qui reste"
     :lu "f3875362f693"}
@@ -597,7 +589,7 @@
     :raison
     "Chaque raison écrite ou modifiée dans le registre est une phrase complète, avec des exemples concrets, qui dit ce que fait le projet et le relie à l'exigence : le mainteneur peut en juger sans ouvrir le code"
     :le "2027-01-02"
-    :lu "766ac6f01586"}
+    :lu "766ac6f01586" :avis {:verdict :accord, :le "2027-01-02", :lu "cba1de59efae"}}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
@@ -735,9 +727,7 @@
     :preuve
     "bb deps ; tests maintenance-test/upgrade-test et tool-versions-test/update-tool-versions-test"
     :le "2026-12-26"
-    :avis {:verdict :accord
-           :le "2026-12-29"
-           :lu "139a950915d7"}
+    :avis {:verdict :accord, :le "2027-01-02", :lu "139a950915d7"}
     :raison
     "La chaîne lance bb deps, qui passe chaque dépendance et chaque outil à sa dernière version admise, et les dépendances internes au dernier commit de leur main ; Dependabot fait de même pour npm et les étapes tierces"
     :lu "5a3e419f741d"}
@@ -880,9 +870,7 @@
    "REQ-SEC-025"
    {:titre "Réglages d'un poste gardés hors du clone"
     :statut :sans-objet
-    :avis {:verdict :accord
-           :le "2027-01-01"
-           :lu "f3f79ea04902"}
+    :avis {:verdict :accord, :le "2027-01-02", :lu "f3f79ea04902"}
     :raison
     "Le projet ne lit sur un poste aucun secret, ni aucun réglage gardé dans un fichier ignoré par git"
     :le "2027-01-01"

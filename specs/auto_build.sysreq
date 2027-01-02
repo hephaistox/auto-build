@@ -293,7 +293,7 @@ requirements "Qualité du code" scoped-to Qualite {
     "Si un dossier ou un fichier déclaré par le projet n'existe pas, alors auto-build doit le nommer et échouer."
     priority must
 
-  // avis : accord 2026-12-27 ae88ddea29b8
+  // avis : accord 2027-01-02 cf49934a1bf7
   REQ-QUA-018 "Outils de formatage et de lint fournis par auto-build" : ubiquitous
     depends-on REQ-NFR-008
     source "AC-005-03 ; décision d'Anthony Caumond du 2026-12-26 ; socle:REQ-CHD-012 ; code : src/auto_build/code/web.clj:install!, resources/auto_build/code/web, .github/dependabot.yml"
@@ -1566,7 +1566,7 @@ requirements "Documentation d'API" scoped-to Publication {
      est installé, et ne pas publier la documentation."
     priority must
 
-  // avis : accord 2026-12-27 e3144e7780a4
+  // avis : accord 2027-01-02 940d138a461b
   REQ-DOC-010 "Documentation publiée à chaque changement de main" : event-driven
     depends-on REQ-DOC-004
     source "AC-013-07 ; socle:REQ-LIV-005, socle:REQ-BIB-012 ; décision d'Anthony Caumond du 2026-12-26 ; code : .github/workflows/docs.yml, .github/scripts/integrate.sh"
@@ -1623,6 +1623,7 @@ requirements "Environnement de développement" scoped-to Developpement {
      auto-build doit l'arrêter avant de lancer le nouveau, et n'en arrêter aucun autre."
     priority must
 
+  // avis : accord 2027-01-02 b563ef0eb6c7
   REQ-DEV-019 "Serveur d'un clone : port libre, arrêté avec la commande" : event-driven
     source "AC-015-03 ; auto-build#124 ; socle:REQ-DPT-021, socle:REQ-DPT-022"
     :: "Chaque projet lançait ses serveurs, ses bases de données et ses navigateurs à sa façon, sur un port fixe, et en laissait
