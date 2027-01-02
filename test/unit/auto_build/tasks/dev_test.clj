@@ -17,16 +17,45 @@
     @cmds))
 
 (deftest repl-test
-  (testing "REQ-DEV-001 A clojure REPL is started with the project aliases and :repl, on its port"
+  (testing
+    "REQ-DEV-001 A clojure REPL is started with the project aliases and :repl, on a free port"
     (let [printed (atom [])
-          res (atom nil)]
-      (is (= [["clojure" "-M:a:b:repl" "--port" 7001]]
-             (shell-cmds 3
-                         #(reset! res
-                            (repl/repl* (th/recording-printers printed) "." [":a" ":b"] 7001)))))
+          res (atom nil)
+          mark (str "-J-Dauto-build.repl=" (fs/canonicalize ".")
+                    "|" (.pid (java.lang.ProcessHandle/current)))]
+      (is (= [["clojure" mark "-M:a:b:repl"]]
+             (shell-cmds
+              3
+              #(reset! res (repl/repl* (th/recording-printers printed) "." [":a" ":b"])))))
       (is (= 3 @res) "Its exit code")
-      (is (th/printed? printed :normalln "`clojure -M:a:b:repl --port 7001`")
+      (is (th/printed? printed :normalln (str "`clojure " mark " -M:a:b:repl`"))
           "The command is printed first")))
+  (testing
+    "REQ-DEV-018 A REPL of the clone whose command is over is left; one in use, or of another clone, is not"
+    (let [arguments (fn [dir pid]
+                      ["-cp" "x" (str "-Dauto-build.repl=" (fs/canonicalize dir) "|" pid) "main"])]
+      (is (repl/left? "." (arguments "." 12) {:pid 1}))
+      (is (not (repl/left? "." (arguments "." 12) {:pid 12})))
+      (is (not (repl/left? "."
+                           (arguments "." 12)
+                           {:pid 13
+                            :arguments (arguments "." 12)}))
+          "What a REPL starts")
+      (is (not (repl/left? "." (arguments "src" 12) {:pid 1})))
+      (is (not (repl/left? "." ["-cp" "x"] {:pid 1})))
+      (is (not (repl/left? "." nil nil)))))
+  (testing "REQ-DEV-018 Only the REPL left in the clone is stopped"
+    (let [dir (str (th/temp-dir))
+          start
+          (fn [pid]
+            (p/process
+             ["sh" "-c" "sleep 60; true" (str "-Dauto-build.repl=" (fs/canonicalize dir) "|" pid)]))
+          mine (start (.pid (java.lang.ProcessHandle/current)))
+          left (start 0)]
+      (repl/stop-left! (th/recording-printers (atom [])) dir)
+      (is (not (p/alive? left)))
+      (is (p/alive? mine))
+      (p/destroy-tree mine)))
   (testing
     "REQ-DEV-002 With -e, the :repl alias to add is printed instead, and the task ends with 0"
     (with-redefs [repl/cli-opts {:options {:example true}}]

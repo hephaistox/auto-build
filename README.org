@@ -76,6 +76,7 @@ A file `chantier.edn` in a directory above the projects, the clone of the monore
 Below that directory, `clj-test`, `cljs-node-test`, `cljs-browser-test` and `repl` take these projects from their clone, and `deps-check`, `socle` and `tidy` read the socle there, changes not committed included. The task tells it. No file is changed: the directories are given on the command line. Remove the file, and everything comes from GitHub again, as in the CI, which stays the judge. `bb la` never takes anything locally: what is delivered is tried on the versions it pins.
 
 - An editor starting `clojure` by itself is not in the chantier: run `bb repl`, then connect to it (`cider-connect`).
+- `bb repl` takes a free port, written in `.nrepl-port`, where the editor reads it: several clones have theirs at the same time. One left in the same clone by a command killed is stopped first.
 - A `bb.edn` starting `clojure` or `npx shadow-cljs` by itself is not either: it goes through `auto-build.project.chantier`, `(apply shell (chantier/clojure-cmd "." ["clojure" "-M:portfolio"]))` or `(apply shell (chantier/shadow-cmd "." ["npx" "shadow-cljs" "watch" "portfolio"]))`.
 - auto-build itself is loaded before any task: `bb chantier <task>`, in the monorepo, takes it locally too.
 

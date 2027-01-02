@@ -163,9 +163,10 @@
     (let [dir (root content)
           cmds (atom [])]
       (with-redefs [p/shell (fn [_ & cmd] (swap! cmds conj cmd) {:exit 0})]
-        (quietly #(repl/repl* (th/recording-printers (atom [])) (in dir "app") [":a"] 7001)))
-      (is (= [core] (keys (override-deps (first @cmds)))))
-      (is (= ["-M:a:repl:chantier/local" "--port" 7001] (drop 3 (first @cmds)))))))
+        (quietly #(repl/repl* (th/recording-printers (atom [])) (in dir "app") [":a"])))
+      ;; without the mark of the REPL
+      (is (= [core] (keys (override-deps (cons "clojure" (drop 2 (first @cmds)))))))
+      (is (= "-M:a:repl:chantier/local" (last (first @cmds)))))))
 
 (deftest shadow-cmd-test
   (testing

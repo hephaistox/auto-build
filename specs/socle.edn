@@ -560,30 +560,28 @@
     :lu "39741d4340b6"}
    "REQ-DPT-021"
    {:titre "Serveurs d'un poste propres à chaque clone"
-    :statut :ecart
-    :issue 124
-    :le "2027-01-01"
-    :lu "391ceae17506"
+    :statut :tenue
+    :preuve
+    "Le REPL est le seul serveur lancé, et sans port donné nREPL en prend un libre (src/auto_build/tasks/repl.clj) : dev-test/repl-test ; relecture du 2027-01-02 : deux clones ont eu leur REPL en même temps, sur deux ports"
+    :le "2027-01-02"
     :avis {:verdict :accord
            :le "2027-01-01"
            :lu "d1b878b0d582"}
-    :detail
-    "`bb repl` prend toujours le port 7001, et auto-build.tasks.repl garde le port donné : deux clones ne peuvent pas avoir leur REPL en même temps"
     :raison
-    "Chaque clone a ses propres serveurs et bases de données : données gardées dans le clone et refaites depuis le dépôt, ports qu'aucun autre clone n'occupe"}
+    "Chaque clone a ses propres serveurs et bases de données : données gardées dans le clone et refaites depuis le dépôt, ports qu'aucun autre clone n'occupe"
+    :lu "391ceae17506"}
    "REQ-DPT-022"
    {:titre "Rien ne tourne après la commande"
-    :statut :ecart
-    :issue 124
-    :le "2027-01-01"
-    :lu "f3875362f693"
+    :statut :tenue
+    :preuve
+    "Une interruption arrête les programmes lancés (src/auto_build/os/cmd.clj) ; un REPL laissé par un arrêt brutal est arrêté au lancement suivant, et lui seul : dev-test/repl-test ; relecture du 2027-01-02 : essayé sur un vrai REPL"
+    :le "2027-01-02"
     :avis {:verdict :accord
            :le "2027-01-01"
            :lu "47e72ff8271b"}
-    :detail
-    "Une interruption arrête les programmes lancés (src/auto_build/os/cmd.clj) ; après un arrêt brutal, le REPL garde son port et le lancement suivant ne l'arrête pas"
     :raison
-    "Une commande finie, interrompue ou en échec ne laisse tourner aucun programme qu'elle a lancé ; après un arrêt brutal, le lancement suivant arrête ce qui reste"}
+    "Une commande finie, interrompue ou en échec ne laisse tourner aucun programme qu'elle a lancé ; après un arrêt brutal, le lancement suivant arrête ce qui reste"
+    :lu "f3875362f693"}
    "REQ-EXP-002"
    {:titre "Licence des ressources livrées"
     :statut :tenue
